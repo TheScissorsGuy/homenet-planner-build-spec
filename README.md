@@ -3,11 +3,14 @@
 A self-hosted, local-first app to **design, build, document, secure and run** a home network.
 Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no outbound calls at runtime.
 
-> **Status: Phase 1 (Foundation) of 17.** Working today: app shell with every workspace, global search, sites, floors,
+> **Status: Phase 2 (Network core) of 17.** Working today: app shell with every workspace, global search, sites, floors,
 > rooms and racks, devices (wizard, ports and cabling, clone, move with impact preview, decommission), services
-> (nested host tree, dependencies, exposure), audit log and history, and local accounts with roles. Later pages are stubs
-> that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and [DECISIONS.md](DECISIONS.md) for why
-> things are the way they are.
+> (nested host tree, dependencies, exposure), audit log and history, and local accounts with roles. Phase 2 adds IPAM
+> (subnets, address grids, DHCP pools, next free IP, calculator, carving planner, IPv6 readiness), VLANs with a starter
+> template, the VLAN×VLAN policy matrix with per-device exceptions and schedules, effective access per device, switch
+> port faceplates with bulk VLAN edits, and a plan linter (29 rules) shown on Overview → Issues, the dashboard and device
+> pages. Later pages are stubs that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and
+> [DECISIONS.md](DECISIONS.md) for why things are the way they are.
 
 ## Run it
 
@@ -118,9 +121,11 @@ catalog/     Seed catalog packs (Phase 4)
    - updates the FTS5 search index.
 3. After commit, the event bus publishes `{entity, id, op}`, and `/ws` pushes it to connected browsers.
 4. The browser invalidates the matching TanStack Query caches, so every open tab updates live.
+5. The lint engine hears the same events, re-checks the site after a 250 ms quiet period, caches the report and pushes a
+   `{type: 'lint'}` event, so Issues and the inline banners refresh on their own.
 
 Because every write goes through that one function, the audit log, History tabs, search and live updates come for free.
-The timeline scrubber, plan branches, webhooks and lint-on-save engine in later phases hook in at the same point.
+The lint engine (Phase 2) hooks in there, and the timeline scrubber, plan branches and webhooks in later phases will too.
 
 ### Major modules
 
@@ -138,12 +143,25 @@ The timeline scrubber, plan branches, webhooks and lint-on-save engine in later 
 - `core/search.ts`: FTS5 query building plus the search-provider registry.
 - `core/registry.ts`: server extension points (lint rules, search providers, importers, exporters, event hooks).
 - `core/ws.ts`: the authenticated WebSocket hub.
+- `core/snapshot.ts`: loads one site into indexed in-memory maps (devices, ports, links, VLANs, subnets, IPs, …).
+  Lint rules, access analysis and faceplates read this instead of issuing their own queries.
+- `core/topology.ts`: cable tracing. It follows a port's cable through patch panels and wall plates (front ↔ rear) to
+  the active device at the far end, and reports the hops, link state and total length.
+- `core/access.ts`: effective access per device. Precedence is exception > device override > matrix cell > default
+  (allow inside a VLAN, deny between VLANs); internet access comes from the VLAN unless the device overrides it.
+- `core/lint.ts` and `lint/rules.ts`: the lint engine (cache, debounce, suppressions) and the 29 built-in rules, which
+  register through the same `lintRules` registry extensions will use.
 - `modules/*`: feature routes.
   - `place`: sites, floors, rooms, racks
   - `devices`: CRUD, clone, move and decommission with impact analysis
   - `interfaces`: ports and cables, with patch-panel faces
   - `services`: nested services and dependencies, with cycle checks
   - `auth`: setup, login, users
+  - `network/vlans`: VLANs, usage summary, starter template
+  - `network/ipam`: subnets, DHCP pools, IP assignments, next free, address check, IPv6 readiness
+  - `network/policy`: the policy matrix, exceptions, schedules, access profiles
+  - `network/ports`: port VLAN rules, faceplates, bulk VLAN edits
+  - `lint`: the report and suppressions
   - `misc`: health, audit, search, overview, settings, saved views
 
 **App (`app/src`)**
@@ -154,10 +172,13 @@ The timeline scrubber, plan branches, webhooks and lint-on-save engine in later 
 - `lib/queries.ts`, `lib/api.ts`, `lib/live.ts`: typed API client, query hooks, and WebSocket cache invalidation.
 - `lib/app-state.tsx`: the current user and role, site, units, closet mode and theme.
 - `components/shell/`: sidebar, top bar (site, branch and timeline switchers, units, closet mode, alerts), Ctrl+K palette.
-- `workspaces/<name>/`: the pages.
+- `workspaces/<name>/`: the pages. `workspaces/network/` holds the IP Plan, VLANs & Policy, the faceplate, the IP and
+  exception dialogs and the device Access tab; `workspaces/overview/IssuesPage.tsx` is the lint report.
 
 **Shared (`shared/src`)**: Zod schemas (one definition each for validation, OpenAPI and client types), enums, unit
-conversion, monotonic UUIDv7, and the generic `Registry<T>`.
+conversion, monotonic UUIDv7, the generic `Registry<T>`, and `ipam.ts`: IPv4/IPv6 parsing and math on BigInt (CIDR facts,
+containment and overlap, ranges, next free address, splitting, free-block decomposition and carving). The server's
+checks and the browser's calculator and carving planner use the same code.
 
 ### Data model notes
 

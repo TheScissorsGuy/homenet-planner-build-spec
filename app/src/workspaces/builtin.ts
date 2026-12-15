@@ -5,7 +5,9 @@
 import { lazy } from 'react';
 import {
   Activity,
+  Binary,
   BookOpen,
+  Calculator,
   Boxes,
   Cable,
   FileClock,
@@ -13,6 +15,8 @@ import {
   Hammer,
   Layers,
   LayoutDashboard,
+  LayoutTemplate,
+  ListChecks,
   Moon,
   Network,
   Package,
@@ -35,6 +39,9 @@ const SitesPage = lazy(() => import('./settings/SitesPage'));
 const UsersPage = lazy(() => import('./settings/UsersPage'));
 const AuditLogPage = lazy(() => import('./settings/AuditLogPage'));
 const DisplayPage = lazy(() => import('./settings/DisplayPage'));
+const IssuesPage = lazy(() => import('./overview/IssuesPage'));
+const IpPlanPage = lazy(() => import('./network/IpPlanPage'));
+const VlansPage = lazy(() => import('./network/VlansPage'));
 
 let done = false;
 
@@ -103,11 +110,29 @@ export function registerBuiltins(): void {
   const page = (workspace: string, slug: string, label: string, extra: Partial<PageDef> = {}, order = 100) =>
     registries.pages.register({ id: `${workspace}.${slug}`, workspace, slug, label, order, ...extra });
 
-  page('overview', 'home', 'Overview', {
-    component: OverviewPage,
-    icon: LayoutDashboard,
-    description: 'Network health at a glance.',
-  });
+  page(
+    'overview',
+    'home',
+    'Dashboard',
+    {
+      component: OverviewPage,
+      icon: LayoutDashboard,
+      description: 'Network health at a glance.',
+    },
+    10,
+  );
+  page(
+    'overview',
+    'issues',
+    'Issues',
+    {
+      component: IssuesPage,
+      icon: ListChecks,
+      description: 'Conflicts and risky settings found by the plan linter.',
+      keywords: ['lint', 'problems', 'conflicts', 'warnings'],
+    },
+    20,
+  );
 
   page(
     'build',
@@ -169,9 +194,10 @@ export function registerBuiltins(): void {
     'ip-plan',
     'IP Plan',
     {
-      phase: 2,
+      component: IpPlanPage,
+      icon: Binary,
       description: 'Subnet calculator, address grids, conflict detection.',
-      keywords: ['ipam', 'subnet'],
+      keywords: ['ipam', 'subnet', 'dhcp', 'ipv6', 'calculator'],
     },
     20,
   );
@@ -179,7 +205,12 @@ export function registerBuiltins(): void {
     'network',
     'vlans',
     'VLANs & Policy',
-    { phase: 2, description: 'VLANs, the firewall policy matrix, access profiles, switch port faceplates.' },
+    {
+      component: VlansPage,
+      icon: Shield,
+      description: 'VLANs, the firewall policy matrix, access profiles, switch port faceplates.',
+      keywords: ['firewall', 'policy', 'matrix', 'ports', 'trunk', 'exceptions', 'schedule'],
+    },
     30,
   );
   page(
@@ -383,6 +414,30 @@ export function registerBuiltins(): void {
     run: (c) => c.navigate('/inventory/services?new=1'),
   });
   C.register({
+    id: 'cmd.vlan-template',
+    group: 'Actions',
+    label: 'Apply the starter VLAN template',
+    icon: LayoutTemplate,
+    keywords: ['vlan', 'segment', 'policy'],
+    run: (c) => c.navigate('/network/vlans?template=1'),
+  });
+  C.register({
+    id: 'cmd.subnet-calc',
+    group: 'Actions',
+    label: 'Subnet calculator',
+    icon: Calculator,
+    keywords: ['cidr', 'netmask', 'ipam'],
+    run: (c) => c.navigate('/network/ip-plan?tab=calc'),
+  });
+  C.register({
+    id: 'cmd.issues',
+    group: 'Actions',
+    label: 'Show issues',
+    icon: ListChecks,
+    keywords: ['lint', 'problems', 'conflicts'],
+    run: (c) => c.navigate('/overview/issues'),
+  });
+  C.register({
     id: 'cmd.units',
     group: 'Actions',
     label: 'Toggle imperial / metric',
@@ -406,13 +461,6 @@ export function registerBuiltins(): void {
 
   // ---- device tabs (live ones are registered in inventory/deviceTabs.tsx) ----
   const T = registries.deviceTabs;
-  T.register({
-    id: 'access',
-    order: 60,
-    label: 'Access',
-    phase: 2,
-    description: 'Effective inbound/outbound access from the VLAN policy.',
-  });
   T.register({
     id: 'power',
     order: 70,

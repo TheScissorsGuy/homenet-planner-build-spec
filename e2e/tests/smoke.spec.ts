@@ -92,3 +92,77 @@ test('phase 1 smoke: setup, navigate, search, device lifecycle, audit', async ({
   expect(foreign, 'requests left the app origin').toEqual([]);
   expect(consoleErrors, 'console errors').toEqual([]);
 });
+
+test('phase 2 network: IP plan, policy matrix, faceplate VLANs, issues', async ({ page, baseURL }) => {
+  const foreign = trackForeignRequests(page, new URL(baseURL!).origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+  page.on('dialog', (d) => void d.accept(d.type() === 'prompt' ? 'checked by e2e' : undefined));
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  // The seeded plan has exactly three planted findings, shown on Overview → Issues.
+  await page.goto('/overview/issues');
+  const findings = page.getByTestId('lint-findings').locator(':scope > li');
+  await expect(findings).toHaveCount(3);
+  await expect(findings.filter({ hasText: 'tagged VLANs differ' })).toHaveCount(1);
+
+  // IP Plan: pick the Servers subnet and assign its next free address.
+  await page.goto('/network/ip-plan');
+  await page.getByRole('button', { name: /10\.0\.30\.0\/24/ }).click();
+  await expect(page.getByTestId('address-grid')).toBeVisible();
+  await page.getByRole('button', { name: 'Assign IP' }).click();
+  await page.getByRole('button', { name: 'Next free' }).click();
+  await expect(page.getByTestId('ip-status')).toHaveText(/^Free, in 10\.0\.30\.0\/24/);
+  const address = await page.locator('#ip-address').inputValue();
+  await page.locator('#ip-device').selectOption({ label: 'nas-01' });
+  await page.getByRole('button', { name: 'Assign', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByRole('cell', { name: address, exact: true })).toBeVisible();
+  // Typing the same address again is flagged before saving.
+  await page.getByRole('button', { name: 'Assign IP' }).click();
+  await page.locator('#ip-address').fill(address);
+  await expect(page.getByTestId('ip-status')).toHaveText(/Already assigned to nas-01/);
+  await page.keyboard.press('Escape');
+
+  // Policy matrix: Guest → Servers becomes "limited" to DNS.
+  await page.goto('/network/vlans?tab=matrix');
+  await page.getByRole('button', { name: /^60 Guest → 30 Servers/ }).click();
+  await page.locator('#cell-action').selectOption('limited');
+  await page.locator('#cell-ports').fill('53/udp, 53/tcp');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(
+    page.getByRole('button', { name: /^60 Guest → 30 Servers: limited 53\/udp 53\/tcp/ }),
+  ).toBeVisible();
+
+  // Faceplate: tag Guest on ap-upstairs' uplink, which fixes the planted trunk mismatch.
+  await page.goto('/network/vlans?tab=ports');
+  await page.getByRole('button', { name: 'ap-upstairs' }).click();
+  await page.getByRole('listbox', { name: 'Ports' }).getByRole('option').first().click();
+  await page.getByRole('button', { name: /Set VLAN/ }).click();
+  await page.getByRole('checkbox', { name: /60\s*Guest/ }).check();
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+
+  await page.goto('/overview/issues');
+  await expect(findings).toHaveCount(2);
+  await expect(findings.filter({ hasText: 'tagged VLANs differ' })).toHaveCount(0);
+  // Suppress one; it drops off the list and shows under "suppressed".
+  await findings.filter({ hasText: 'DHCP pool' }).getByRole('button', { name: 'Suppress' }).click();
+  await expect(findings).toHaveCount(1);
+  await page.getByLabel(/Show suppressed/).check();
+  await expect(findings).toHaveCount(2);
+
+  // The device Access tab explains the TV's scheduled internet.
+  await page.goto('/inventory/devices');
+  await page.getByRole('link', { name: 'living-tv' }).first().click();
+  await page.getByRole('tab', { name: 'Access' }).click();
+  await expect(page.getByTestId('access-internet')).toContainText('scheduled');
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});

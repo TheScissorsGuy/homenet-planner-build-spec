@@ -176,7 +176,7 @@ Each project is a full page:
 - VLAN list with consistent colors, plus a starter template: Management, Trusted, Servers, IoT, IoT-NoInternet, Cameras, Guest, DMZ
 - **Firewall policy matrix** (VLAN × VLAN: allow / deny / limited, with notes) and per-device exceptions
 - **Access profiles:** each device's effective inbound and outbound access
-- **Port forward / NAT planner**, linked to services and to the Exposure page
+- **Port forward / NAT planner**, linked to services and to the Exposure page *(built with Exposure in Phase 9; see DECISIONS.md)*
 - **Parental/time schedules:** internet access windows per device or group
 - **Switch port configuration:** a faceplate graphic per switch, colored by VLAN, showing trunk/access, PoE and link state. Includes trunk consistency checks along each path.
 
@@ -234,7 +234,7 @@ Each project is a full page:
 ## 10. Cross-cutting features
 
 ### 10.1 Linting / validation engine
-A modular rules engine that runs on save. Results appear on the Overview, inline next to the problem, and in the build compatibility panel. It includes every check mentioned in this spec (IP conflicts, VLAN/trunk consistency, PoE, rack, IoT placement, cloud-dependency vs VLAN, orphaned objects, missing UPS, duplicate MAC/hostname, naming conventions, cable limits, expiring certificates). Extensions can add rules.
+A modular rules engine that runs on save. Results appear on the Overview, inline next to the problem, and in the build compatibility panel. It includes every check mentioned in this spec (IP conflicts, VLAN/trunk consistency, PoE, rack, IoT placement, cloud-dependency vs VLAN, orphaned objects, missing UPS, duplicate MAC/hostname, naming conventions, cable limits, expiring certificates). Extensions can add rules. *(Phase 2 ships the network, inventory, PoE, rack, IoT, power, cable and policy rules; naming conventions arrive with Core Services in Phase 12, certificate expiry with Security in Phase 9, and the build compatibility panel with the Part Picker in Phase 4.)*
 
 ### 10.2 Plan branches & migration planner
 - Git-style branches of the whole plan: create, edit, **diff** against main (devices, IPs, VLANs, links, rules) and **merge** (resolving conflicts if needed). Projects can own a branch.

@@ -1,11 +1,25 @@
 /** The live device-page tabs, registered into the same registry extensions will use. */
 import { Link } from '@tanstack/react-router';
-import { ExternalLink } from 'lucide-react';
-import { formatLength, formatMoney, type DeviceDetail, type Service } from '@homenet/shared';
+import { useState } from 'react';
+import { ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
+import {
+  formatLength,
+  formatMoney,
+  PASSIVE_DEVICE_TYPES,
+  type DeviceDetail,
+  type IpRow,
+  type Service,
+} from '@homenet/shared';
+import { api } from '@/lib/api';
 import { useApp } from '@/lib/app-state';
 import { useAudit, useRacks, useRooms } from '@/lib/queries';
 import { registries } from '@/lib/registry';
 import { Badge, Card, CardHeader, Spinner, Table, Td, Th } from '@/components/ui/misc';
+import { Button } from '@/components/ui/button';
+import { Faceplate } from '@/workspaces/network/Faceplate';
+import { IpDialog } from '@/workspaces/network/IpDialog';
+import { DeviceAccessTab } from '@/workspaces/network/DeviceAccessTab';
+import { useNetMutation } from '@/workspaces/network/common';
 import { AuditTrail } from '@/components/common/AuditTrail';
 import {
   DeviceIcon,
@@ -110,6 +124,8 @@ function OverviewTab({ detail }: { detail: DeviceDetail }) {
   );
 }
 
+const FACEPLATE_TYPES: string[] = ['switch', 'router', 'firewall', 'access_point'];
+
 function PortsTab({ detail }: { detail: DeviceDetail }) {
   const app = useApp();
   if (!detail.interfaces.length) return <EmptyState title="No ports recorded" />;
@@ -118,75 +134,85 @@ function PortsTab({ detail }: { detail: DeviceDetail }) {
     byLocal.set(c.localInterface.id, [...(byLocal.get(c.localInterface.id) ?? []), c]);
   const faceOf = (c: (typeof detail.connections)[number]) =>
     c.link.aInterfaceId === c.localInterface.id ? c.link.aFace : c.link.bFace;
+  const showFaceplate =
+    !PASSIVE_DEVICE_TYPES.includes(detail.device.type) &&
+    (FACEPLATE_TYPES.includes(detail.device.type) || detail.interfaces.length >= 4);
   return (
-    <Card className="overflow-x-auto">
-      <Table>
-        <thead>
-          <tr>
-            <Th>Port</Th>
-            <Th>Media</Th>
-            <Th>Speed</Th>
-            <Th>PoE</Th>
-            <Th>Mode</Th>
-            <Th>Connected to</Th>
-            <Th>Cable</Th>
-          </tr>
-        </thead>
-        <tbody>
-          {detail.interfaces.map((i) => {
-            const conns = byLocal.get(i.id) ?? [];
-            return (
-              <tr key={i.id}>
-                <Td className="font-mono text-xs">{i.name}</Td>
-                <Td className="text-muted">{i.media}</Td>
-                <Td className="text-muted">
-                  {i.speedMbps ? (i.speedMbps >= 1000 ? `${i.speedMbps / 1000} G` : `${i.speedMbps} M`) : '—'}
-                </Td>
-                <Td className="text-muted">{i.poeCapable ? i.poeStandard : '—'}</Td>
-                <Td className="text-muted">{i.mode}</Td>
-                <Td>
-                  {conns.length ? (
-                    conns.map((c) => (
-                      <div key={c.link.id} className="flex items-center gap-1.5">
-                        {faceOf(c) ? <Badge>{faceOf(c)}</Badge> : null}
-                        <Link
-                          to="/inventory/devices/$deviceId"
-                          params={{ deviceId: c.remoteDevice.id }}
-                          className="hover:text-accent"
-                        >
-                          {c.remoteDevice.name}
-                        </Link>
-                        <Mono className="text-muted">{c.remoteInterface.name}</Mono>
+    <div className="space-y-4">
+      {showFaceplate ? <Faceplate deviceId={detail.device.id} siteId={detail.device.siteId} /> : null}
+      <Card className="overflow-x-auto">
+        <Table>
+          <thead>
+            <tr>
+              <Th>Port</Th>
+              <Th>Media</Th>
+              <Th>Speed</Th>
+              <Th>PoE</Th>
+              <Th>Mode</Th>
+              <Th>Connected to</Th>
+              <Th>Cable</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {detail.interfaces.map((i) => {
+              const conns = byLocal.get(i.id) ?? [];
+              return (
+                <tr key={i.id}>
+                  <Td className="font-mono text-xs">{i.name}</Td>
+                  <Td className="text-muted">{i.media}</Td>
+                  <Td className="text-muted">
+                    {i.speedMbps
+                      ? i.speedMbps >= 1000
+                        ? `${i.speedMbps / 1000} G`
+                        : `${i.speedMbps} M`
+                      : '—'}
+                  </Td>
+                  <Td className="text-muted">{i.poeCapable ? i.poeStandard : '—'}</Td>
+                  <Td className="text-muted">{i.mode}</Td>
+                  <Td>
+                    {conns.length ? (
+                      conns.map((c) => (
+                        <div key={c.link.id} className="flex items-center gap-1.5">
+                          {faceOf(c) ? <Badge>{faceOf(c)}</Badge> : null}
+                          <Link
+                            to="/inventory/devices/$deviceId"
+                            params={{ deviceId: c.remoteDevice.id }}
+                            className="hover:text-accent"
+                          >
+                            {c.remoteDevice.name}
+                          </Link>
+                          <Mono className="text-muted">{c.remoteInterface.name}</Mono>
+                        </div>
+                      ))
+                    ) : (
+                      <span className="text-muted">—</span>
+                    )}
+                  </Td>
+                  <Td className="text-xs text-muted">
+                    {conns.map((c) => (
+                      <div key={c.link.id}>
+                        {[
+                          c.link.label,
+                          c.link.cableType,
+                          formatLength(c.link.actualLengthMm ?? c.link.computedLengthMm, app.units),
+                        ]
+                          .filter((x) => x && x !== '—')
+                          .join(' · ')}
+                        {c.link.status !== 'installed' ? (
+                          <Badge tone="warn" className="ml-1">
+                            {c.link.status}
+                          </Badge>
+                        ) : null}
                       </div>
-                    ))
-                  ) : (
-                    <span className="text-muted">—</span>
-                  )}
-                </Td>
-                <Td className="text-xs text-muted">
-                  {conns.map((c) => (
-                    <div key={c.link.id}>
-                      {[
-                        c.link.label,
-                        c.link.cableType,
-                        formatLength(c.link.actualLengthMm ?? c.link.computedLengthMm, app.units),
-                      ]
-                        .filter((x) => x && x !== '—')
-                        .join(' · ')}
-                      {c.link.status !== 'installed' ? (
-                        <Badge tone="warn" className="ml-1">
-                          {c.link.status}
-                        </Badge>
-                      ) : null}
-                    </div>
-                  ))}
-                </Td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </Table>
-    </Card>
+                    ))}
+                  </Td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </Table>
+      </Card>
+    </div>
   );
 }
 
@@ -220,40 +246,90 @@ function ConnectionsTab({ detail }: { detail: DeviceDetail }) {
 }
 
 function IpsTab({ detail }: { detail: DeviceDetail }) {
-  if (!detail.ips.length)
-    return (
-      <EmptyState title="No IP assignments">
-        Address planning and editing arrives with IPAM in Phase 2.
-      </EmptyState>
-    );
+  const app = useApp();
+  const [dialog, setDialog] = useState<{ ip?: IpRow } | null>(null);
+  const release = useNetMutation((id: string) => api.del(`/ips/${id}`));
   const ifName = new Map(detail.interfaces.map((i) => [i.id, i.name]));
+  const editable = app.can('editor');
   return (
     <Card>
-      <Table>
-        <thead>
-          <tr>
-            <Th>Address</Th>
-            <Th>Kind</Th>
-            <Th>Interface</Th>
-            <Th>DNS name</Th>
-          </tr>
-        </thead>
-        <tbody>
-          {detail.ips.map((ip) => (
-            <tr key={ip.id}>
-              <Td className="font-mono">{ip.address}</Td>
-              <Td>{ip.kind}</Td>
-              <Td className="font-mono text-xs text-muted">
-                {ip.interfaceId ? ifName.get(ip.interfaceId) : '—'}
-              </Td>
-              <Td className="font-mono text-xs">{ip.dnsName ?? '—'}</Td>
+      <CardHeader
+        title={`IP addresses (${detail.ips.length})`}
+        action={
+          editable ? (
+            <Button size="sm" variant="secondary" onClick={() => setDialog({})}>
+              <Plus /> Assign IP
+            </Button>
+          ) : null
+        }
+      />
+      {detail.ips.length ? (
+        <Table>
+          <thead>
+            <tr>
+              <Th>Address</Th>
+              <Th>Kind</Th>
+              <Th>Interface</Th>
+              <Th>DNS name</Th>
+              <Th />
             </tr>
-          ))}
-        </tbody>
-      </Table>
-      <p className="px-3 py-2 text-xs text-muted">
-        Read-only for now. IPAM (Phase 2) adds editing and conflict checks.
-      </p>
+          </thead>
+          <tbody>
+            {detail.ips.map((ip) => (
+              <tr key={ip.id}>
+                <Td className="font-mono">{ip.address}</Td>
+                <Td>{ip.kind}</Td>
+                <Td className="font-mono text-xs text-muted">
+                  {ip.interfaceId ? ifName.get(ip.interfaceId) : '—'}
+                </Td>
+                <Td className="font-mono text-xs">{ip.dnsName ?? '—'}</Td>
+                <Td className="text-right whitespace-nowrap">
+                  {editable ? (
+                    <>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={`Edit ${ip.address}`}
+                        onClick={() =>
+                          setDialog({
+                            ip: {
+                              ...ip,
+                              kind: ip.kind as IpRow['kind'],
+                              deviceName: detail.device.name,
+                              interfaceName: ip.interfaceId ? (ifName.get(ip.interfaceId) ?? null) : null,
+                              mac: null,
+                            },
+                          })
+                        }
+                      >
+                        <Pencil />
+                      </Button>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={`Release ${ip.address}`}
+                        onClick={() => release.mutate(ip.id)}
+                      >
+                        <Trash2 />
+                      </Button>
+                    </>
+                  ) : null}
+                </Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      ) : (
+        <p className="px-4 py-3 text-sm text-muted">No IP assignments yet.</p>
+      )}
+      {dialog ? (
+        <IpDialog
+          siteId={detail.device.siteId}
+          ip={dialog.ip}
+          defaults={{ deviceId: detail.device.id }}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
     </Card>
   );
 }
@@ -395,6 +471,7 @@ export function registerDeviceTabs(): void {
   T.register({ id: 'ips', order: 30, label: 'IPs', component: IpsTab });
   T.register({ id: 'connections', order: 40, label: 'Connections', component: ConnectionsTab });
   T.register({ id: 'services', order: 50, label: 'Services', component: ServicesTab });
+  T.register({ id: 'access', order: 60, label: 'Access', component: DeviceAccessTab });
   T.register({ id: 'iot', order: 80, label: 'IoT', component: IotTab });
   T.register({ id: 'history', order: 140, label: 'History', component: HistoryTab });
 }

@@ -6,6 +6,7 @@ import { useUrlState } from '@/lib/url-state';
 import { Spinner } from '@/components/ui/misc';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { DeviceIcon, ErrorBox, PageHeader, StatusBadge, typeLabel } from '@/components/common/common';
+import { IssuesBanner } from '@/workspaces/network/common';
 import { DeviceActions } from './DeviceActions';
 
 export default function DeviceDetailPage() {
@@ -38,6 +39,7 @@ export default function DeviceDetailPage() {
         description={[typeLabel(device.type), device.vendor, device.model].filter(Boolean).join(' · ')}
         actions={<DeviceActions device={device} variant="buttons" />}
       />
+      <IssuesBanner siteId={device.siteId} entityId={device.id} />
       <Tabs value={tab} onValueChange={(v) => setUrl({ tab: v === 'overview' ? undefined : v })}>
         <TabsList className="mb-4">
           {tabs.map((t) => (

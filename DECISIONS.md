@@ -93,3 +93,75 @@ SPEC.md is updated whenever a decision changes the spec itself.
   compose file shows how to use a host folder instead.
 - **E2E runs against the production bundle**, with login on and a throwaway data dir, so it covers owner setup too.
   Playwright is pinned to the version of the preinstalled Chromium.
+
+## Phase 2: Network core
+
+### Data model
+
+- **New columns, no new tables.** Phase 1 already created `vlans`, `subnets`, `dhcp_ranges`, `ip_assignments`,
+  `firewall_policies`, `policy_exceptions`, `access_profiles` and `schedules`. Migration `0002_network_core` adds
+  `vlans.role`, `vlans.internet`, `firewall_policies.ports`, `devices.poe_budget_w`, a unique VLAN ID per site and one
+  policy cell per VLAN pair. It backfills `role`/`internet` for VLANs whose names match the starter template.
+- **A VLAN's role drives policy, not its name.** Roles (management, trusted, servers, iot, iot_isolated, cameras, guest,
+  dmz, other) feed the starter policy and the isolation rules, so renaming "IoT" to "Smart home" changes nothing.
+- **Schedules hang off access profiles.** A schedule is a named set of weekly windows. A device uses one by setting its
+  internet override to `scheduled`. Deleting a schedule puts those devices back to "inherit from VLAN".
+- **Lint suppressions live in settings** (`<siteId>:lint.suppressions`, keyed by the finding's stable key with a reason).
+  No table was needed, and a suppression ends by itself once the problem changes (the key changes with it).
+
+### IPAM
+
+- **IPv6 math uses BigInt everywhere**, in one shared module, so the browser calculator and the server's checks always
+  agree. Counts that can overflow a Number (IPv6 sizes) travel as strings.
+- **Strict parsing.** IPv4 rejects leading zeros (ambiguous: octal or decimal?), and IPv6 zone IDs (`%eth0`) are rejected
+  because they're host-local. Addresses are stored in canonical form (RFC 5952 for IPv6), which makes duplicate checks
+  exact.
+- **A CIDR with host bits set is rejected with a suggestion** ("did you mean 10.0.20.0/24?") rather than silently fixed,
+  because a typo in the prefix often means the wrong network. A bare IP used as an exception target is read as /32 or /128.
+- **/31 and /32 have no network/broadcast** (RFC 3021), so all their addresses are usable. `prefixForHosts(2)` is /31.
+- **Conflicts are blocked on write, not just reported:** overlapping subnets, duplicate addresses, network/broadcast
+  addresses, gateways outside the subnet, pools outside the subnet or overlapping each other, and subnet edits that would
+  strand existing IPs. Softer problems (a static inside a pool, a subnet nearly full) are lint findings instead.
+- **"Next free" skips DHCP pools for statics** and starts from the bottom of the subnet; utilization counts pool space as
+  allocated, because a pool's addresses aren't available for statics.
+- **Carving places largest blocks first at the lowest aligned free address**, around existing subnets, then returns them
+  in the order asked. That keeps the remaining free space in as few large blocks as possible.
+
+### Policy and access
+
+- **Defaults:** allow inside a VLAN, deny between VLANs, and internet per VLAN (allow unless set). The matrix only stores
+  cells someone set; "default" cells show faded.
+- **Precedence:** device exception > device override (internet) > matrix cell > default. Every access row names its
+  source, so the UI can answer "why?".
+- **Rows start connections.** The matrix says who may initiate; replies to allowed traffic are implied (stateful
+  firewall), so the matrix isn't expected to be symmetric.
+- **`limited` means allowed on listed ports only.** An allow exception with ports shows as `limited` too.
+- **A device's VLAN comes from its IPs' subnets first, then from the switch port it's cabled to** (traced through patch
+  panels). Devices with neither show "unknown" with a hint.
+- **Port forward / NAT planning moves to Phase 9 (Exposure).** It belongs with the exposure inventory it feeds, and
+  building it twice would mean two sources of truth. SPEC.md §7.3 notes this.
+
+### Ports
+
+- **Port VLAN config is normalized on every write:** access ports carry no tagged VLANs, routed/none ports carry none,
+  the native VLAN is dropped from the tagged list, and VLANs must belong to the device's site.
+- **PoE demand is the measured draw when known, else the 802.3 class allocation** (e.g. class 4 = 30 W), so budgets are
+  conservative until real numbers exist.
+
+### Lint engine
+
+- **Cached per site and recomputed 250 ms after the last change**, then pushed over the WebSocket. Reads are instant, and
+  a burst of edits (a bulk VLAN change) costs one run. A full run on the demo site takes about 15 ms.
+- **A crashing rule becomes an `info` finding** naming the rule, instead of breaking the report.
+- **Finding keys are stable** (`rule:entity:detail`), which is what makes suppressions and "this went away" possible.
+- **Deferred rules:** naming conventions (Phase 12, with Core Services' hostname conventions) and certificate expiry
+  (Phase 9). The build compatibility panel arrives with the Part Picker (Phase 4).
+
+### UI
+
+- **The Overview workspace's main page is now called "Dashboard"**, since the workspace has a second page (Issues) and
+  "Overview → Overview" was ambiguous.
+- **The address grid covers IPv4 subnets up to /22** (1,024 squares). Bigger and IPv6 subnets show the table only.
+- **The faceplate selects like a file list:** click, Shift-click for a range, Ctrl/Cmd-click to toggle, then one dialog
+  applies mode, native and tagged VLANs to all selected ports in a single audited change.
+- **Device pages show their own findings in a banner**, matched on the finding's subject or any related object.

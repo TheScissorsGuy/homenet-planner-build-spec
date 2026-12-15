@@ -17,6 +17,15 @@ import type {
   ServiceDep,
   Site,
   User,
+  EffectiveAccess,
+  Faceplate,
+  IpRow,
+  Ipv6Readiness,
+  LintReport,
+  PolicyMatrix,
+  SubnetDetail,
+  SubnetSummary,
+  VlanSummary,
 } from '@homenet/shared';
 import { api } from './api';
 
@@ -36,7 +45,32 @@ export const qk = {
   users: ['users'] as const,
   views: (page: string) => ['views', page] as const,
   alerts: (siteId: string) => ['alerts', siteId] as const,
+  // Phase 2 (network). The first element matches live.ts so remote edits refresh these.
+  vlans: (siteId: string) => ['vlans', siteId] as const,
+  subnets: (siteId: string) => ['subnets', siteId] as const,
+  subnet: (id: string) => ['subnet', id] as const,
+  ips: (siteId: string) => ['ips', siteId] as const,
+  policy: (siteId: string) => ['policy', siteId] as const,
+  access: (siteId: string) => ['access', siteId] as const,
+  deviceAccess: (deviceId: string) => ['access', 'device', deviceId] as const,
+  faceplate: (deviceId: string) => ['faceplate', deviceId] as const,
+  ipv6: (siteId: string) => ['ipv6', siteId] as const,
+  lint: (siteId: string, all = false) => ['lint', siteId, all] as const,
 };
+
+/** Every network key prefix: what a network write should refresh in this tab. */
+export const NET_KEYS = [
+  ['vlans'],
+  ['subnets'],
+  ['subnet'],
+  ['ips'],
+  ['policy'],
+  ['access'],
+  ['faceplate'],
+  ['ipv6'],
+  ['device'],
+  ['lint'],
+];
 
 export const useMe = () =>
   useQuery({ queryKey: qk.me, queryFn: () => api.get<MeResponse>('/auth/me'), staleTime: 60_000 });
@@ -76,8 +110,54 @@ export const useAlerts = (siteId?: string) =>
     ),
   );
 
+export const useVlans = (siteId?: string) =>
+  useQuery(siteQuery<VlanSummary[]>(qk.vlans(siteId ?? ''), '/vlans/summary', siteId));
+export const useSubnets = (siteId?: string) =>
+  useQuery(siteQuery<SubnetSummary[]>(qk.subnets(siteId ?? ''), '/subnets/summary', siteId));
+export const useSubnetDetail = (id?: string) =>
+  useQuery({
+    queryKey: qk.subnet(id ?? ''),
+    queryFn: () => api.get<SubnetDetail>(`/subnets/${id}/detail`),
+    enabled: !!id,
+  });
+export const useIps = (siteId?: string) => useQuery(siteQuery<IpRow[]>(qk.ips(siteId ?? ''), '/ips', siteId));
+export const usePolicy = (siteId?: string) =>
+  useQuery(siteQuery<PolicyMatrix>(qk.policy(siteId ?? ''), '/policy', siteId));
+export const useAccessList = (siteId?: string, enabled = true) =>
+  useQuery({
+    ...siteQuery<EffectiveAccess[]>(qk.access(siteId ?? ''), '/access', siteId),
+    enabled: !!siteId && enabled,
+  });
+export const useDeviceAccess = (deviceId: string) =>
+  useQuery({
+    queryKey: qk.deviceAccess(deviceId),
+    queryFn: () => api.get<EffectiveAccess>(`/devices/${deviceId}/access`),
+  });
+export const useFaceplate = (deviceId?: string) =>
+  useQuery({
+    queryKey: qk.faceplate(deviceId ?? ''),
+    queryFn: () => api.get<Faceplate>(`/devices/${deviceId}/faceplate`),
+    enabled: !!deviceId,
+  });
+export const useIpv6 = (siteId?: string, enabled = true) =>
+  useQuery({
+    ...siteQuery<Ipv6Readiness>(qk.ipv6(siteId ?? ''), '/ipv6-readiness', siteId),
+    enabled: !!siteId && enabled,
+  });
+export const useLint = (siteId?: string, includeSuppressed = false) =>
+  useQuery({
+    queryKey: qk.lint(siteId ?? '', includeSuppressed),
+    queryFn: () =>
+      api.get<LintReport>('/lint', { siteId, includeSuppressed: includeSuppressed ? 'true' : undefined }),
+    enabled: !!siteId,
+  });
+
 export const useDevice = (id: string) =>
-  useQuery({ queryKey: qk.device(id), queryFn: () => api.get<DeviceDetail>(`/devices/${id}`) });
+  useQuery({
+    queryKey: qk.device(id),
+    queryFn: () => api.get<DeviceDetail>(`/devices/${id}`),
+    enabled: !!id,
+  });
 
 export const useAudit = (q: { siteId?: string; entityType?: string; entityId?: string; limit?: number }) =>
   useQuery({ queryKey: qk.audit(q), queryFn: () => api.get<AuditEvent[]>('/audit', q) });

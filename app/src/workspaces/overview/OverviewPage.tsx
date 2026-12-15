@@ -13,11 +13,60 @@ import {
 import type { ReactNode } from 'react';
 import { formatMoney, round } from '@homenet/shared';
 import { useApp, useSiteId } from '@/lib/app-state';
-import { useOverview } from '@/lib/queries';
+import { useLint, useOverview } from '@/lib/queries';
 import { relativeTime } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, Spinner } from '@/components/ui/misc';
 import { ErrorBox, PageHeader, typeLabel } from '@/components/common/common';
+import { FindingRow, SeverityIcon } from '@/workspaces/network/common';
+
+/** Top lint findings with counts; the full list is on Overview → Issues. */
+function IssuesCard({ siteId }: { siteId: string }) {
+  const q = useLint(siteId);
+  const r = q.data;
+  return (
+    <Card className="mt-4">
+      <CardHeader
+        title={
+          <span className="flex items-center gap-3">
+            Issues
+            {r ? (
+              <span className="flex gap-2 text-xs font-normal text-muted">
+                <span className="flex items-center gap-1">
+                  <SeverityIcon severity="error" className="size-3.5" /> {r.counts.error}
+                </span>
+                <span className="flex items-center gap-1">
+                  <SeverityIcon severity="warning" className="size-3.5" /> {r.counts.warning}
+                </span>
+                <span className="flex items-center gap-1">
+                  <SeverityIcon severity="info" className="size-3.5" /> {r.counts.info}
+                </span>
+              </span>
+            ) : null}
+          </span>
+        }
+        action={
+          <Link to="/overview/issues" className="text-xs text-accent hover:underline">
+            All issues
+          </Link>
+        }
+      />
+      {q.isLoading ? (
+        <div className="p-4">
+          <Spinner />
+        </div>
+      ) : r && r.findings.length ? (
+        <ul className="divide-y divide-border/60">
+          {r.findings.slice(0, 5).map((f) => (
+            <FindingRow key={f.key} f={f} />
+          ))}
+        </ul>
+      ) : (
+        <p className="px-4 py-3 text-sm text-muted">No issues: the plan passes every lint rule.</p>
+      )}
+    </Card>
+  );
+}
 
 function Tile({
   label,
@@ -83,7 +132,7 @@ export default function OverviewPage() {
       <PageHeader
         title={app.site?.name ?? 'Overview'}
         icon={LayoutDashboard}
-        description="Health score, live status and capacity forecasts fill in as later phases add the lint engine, agents and integrations."
+        description="Inventory, issues and recent changes. Live status and capacity forecasts arrive with agents and integrations."
         actions={
           <>
             <Button asChild variant="secondary" size="sm">
@@ -127,6 +176,8 @@ export default function OverviewPage() {
           sub={`${o.rooms} rooms · ${o.racks} racks · ${o.links} cables`}
         />
       </div>
+
+      <IssuesCard siteId={siteId} />
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-1">

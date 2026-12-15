@@ -56,7 +56,7 @@ export interface SubnetSummary extends Subnet {
   assigned: number;
   /** Addresses inside DHCP pools. */
   pooled: string;
-  /** assigned / usable, 0–1, for IPv4; null for IPv6. */
+  /** (assigned + pooled) / usable, 0–1, for IPv4; null for IPv6. */
   utilization: number | null;
   nextFree: string | null;
   ranges: DhcpRange[];

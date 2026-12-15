@@ -1,1 +1,167 @@
-# homenet-planner-build-spec
+# HomeNet Planner
+
+A self-hosted, local-first app to **design, build, document, secure and run** a home network.
+Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no outbound calls at runtime.
+
+> **Status: Phase 1 (Foundation) of 17.** Working today: app shell with every workspace, global search, sites, floors,
+> rooms and racks, devices (wizard, ports and cabling, clone, move with impact preview, decommission), services
+> (nested host tree, dependencies, exposure), audit log and history, and local accounts with roles. Later pages are stubs
+> that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and [DECISIONS.md](DECISIONS.md) for why
+> things are the way they are.
+
+## Run it
+
+```bash
+docker compose up --build
+```
+
+Open <http://localhost:8080>. On first start it seeds a demo two-floor house and asks you to create the owner account.
+Data (`homenet.db` and uploads) lives in the `homenet-data` volume. Updates run migrations automatically on boot.
+
+### Configuration
+
+All config is environment variables, set in `docker-compose.yml` or a `.env` file next to it.
+
+| Variable               | Default            | What it does                                                                                   |
+| ---------------------- | ------------------ | ---------------------------------------------------------------------------------------------- |
+| `AUTH_DISABLED`        | `false`            | `true` skips login entirely; everyone is treated as Owner. Only for a trusted single-user LAN. |
+| `SEED_DEMO`            | `true`             | Seed the demo house when the database has no sites. `false` starts with one empty site.        |
+| `COOKIE_SECURE`        | `false`            | Set `true` when serving over HTTPS (e.g. behind a reverse proxy).                              |
+| `LOG_LEVEL`            | `info`             | `trace` … `fatal`, or `silent`.                                                                |
+| `PORT` / `HOST`        | `8080` / `0.0.0.0` | Listen address inside the container.                                                           |
+| `DATA_DIR`             | `/data`            | Database and uploads. `DB_FILE` overrides the database path.                                   |
+| `ALLOW_OUTBOUND_HOSTS` | _(empty)_          | Comma-separated non-LAN hosts the server may contact. Empty means none (see _Privacy_).        |
+
+### Accounts and roles
+
+With auth on (the default), the first visit creates the **Owner**. The Owner adds users in Settings → Users & Sharing.
+
+| Role   | Can                                                        |
+| ------ | ---------------------------------------------------------- |
+| Viewer | Read everything                                            |
+| Editor | Read and change the plan                                   |
+| Owner  | Everything, plus users, site deletion and display defaults |
+
+Device credentials are **never stored**. A device has only a _credential reference_, a note such as
+`Vaultwarden: Switch-Core` that says where the secret lives.
+
+### Privacy
+
+- All fonts, icons and scripts are bundled. The UI loads nothing from outside the server.
+- The server wraps `fetch` and `http(s)` and blocks non-LAN destinations unless they're in `ALLOW_OUTBOUND_HOSTS`.
+  `GET /api/v1/health` reports `outboundBlocked`, the number of attempts it has blocked.
+- The end-to-end test fails if the browser makes any request outside the app's origin.
+
+## Develop
+
+Requirements: Node 22+, pnpm 10 (`corepack enable`), and a C/C++ toolchain with python3 for better-sqlite3.
+
+Install dependencies:
+
+```bash
+pnpm install
+```
+
+Start the API on :8080 (`AUTH_DISABLED` skips login during development):
+
+```bash
+AUTH_DISABLED=true pnpm --filter @homenet/server dev
+```
+
+In a second terminal, start Vite on :5173 (it proxies `/api` and `/ws` to the API):
+
+```bash
+pnpm --filter @homenet/app dev
+```
+
+`pnpm dev` runs both at once. Other scripts:
+
+| Command            | Does                                                                    |
+| ------------------ | ----------------------------------------------------------------------- |
+| `pnpm typecheck`   | `tsc` in every package                                                  |
+| `pnpm lint`        | ESLint (flat config)                                                    |
+| `pnpm test`        | Vitest unit and API tests (shared + server)                             |
+| `pnpm build`       | Build the SPA (`app/dist`) and the server bundle (`server/dist`)        |
+| `pnpm e2e`         | Playwright smoke test against the built bundle (run `pnpm build` first) |
+| `pnpm db:generate` | Generate a migration after editing `server/src/db/schema`               |
+| `pnpm seed`        | Seed the demo data into `DATA_DIR`                                      |
+
+To run the e2e test against a running container instead, use a fresh volume and set the base URL:
+
+```bash
+E2E_BASE_URL=http://localhost:8080 pnpm e2e
+```
+
+API docs (OpenAPI + Swagger UI) are at `/api/docs` once you're signed in.
+
+## Architecture
+
+```
+app/         Vite + React SPA (TanStack Router/Query, Tailwind v4, Radix)
+server/      Fastify API, SQLite via Drizzle, WebSocket live updates
+shared/      Zod schemas, DTO types, enums, units, the Registry class (used by app and server)
+sdk/         @homenet/extension-sdk: the contract extensions build against (fleshed out in Phase 13)
+e2e/         Playwright smoke test
+agent/       Go device agent (Phase 14)
+extensions/  Example extensions (Phase 13)
+catalog/     Seed catalog packs (Phase 4)
+```
+
+### How a write flows
+
+1. The client calls `POST/PATCH/DELETE /api/v1/...`. Fastify checks the session and role, and validates the body against
+   the shared Zod schema.
+2. The route's service function runs inside **`mutate()`** (`server/src/core/mutate.ts`), one SQLite transaction that
+   - writes the row(s),
+   - records an `audit_events` row per change (actor, before/after, changed keys, summary, and a `txId` grouping
+     multi-row operations), and
+   - updates the FTS5 search index.
+3. After commit, the event bus publishes `{entity, id, op}`, and `/ws` pushes it to connected browsers.
+4. The browser invalidates the matching TanStack Query caches, so every open tab updates live.
+
+Because every write goes through that one function, the audit log, History tabs, search and live updates come for free.
+The timeline scrubber, plan branches, webhooks and lint-on-save engine in later phases hook in at the same point.
+
+### Major modules
+
+**Server (`server/src`)**
+
+- `config.ts`: env → typed config. This is the only configuration surface.
+- `db/`: Drizzle schema for **every phase** (grouped by domain: place, catalog, build, inventory, network, power,
+  security, docs, ops, system), the migration runner, and the demo seed.
+- `core/mutate.ts`: the write choke point described above.
+- `core/entities.ts`: the entity registry. It maps an entity type to its table, label, site, search document and URL,
+  which lets audit, search and generic CRUD work for any table.
+- `core/crud.ts`: generic list/get/create/update/delete routes for simple entities, built on `mutate()`.
+- `core/auth.ts`: password hashing (argon2id), hashed session tokens, and the login throttle.
+- `core/net-guard.ts`: the outbound-request guard.
+- `core/search.ts`: FTS5 query building plus the search-provider registry.
+- `core/registry.ts`: server extension points (lint rules, search providers, importers, exporters, event hooks).
+- `core/ws.ts`: the authenticated WebSocket hub.
+- `modules/*`: feature routes.
+  - `place`: sites, floors, rooms, racks
+  - `devices`: CRUD, clone, move and decommission with impact analysis
+  - `interfaces`: ports and cables, with patch-panel faces
+  - `services`: nested services and dependencies, with cycle checks
+  - `auth`: setup, login, users
+  - `misc`: health, audit, search, overview, settings, saved views
+
+**App (`app/src`)**
+
+- `lib/registry.ts`: client extension points (workspaces, pages, device tabs, widgets, commands). The sidebar,
+  router, device page and command palette render whatever is registered.
+- `workspaces/builtin.ts`: registers all built-in features through those registries, exactly as an extension will.
+- `lib/queries.ts`, `lib/api.ts`, `lib/live.ts`: typed API client, query hooks, and WebSocket cache invalidation.
+- `lib/app-state.tsx`: the current user and role, site, units, closet mode and theme.
+- `components/shell/`: sidebar, top bar (site, branch and timeline switchers, units, closet mode, alerts), Ctrl+K palette.
+- `workspaces/<name>/`: the pages.
+
+**Shared (`shared/src`)**: Zod schemas (one definition each for validation, OpenAPI and client types), enums, unit
+conversion, monotonic UUIDv7, and the generic `Registry<T>`.
+
+### Data model notes
+
+- Measurements are stored in metric base units (mm, g, W, cents) and converted only for display.
+- Ports are the universal endpoint: patch panels, wall plates and keystones are devices with ports, and each cable joins
+  port to port. Passive ports have a front and a rear face.
+- Every plan-scoped table carries `site_id`, so multi-site works from day one. The catalog is global.

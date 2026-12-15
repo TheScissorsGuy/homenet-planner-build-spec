@@ -1,0 +1,84 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Design tokens. Dark is the default; .light swaps the palette. */
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+
+  --color-bg: var(--hn-bg);
+  --color-panel: var(--hn-panel);
+  --color-panel-2: var(--hn-panel-2);
+  --color-border: var(--hn-border);
+  --color-fg: var(--hn-fg);
+  --color-muted: var(--hn-muted);
+  --color-accent: var(--hn-accent);
+  --color-accent-fg: var(--hn-accent-fg);
+  --color-ok: #22c55e;
+  --color-warn: #f59e0b;
+  --color-danger: #ef4444;
+  --color-info: #38bdf8;
+}
+
+:root {
+  --hn-bg: #0b0f17;
+  --hn-panel: #111827;
+  --hn-panel-2: #1a2232;
+  --hn-border: #263044;
+  --hn-fg: #e5e9f0;
+  --hn-muted: #8b95a7;
+  --hn-accent: #38bdf8;
+  --hn-accent-fg: #04121c;
+}
+
+:root.light {
+  --hn-bg: #f6f7f9;
+  --hn-panel: #ffffff;
+  --hn-panel-2: #eef1f5;
+  --hn-border: #d9dee7;
+  --hn-fg: #111827;
+  --hn-muted: #5b6577;
+  --hn-accent: #0284c7;
+  --hn-accent-fg: #ffffff;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-bg font-sans text-fg antialiased;
+  font-feature-settings: 'cv11', 'ss01';
+}
+
+/* Closet mode: bigger type and touch targets for a tablet at the rack. */
+:root.closet {
+  font-size: 18px;
+}
+:root.closet button,
+:root.closet [role='button'],
+:root.closet a,
+:root.closet input,
+:root.closet select {
+  min-height: 2.75rem;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--hn-accent) 35%, transparent);
+}
+
+*:focus-visible {
+  outline: 2px solid var(--hn-accent);
+  outline-offset: 2px;
+}
+
+mark {
+  background: color-mix(in srgb, var(--hn-accent) 30%, transparent);
+  color: inherit;
+  border-radius: 2px;
+}

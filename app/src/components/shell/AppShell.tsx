@@ -1,0 +1,69 @@
+import { Outlet, useNavigate } from '@tanstack/react-router';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { useApp } from '@/lib/app-state';
+import { connectLive } from '@/lib/live';
+import { useMe } from '@/lib/queries';
+import { Spinner } from '@/components/ui/misc';
+import { cn } from '@/lib/utils';
+import { CommandPalette } from './CommandPalette';
+import { Sidebar } from './Sidebar';
+import { TopBar } from './TopBar';
+
+/** Authenticated layout: redirects to setup/login when needed, then renders sidebar + top bar + page. */
+export function AppShell() {
+  const me = useMe();
+  const app = useApp();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [palette, setPalette] = useState(false);
+  const [nav, setNav] = useState(false);
+
+  useEffect(() => {
+    if (!me.data) return;
+    if (me.data.needsSetup) void navigate({ to: '/setup' });
+    else if (!me.data.user) void navigate({ to: '/login' });
+  }, [me.data, navigate]);
+
+  const authed = !!me.data?.user;
+  useEffect(() => (authed ? connectLive(qc, app.setLive) : undefined), [authed, qc, app.setLive]);
+
+  if (!authed || !app.site) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <Spinner className="size-6" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-full">
+      <aside
+        className={cn(
+          'fixed inset-y-0 left-0 z-30 flex w-60 shrink-0 flex-col border-r border-border bg-panel transition-transform md:static md:translate-x-0',
+          nav ? 'translate-x-0' : '-translate-x-full',
+        )}
+      >
+        <div className="flex h-12 items-center gap-2 border-b border-border px-4">
+          <img src="/favicon.svg" alt="" className="size-6" />
+          <span className="font-semibold tracking-tight">HomeNet Planner</span>
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <Sidebar onNavigate={() => setNav(false)} />
+        </div>
+      </aside>
+      {nav ? (
+        <div className="fixed inset-0 z-20 bg-black/40 md:hidden" onClick={() => setNav(false)} />
+      ) : null}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TopBar onOpenPalette={() => setPalette(true)} onToggleNav={() => setNav((v) => !v)} />
+        <main className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto max-w-[1400px] p-4 md:p-6">
+            <Outlet />
+          </div>
+        </main>
+      </div>
+      <CommandPalette open={palette} onOpenChange={setPalette} />
+    </div>
+  );
+}

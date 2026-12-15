@@ -1,0 +1,373 @@
+<!-- Source of truth for the build. Kept current: corrections and direction changes are made here and logged in DECISIONS.md. -->
+
+# HomeNet Planner — Build Spec for Claude Code
+
+A self-hosted app to **design, build, document, secure and run** a home network. It covers parts selection and projects, floor plans and cabling, topology, IP/VLAN planning, racks, IoT, security, monitoring, docs, integrations, a device agent and an extension system.
+
+---
+
+## 0. How to work
+- **Plan first.** Use plan mode to propose the architecture, data model and folder layout, then wait for my approval.
+- **Build in the phases in §17.** Finish and verify each phase (it builds, the tests pass, and I can click through it) before starting the next. Don't build ahead. Do design the data model and extension registries so later phases plug in without rewrites.
+- If something is ambiguous, ask me **one** focused question. Otherwise, make a reasonable assumption and log it in `DECISIONS.md`.
+- Keep the code clean, typed and production-ready. Explain what each major module does and why.
+- Commit after each working milestone with a clear message.
+- Treat this spec as the source of truth. If you change direction, update the spec and `DECISIONS.md`.
+
+## 1. Hard constraints
+- **Local-first and privacy-first:** no cloud services, telemetry or CDNs, and no runtime calls to external services **unless a feature is explicitly opt-in and off by default** (e.g. firmware version checks, price lookups). Bundle all assets and fonts. The app has to work on a LAN with no internet access.
+- **Self-hosted:** a single `docker compose up` brings up the whole thing. Data and uploads live in a mounted volume.
+- **Auth:** single-user by default, with optional local accounts (argon2-hashed) and roles: Owner, Editor, Viewer. Login can be turned off with an env var for setups behind a reverse proxy.
+- **Never store secrets:** device credentials aren't stored. Allow only a "credential reference" text field (e.g. "Vaultwarden: Switch-Core").
+- **Units:** an imperial/metric toggle, used everywhere (cable lengths, rack depth, floor plans).
+
+## 2. Stack (propose changes in plan mode with reasons)
+- **Frontend:** Vite + React + TypeScript, Tailwind, and a lightweight component library. Dark mode is the default.
+- **Diagrams:** React Flow (@xyflow/react) + ELK.js for the topology maps. Use Konva (or a comparable canvas library) for the floor planner and rack builder. Use Three.js (react-three-fiber) only for the optional 3D house view.
+- **Charts:** Apache ECharts
+- **Backend:** Node + Fastify + TypeScript, with a REST API documented by OpenAPI, plus WebSocket for live status
+- **Storage:** SQLite through Drizzle ORM, with migrations. Uploads (floor plans, photos, receipts) go on disk in the data volume.
+- **Validation:** Zod schemas shared between the client and server
+- **Agent:** Go, as a single static binary for Windows and Linux on amd64 and arm64
+- **Tests:** Vitest for unit tests (IP math, compatibility engine, cable math, lint rules) and Playwright for smoke tests
+- **Repo:** a monorepo with `app/`, `server/`, `shared/`, `agent/`, `sdk/`, `extensions/` and `catalog/`
+
+---
+
+## 3. App structure: consolidated navigation
+Everything lives in **8 workspaces plus Settings** and a few global tools, so you never hunt for a feature.
+
+```
+🏠 Overview      Health, status, alerts, quick actions
+🛠️ Build          Part Picker · Projects · Floor Planner · Rack Builder · Catalog
+🌐 Network       Map · IP Plan · VLANs & Policy · Wi-Fi · Core Services
+📦 Inventory     Devices · Services · Cabling · Power & UPS · Spares · Lifecycle
+🛡️ Security      Exposure · Access Paths · Hardening · Certificates & Firmware · Compliance
+📡 Operations    Live Monitor · WAN/ISP · Config Backups · Incidents & Maintenance · Power-Loss Playbook · Backups
+📚 Docs          Wiki/Runbooks · Journal · Network Bible · Labels & Cards · Contacts · Standards
+🔌 Connect       Integrations · Import/Export · Agents · Extensions · API & Webhooks · AI Assistant
+⚙️ Settings      Sites · Users & Sharing · Audit Log · App Backup · Display/Kiosk
+```
+**Global, on every page:** the Ctrl+K search/command palette, a plan branch switcher (§10.2), a timeline scrubber (§10.3), an alerts bell, a site switcher, and a "Closet mode" toggle.
+
+### The lifecycle that ties it all together
+```
+Catalog item → added to a Build → Project BOM (planned → ordered → received)
+  → Installed = becomes an Inventory Device (pre-filled from catalog specs, placed on floor plan/rack)
+  → Monitored by an Agent/integration → Maintained (journal, backups, firmware)
+  → Retired (history kept)
+```
+Each stage feeds the next automatically. Nothing gets typed twice.
+
+---
+
+## 4. Core data model (expand as needed)
+- **Site** → **Floor** → **Room/Area**, plus **Rack** locations
+- **CatalogItem:** category, vendor, model, specs (a typed JSON schema per category), prices (store, price, date, URL), notes, your own rating, image, and whether it's a generic or exact model
+- **Build:** a named set of catalog items with quantities, room/rack assignments and notes. It's either a full design or an "upgrade from current".
+- **Project:** goal, status, budget, linked builds, BOM lines, tasks, timeline, plan branch, journal entries and attachments
+- **BOMLine:** catalog item, quantity, estimated and actual cost, vendor, order #, status (planned / ordered / shipped / received / installed / returned) and receipt attachment
+- **Device:** name, type, catalog item link, vendor/model/serial, MACs, hostname, OS/firmware, location (room + x/y on the floor plan), rack position, power (idle/max W), PoE class/draw, purchase date/price, warranty/EOL dates, tags, status (planned / active / spare / retired), photo, credential reference, notes
+- **Interface/Port:** name, speed, media (RJ45/SFP/SFP+/SFP28/Wi-Fi), PoE capability and standard, mode (access/trunk), native and tagged VLANs, MAC, IPs, linked port
+- **Link/Cable:** endpoints (port / patch panel port / keystone / wall plate), cable type (Cat5e/6/6a/fiber OM3/OM4/OS2/DAC/coax), routed path, computed and actual length, label, color, conduit, status
+- **CableRoute:** a floor-plan path with segments, vertical drops, slack and conduit membership
+- **VLAN**, **Subnet** (v4/v6, gateway, DNS, DHCP ranges), **IPAssignment** (static / reservation / dynamic, DNS name)
+- **SSID:** bands, security, VLAN, isolation, and the APs that broadcast it
+- **Service:** host device, kind (OS/VM/container/app/service), version, listening ports/protocols, exposure (local / LAN / VLAN-wide / internet), web UI URL, dependencies on other services, nested host (e.g. a container inside a VM inside a Proxmox node)
+- **AccessProfile:** derived from the VLAN policy, with overrides for internet access, outbound destinations, inbound sources, remote access and schedules
+- **IoTDetails:** protocol (Wi-Fi/Zigbee/Z-Wave/Thread/Matter/BLE/433MHz), parent hub/coordinator/border router, cloud dependency (none/optional/required), local control, integration, battery level
+- **Rack**, **RackItem**, **UPS**, **PDU**, **Outlet** (and which device plugs into which outlet)
+- **FirewallPolicy:** the VLAN × VLAN matrix and per-device exceptions; **PortForward/NAT rule**
+- **Certificate**, **FirmwareRecord**, **HardeningCheck**, **ComplianceControl**
+- **WikiPage**, **JournalEntry**, **Incident**, **MaintenanceWindow**, **Contact/Vendor**
+- **Agent**, **Metric**, **Alert**, **AuditEvent**, **Extension**, **ApiToken**, **Webhook**
+- **PlanBranch:** a named branch with a parent, a change set, and merge status
+
+---
+
+## 5. 🏠 Overview
+- A **health score** for the whole network, with a breakdown (security, capacity, backups, lint issues, uptime)
+- Live status tiles: WAN up/down, latency, devices online/offline, active alerts
+- Summary charts: devices by type, VLAN and IoT protocol; cloud dependency mix; subnet utilization; PoE budget per switch; power draw and **monthly energy cost**; rack fill
+- **Capacity forecast:** free switch ports, IP headroom per subnet, rack U left, PoE headroom, with "you'll run out of X after N more devices"
+- Open projects with budget progress, upcoming warranty/EOL/certificate expiries, low IoT batteries, overdue backups
+- Quick actions: add a device, start a project, run a scan, open the floor planner
+
+---
+
+## 6. 🛠️ Build: design and buy (the part picker, done better)
+
+### 6.1 Catalog
+- A local, user-editable component catalog in categories: Modem/ONT, Router/Firewall, Switch, Access Point, Server/NAS, SBC (Pi etc.), Mini PC, Storage/Drives, NIC, SFP/Transceiver, DAC/AOC, Cable (bulk/patch), Keystone/Wall plate/Patch panel, Conduit/Raceway, Rack, Rack accessories (shelves, blanks, cable managers, rails), UPS, PDU, IoT hubs/coordinators/border routers, Smart devices, Cameras/NVR, Tools/Consumables
+- **Typed specs per category** (e.g. a switch has port counts by speed/media, PoE standard and budget, layer 2/3, fanless, U height, depth, power). Specs drive the compatibility checks.
+- Ships with a **seed catalog** of common generic items, plus a handful of popular homelab models marked "verify specs"
+- **Catalog packs:** import and export as JSON so catalogs can be shared or versioned in git
+- Manual price entries with **price history per item**. An **optional, opt-in price lookup extension** (off by default) can fetch prices from URLs you add.
+- Compare items side by side, spec by spec
+
+### 6.2 Part Picker / Build editor
+- A PCPartPicker-style build list: category slots, add items with quantities, assign each to a room or rack, and add notes
+- **Live totals:** cost (estimated and actual), power (idle/max), PoE draw vs budget, port counts used vs available by speed/media, rack U, weight, heat (BTU/hr), monthly energy cost (from your $/kWh), cable totals from the floor planner
+- A **compatibility engine** with errors, warnings and notes, each explained in plain English and linked to the fix. Rules include:
+  - PoE: total budget, per-port class, and standard mismatches (af/at/bt, passive 24V)
+  - Not enough ports of the right speed/media; uplink speed bottlenecks
+  - SFP/SFP+ form factor and speed mismatches; fiber type (MM/SM) and connector mismatches; DAC length limits
+  - Copper category vs speed and distance (e.g. 10GBASE-T over Cat6 beyond about 55 m → Cat6a)
+  - Rack fit: width, depth (front and rear clearance), U height, rails, weight limit
+  - UPS: VA/W capacity, runtime target, outlet count
+  - IoT: Zigbee/Z-Wave devices without a coordinator, Thread/Matter devices without a border router, cloud-required devices planned for a no-internet VLAN
+  - Wi-Fi: AP standard vs backhaul port speed, and PoE needs of the AP
+  - NAS drive bay count, drive form factor, and the number of power outlets
+- A **sizing assistant**: given the devices you plan to connect, it recommends the switch port count, PoE ports and wattage, UPS VA and AP count
+- **Upgrade mode:** start from your current inventory and add or replace parts. It shows a diff and checks compatibility against what you already own.
+- Clone and compare builds side by side, export them (Markdown/CSV/PDF), and share them through a read-only link
+- Send a build to a project as its BOM in one click
+
+### 6.3 Projects
+Each project is a full page:
+- **Header:** goal, status (Idea → Planning → Ordered → In progress → Done), dates, tags, linked plan branch
+- **BOM tab:** lines from builds or added by hand. Each line tracks its purchase status (planned / ordered / shipped / received / installed / returned), vendor, order #, estimated vs actual cost and receipt attachments.
+- **Budget tab:** budget vs estimate vs actual, spend by category and vendor (charts), and the remaining budget
+- **Tasks tab:** a checklist or Kanban with dependencies, assignees (for multi-user), due dates, and links to devices, rooms and cables. The **migration planner** (§10.2) can generate ordered tasks with rollback notes.
+- **Timeline tab:** a simple Gantt view of tasks and deliveries
+- **Floor plan / Rack tabs:** embedded views filtered to what this project touches
+- **Notes & journal tab:** markdown with photos and attachments
+- **Install flow:** marking BOM items "installed" turns them into Inventory devices, pre-filled from catalog specs and placed at their assigned room/rack position. Any leftovers go to Spares.
+- **Merge:** finishing a project offers to merge its plan branch into the main plan
+- A project index with a status board, total spend per year, and a filter by status or tag
+
+### 6.4 Floor Planner (layout and cabling)
+- **Draw the house:** walls (with a material for each, which drives the Wi-Fi simulation), doors, windows, rooms with names and ceiling heights. You can also trace over an uploaded image or PDF. Calibrate scale by marking one known distance.
+- **Multiple floors**, aligned vertically, with **risers/chases** marked for vertical runs between floors
+- **Place everything:** devices, APs, cameras, network closet, rack, wall plates/keystones, power outlets, smart devices. Drag from the inventory or from a project BOM.
+- **Cable routing tool:** draw runs that snap to walls, ceiling paths, raceways and conduits. Vertical drops are added automatically from ceiling heights and jack heights. Each run's length is calculated as path + drops + service-loop slack + termination allowance, then rounded up. Runs show both computed and measured ("actual") length.
+- **Conduit/raceway paths** with fill-capacity checks
+- **Auto cable schedule:** run ID, from/to, type, computed length, label and color
+- **Materials take-off:** total bulk cable by type, the number of boxes/spools to buy (e.g. 1000 ft boxes, with leftover shown), plus keystones, wall plates, patch panel ports, patch cords by length, RJ45/fiber connectors, velcro, and conduit. **Push it to a project BOM** with one click.
+- Cable distance limit warnings (100 m copper, fiber budgets) and checks for runs alongside power lines
+- **Wi-Fi heatmap simulation:** per AP, using a simple path-loss model with wall attenuation by material, per band. It shows coverage, weak spots and suggested AP moves, plus channel overlap warnings between nearby APs.
+- **Layers** you can toggle: network, power, Wi-Fi heatmap, IoT mesh, cameras, cabling, labels
+- **3D stacked-floor view** (optional) showing devices and cable risers
+- Export as PNG/SVG/PDF with print presets (§10.6)
+
+### 6.5 Rack Builder
+- Visual front and rear elevations, with each U numbered and depth shown
+- Drag from inventory, a build or the catalog. Blanks, shelves, cable managers, patch panels, PDUs and UPSs are first-class items.
+- Collision, depth and weight checks, plus running totals for U, weight, power and BTU/hr
+- A **patch panel mapper** linking each panel port to a wall jack (from the floor planner) and a switch port
+- Export as PNG/SVG/PDF
+
+---
+
+## 7. 🌐 Network: how it's wired and addressed
+
+### 7.1 Map (all topology views)
+- **Top-down network map (the primary view):** Internet → modem/ONT → router/firewall → each VLAN/subnet as a labeled, color-coded container → switches/APs → devices. Edges show physical links (port, speed) and logical paths (trunks, inter-VLAN routing allowed by policy). Each container shows its VLAN ID, CIDR, gateway, DHCP range and device count. Containers collapse and expand, and an "expand all" mode prints at large-format size.
+- **Physical**, **Logical L2/L3** and **IoT mesh** (Zigbee/Thread/Z-Wave) views
+- **Overlays:** live status (green/red), link utilization coloring, **traceroute path** between two devices, **LAN throughput results** (from agent iperf3 tests), and **blast radius** (§8.2)
+- Auto-layout with ELK, manual positions that are saved, filters (VLAN/type/location/tag), click-through to devices, export to SVG/PNG/draw.io/Mermaid
+
+### 7.2 IP Plan (IPAM)
+- A subnet calculator (v4/v6), a supernet carving planner (block/treemap view), per-subnet address grids, "next free IP", reservations
+- Conflict detection: duplicates, IPs outside their subnet, overlapping subnets, DHCP ranges that overlap statics
+- An **IPv6 readiness checklist** per VLAN and device
+
+### 7.3 VLANs & Policy
+- VLAN list with consistent colors, plus a starter template: Management, Trusted, Servers, IoT, IoT-NoInternet, Cameras, Guest, DMZ
+- **Firewall policy matrix** (VLAN × VLAN: allow / deny / limited, with notes) and per-device exceptions
+- **Access profiles:** each device's effective inbound and outbound access
+- **Port forward / NAT planner**, linked to services and to the Exposure page
+- **Parental/time schedules:** internet access windows per device or group
+- **Switch port configuration:** a faceplate graphic per switch, colored by VLAN, showing trunk/access, PoE and link state. Includes trunk consistency checks along each path.
+
+### 7.4 Wi-Fi
+- SSIDs → VLANs, bands, security, APs, channels/width/power
+- **Guest Wi-Fi QR card** generator (also under Docs → Labels & Cards)
+- The heatmap and channel overlap views live in the Floor Planner; this page links to them
+
+### 7.5 Core Services
+- **DNS/NTP/DHCP dependency map:** which devices and services rely on your Pi-hole, DHCP server, NTP source, reverse proxy and so on, showing what silently breaks if one goes down
+- **Hostname conventions:** define naming patterns per type or location. The app suggests names for new devices and flags non-conforming ones.
+- Config generators (dnsmasq, Pi-hole, hosts file, MikroTik, OpenWrt, OPNsense/pfSense) live under Connect → Import/Export
+
+---
+
+## 8. 📦 Inventory: what you own
+
+### 8.1 Devices
+- A table with filters, saved views and bulk edit; an add-device wizard; move and decommission flows that show what each change affects; clone; templates
+- The device page has tabs: Overview · Ports · IPs · Connections · Services · Access · Power · IoT · Security · Monitoring · Backups · Wiki · Journal · History
+- **Per-device wiki/runbook** and a **maintenance journal** (dated entries)
+- **Pi-hole/AdGuard query stats** and **Home Assistant battery level** shown here when those integrations are connected
+
+### 8.2 Services
+- Everything that runs anywhere: OS, VMs, containers, apps. Nested host trees (Proxmox → VM → Docker → container), exposure level, web UI links, dependencies.
+- **Blast-radius simulator:** pick any device or service and see everything downstream that would fail (network paths, DNS/DHCP, power via UPS/PDU, service dependencies, automations). It's also available as a map overlay.
+
+### 8.3 Cabling
+- A cable table synced with the Floor Planner (one source of truth), a patch panel view, label printing, and checks for cables connected at only one end or unlabeled
+
+### 8.4 Power & UPS
+- Outlet mapping, UPS load and runtime (an estimate, or live readings from NUT), alerts for critical devices not on a UPS
+- **Energy cost:** per device, rack, VLAN and project, from a $/kWh setting (optionally time-of-use)
+
+### 8.5 Spares
+- Spare SFPs, cables, PSUs, Pis and drives, with quantities and locations, linked to the devices they'd replace. "Low spares" warnings.
+
+### 8.6 Lifecycle
+- Purchase date and age, warranty expiry, vendor EOL date, planned replacement, and reminders. Any of these can be added to a project as a "replacement" BOM.
+
+---
+
+## 9. 🛡️ Security
+- **Exposure audit:** everything reachable from the internet (port forwards, tunnels, UPnP, DMZ, public services), each with an owner, a reason and a review date
+- **Access paths ("who can reach X?"):** pick a target device/service/port and see every device and VLAN that can reach it, with the path and the policy rule that allows it
+- **Hardening checklists** per device type (default password changed, UPnP off, admin UI not exposed to IoT, SSH keys only, auto-updates, etc.), tracked per device
+- **Security score** per device and per VLAN, with the reasons behind it, rolling up to the Overview health score
+- **MAC allowlist mode:** any MAC seen by agents or integrations that isn't in the inventory raises an alert
+- **Certificates:** an internal TLS certificate tracker (manual entry, or agent/integration discovery), with expiry warnings
+- **Firmware/versions:** current vs latest for each device. Latest versions can be entered by hand; optional opt-in checks are off by default.
+- **Compliance:** a CIS-style home baseline checklist. Controls map to evidence in the app (policy matrix, backups, hardening checks), and it can export a report. Lets you add your own frameworks/controls.
+
+---
+
+## 10. Cross-cutting features
+
+### 10.1 Linting / validation engine
+A modular rules engine that runs on save. Results appear on the Overview, inline next to the problem, and in the build compatibility panel. It includes every check mentioned in this spec (IP conflicts, VLAN/trunk consistency, PoE, rack, IoT placement, cloud-dependency vs VLAN, orphaned objects, missing UPS, duplicate MAC/hostname, naming conventions, cable limits, expiring certificates). Extensions can add rules.
+
+### 10.2 Plan branches & migration planner
+- Git-style branches of the whole plan: create, edit, **diff** against main (devices, IPs, VLANs, links, rules) and **merge** (resolving conflicts if needed). Projects can own a branch.
+- The **migration planner** turns a diff into an ordered checklist (respecting dependencies, e.g. create the VLAN → tag the trunks → move the device → update DHCP) with rollback steps, and can push it to a project's tasks
+
+### 10.3 Timeline & audit log
+- A **full audit log** of every edit: who, what, and before/after values
+- A **timeline scrubber** that shows the network (maps, inventory, IP plan) as it was on any past date, built from the audit log and snapshots
+
+### 10.4 Templates
+- Save and reuse your own templates for devices, VLAN sets, racks, builds and projects
+
+### 10.5 Closet / mobile mode
+- Big touch targets, a QR scanner (camera) to jump to a device, quick status and edits, and port lookup. For use on a tablet or phone at the rack.
+
+### 10.6 Print presets
+- Letter/A4, A3, poster and a "tape-to-the-rack" size, with title blocks, legend, date and revision. Applies to every diagram, rack view, floor plan and report.
+
+---
+
+## 11. 📡 Operations
+- **Live Monitor:** agent and integration status, metrics charts per device, alerts, and the live map overlays
+- **WAN/ISP monitor:** uptime, latency, packet loss, scheduled speed tests (local tooling or an agent), and an outage log with durations
+- **LAN throughput tests:** scheduled iperf3 runs between agents, with results over time and on the map
+- **Config backups (Oxidized-style):** pull configs from switches, routers and firewalls on a schedule over SSH/API, store them versioned, show diffs, and alert on unexpected changes
+- **Incidents:** log outages with the cause, fix, duration and devices affected; link them to journal entries
+- **Maintenance windows:** schedule planned work and mute alerts during it
+- **Power-loss playbook:** a shutdown order when the UPS gets low (via NUT/agents) and a boot order with dependencies when power returns (modem → firewall → switches → DNS/DHCP → NAS → hypervisors → services). It can run automatically through agent actions if you enable that.
+- **Backup coverage (3-2-1):** which devices and services are backed up, where, when last, and how many copies/off-site. Flags any gaps.
+
+---
+
+## 12. 📚 Docs
+- **Wiki/Runbooks:** markdown pages linked to devices, services and projects, with full-text search and templates (e.g. "How to restore the NAS")
+- **Journal:** a global view of all maintenance journal entries
+- **Network Bible PDF:** a generated, plain-English emergency guide for family or a house-sitter covering how to reboot things in order, ISP contacts, what each box does, Wi-Fi details (guest only, if you choose), and who to call. It regenerates whenever the plan changes.
+- **Labels & Cards:** QR asset labels (each links to its device page), cable labels, patch panel labels and guest Wi-Fi QR cards, on printable sheets for common label sizes
+- **Contacts & Vendors:** ISP and vendor support info, account/contract references (no passwords), plan speeds, renewal dates with reminders
+- **Standards:** your diagram legend, color, icon and naming conventions. The app applies them, and the naming checks use them.
+
+---
+
+## 13. 🔌 Connect
+
+### 13.1 Integrations (all local, each one optional)
+- **Home Assistant:** import devices/entities, Zigbee/Thread/Z-Wave mesh maps, battery levels, and the automations that depend on each device (shown in the blast radius)
+- **OPNsense/pfSense:** import VLANs, DHCP and firewall rules, and show drift against the plan
+- **UniFi / Omada** local controllers
+- **Proxmox and Docker hosts:** VMs and containers become Services automatically
+- **SNMP + LLDP:** poll switches for port status and counters, and read the neighbor tables to **auto-build the cable/topology map** (with approval before anything changes)
+- **Pi-hole / AdGuard:** per-device DNS stats
+- **NUT:** live UPS data
+- **Uptime Kuma:** sync monitors, or use the built-in ping/HTTP checks
+
+### 13.2 Import / Export
+- JSON full backup/restore, CSV with column mapping, nmap XML, DHCP lease files
+- Exporters: Ansible inventory, NetBox-compatible export, draw.io/Mermaid, Markdown documentation, and config generators (dnsmasq, Pi-hole, hosts, MikroTik, OpenWrt, OPNsense/pfSense)
+- Everything is previewed before you download or apply it
+
+### 13.3 Agents: see §15
+
+### 13.4 Extensions: see §16
+
+### 13.5 API, webhooks & MCP
+- API tokens scoped by permission
+- Outbound webhooks on events (device changes, alerts, lint results, project status)
+- An **MCP server** exposing the plan as tools (search devices, query access paths, propose changes on a branch) so Claude or a local assistant can read and edit it. Writes only ever go to a branch, never straight to main.
+
+### 13.6 AI Assistant (local)
+- Connects to a **local LLM endpoint** (Ollama or any OpenAI-compatible URL on your LAN). No cloud by default.
+- Chat about the plan: "Which IoT devices can reach the internet?", "What breaks if the NAS dies?", "Plan a camera VLAN and give me a parts list."
+- Answers cite the objects they used. Proposed changes land on a plan branch for you to review.
+
+---
+
+## 14. ⚙️ Settings
+- **Sites:** multiple sites (a second home, or documenting client sites), each with its own plan and a shared catalog
+- **Users & Sharing:** local users and roles, plus **read-only share links** with expiry (for a friend or contractor), scoped to the whole site or one view
+- **Audit Log** viewer
+- **App Backup:** scheduled backups of the DB and uploads to a path or NAS share, with retention and a **restore test** button
+- **Display:** theme, units, energy $/kWh, currency
+- **Kiosk mode:** a read-only status dashboard for a wall display or e-ink panel
+- **Family status page:** one simple page that says "Internet OK / ISP down / Wi-Fi issue / your device," on a shareable LAN URL
+
+---
+
+## 15. Device agent (Windows + Linux)
+- **Build:** a single Go binary. Runs as a Windows service or a systemd unit, on amd64 and arm64 (Raspberry Pi included). Install scripts are provided (PowerShell and shell), and the README explains every step.
+- **Pairing:** a one-time code from the app, then a per-agent identity (mTLS client cert or a signed token). Agents can be revoked from the UI.
+- **Connection:** outbound only, over HTTPS/WebSocket to the app. LAN only, with no relay.
+- **Monitoring (read-only, on by default):** system info, CPU/RAM/disk/temperature, interfaces, listening ports, services and containers, heartbeat. It auto-fills device records (showing a diff for approval first). It can also run iperf3 tests and traceroutes, collect certificates from local services, and report backup job status.
+- **Discovery (opt-in):** ARP/ping/mDNS scans, feeding new devices to an approval queue and the MAC allowlist alerts
+- **Control (off by default, opt in per agent):** an allowlist of named actions only (restart service/container, reboot, Wake-on-LAN, graceful shutdown for the power playbook, pre-approved scripts by ID). Each command is signed by the server, checked against the agent's local config, and recorded in the audit log. No arbitrary shell.
+- **Metrics retention** is configurable, and the server optionally exposes a Prometheus `/metrics` endpoint
+- **Alerts** go to in-app notifications and optionally ntfy, Gotify, webhooks or SMTP
+
+## 16. Extensions (plugin system)
+- **Package:** `manifest.json` (id, version, minimum app version, permissions, entry points, settings JSON schema) plus frontend and/or backend bundles
+- **Extension points:** workspace pages, device tabs, dashboard widgets, map overlays and node renderers, catalog categories and spec schemas, compatibility rules, lint rules, importers/exporters/config generators, integrations, event hooks, scheduled jobs, agent collectors/actions, command palette actions, AI assistant tools
+- **The core uses the same registries**, so the built-in features are effectively first-party extensions
+- **Permissions** are declared in the manifest and approved on install. Backend extensions are isolated (worker/process) with timeouts, and an extension that crashes is disabled without taking down the app.
+- **Management UI:** install from a file or folder, enable/disable, configure, update, uninstall (keeping or deleting its data)
+- **Developer kit:** the `@homenet/extension-sdk` typed package, a `create-extension` scaffold, hot reload in dev mode, and docs. **Example extensions:** (1) a devices-per-VLAN widget, (2) a lint rule plus a config generator, (3) the opt-in price lookup.
+- Local files only, with no remote marketplace
+
+---
+
+## 17. Phases
+Each phase has to pass the Definition of Done before the next one starts.
+
+| # | Phase | Delivers |
+|---|---|---|
+| 1 | **Foundation** | Monorepo, Docker Compose, full schema + migrations, API skeleton, extension registries, app shell with all 8 workspaces stubbed, global search, audit log, sites/floors/rooms, Devices + Services CRUD (wizard, move, decommission), seed data |
+| 2 | **Network core** | IPAM (+tests), VLANs, policy matrix, access profiles, switch port faceplates, lint engine v1 |
+| 3 | **Map** | Top-down map first, then the physical/logical/IoT views, filters, exports |
+| 4 | **Catalog & Part Picker** | Catalog + seed data + packs, build editor, compatibility engine (+tests), sizing assistant, compare/upgrade mode |
+| 5 | **Projects** | Project pages, BOM purchase tracking, budget, tasks/Kanban/timeline, the install flow into Inventory |
+| 6 | **Floor Planner** | Walls/rooms/floors, placement, cable routing + length math (+tests), conduits, cable schedule, materials take-off → BOM |
+| 7 | **Rack, Cabling, Power** | Rack builder, patch panel mapper, cable table sync, UPS/PDU/outlets, energy cost, spares, lifecycle |
+| 8 | **Wi-Fi & 3D** | SSIDs, heatmap simulation, channel planning, optional 3D view |
+| 9 | **Security** | Exposure, access paths, hardening, scores, certificates, firmware, compliance, MAC allowlist |
+| 10 | **Branches & time** | Plan branches, diff/merge, migration planner, timeline scrubber, templates |
+| 11 | **Docs** | Wiki, journal, Network Bible PDF, labels and cards, contacts, standards, print presets |
+| 12 | **Import/Export** | JSON/CSV/nmap/leases, all exporters and config generators |
+| 13 | **Extensions** | Runtime, permissions, management UI, SDK, scaffold, examples |
+| 14 | **Agent: monitoring** | Pairing, auth, builds, metrics, auto-fill, live overlays, alerts, WAN monitor, iperf3/traceroute |
+| 15 | **Agent: control & ops** | Action allowlist, discovery, power-loss playbook, config backups, backup coverage, incidents, maintenance windows |
+| 16 | **Integrations** | Home Assistant, OPNsense/pfSense, UniFi/Omada, Proxmox/Docker, SNMP/LLDP, Pi-hole/AdGuard, NUT, Uptime Kuma |
+| 17 | **AI, API & polish** | Local LLM assistant, MCP server, API tokens and webhooks, closet mode, kiosk, family status page, share links, app backups with restore test, final README |
+
+## 18. Definition of done (every phase)
+- `docker compose up --build` works from a clean clone
+- Type checks, lint and tests are green, with all new math, compatibility and lint logic unit-tested
+- No unexpected outbound network requests (verify in browser dev tools and the server logs)
+- README and `DECISIONS.md` are updated, along with this spec if anything changed
+- Seed data exercises the new features, so I can click through them right away

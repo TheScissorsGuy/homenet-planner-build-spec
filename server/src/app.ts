@@ -1,0 +1,157 @@
+/**
+ * Fastify application factory. Kept separate from index.ts so tests can build an app against
+ * an in-memory database and drive it with app.inject().
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
+import cookie from '@fastify/cookie';
+import fastifyStatic from '@fastify/static';
+import swagger from '@fastify/swagger';
+import swaggerUi from '@fastify/swagger-ui';
+import websocket from '@fastify/websocket';
+import {
+  hasZodFastifySchemaValidationErrors,
+  jsonSchemaTransform,
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
+import { hasRole, type Role } from '@homenet/shared';
+import type { Config } from './config.js';
+import type { Db } from './db/client.js';
+import { SESSION_COOKIE, userForToken } from './core/auth.js';
+import { AppError, forbidden, unauthorized } from './core/errors.js';
+import { SYSTEM_ACTOR, type Actor } from './core/mutate.js';
+import { registerCoreSearch } from './core/search.js';
+import { serverRegistries } from './core/registry.js';
+import { wsRoutes } from './core/ws.js';
+import { authRoutes } from './modules/auth.js';
+import { deviceRoutes } from './modules/devices/routes.js';
+import { interfaceRoutes } from './modules/interfaces.js';
+import { APP_VERSION, miscRoutes } from './modules/misc.js';
+import { placeRoutes } from './modules/place.js';
+import { serviceRoutes } from './modules/services.js';
+
+/** Resolve the minimum role for a request: explicit route config, else by HTTP method. */
+export function requiredRole(method: string, configured: Role | 'public' | undefined): Role | 'public' {
+  if (configured) return configured;
+  return method === 'GET' || method === 'HEAD' ? 'viewer' : 'editor';
+}
+
+export async function buildApp(config: Config, db: Db): Promise<FastifyInstance> {
+  const app = Fastify({
+    logger: config.logLevel === 'silent' ? false : { level: config.logLevel },
+    trustProxy: true,
+    bodyLimit: 10 * 1024 * 1024,
+  });
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+  app.decorate('db', db);
+  app.decorate('config', config);
+  app.decorateRequest('user', null);
+  app.decorateRequest('actor', null as unknown as Actor);
+
+  await app.register(cookie);
+  await app.register(websocket);
+
+  if (!serverRegistries.searchProviders.get('core.fts')) registerCoreSearch();
+
+  // ---- authentication & role guard ----
+  app.addHook('onRequest', async (req) => {
+    if (!req.url.startsWith('/api/') && !req.url.startsWith('/ws')) return;
+    if (config.authDisabled) {
+      req.user = {
+        id: 'local',
+        username: 'local',
+        displayName: 'Local owner',
+        role: 'owner',
+        disabled: false,
+        createdAt: '',
+      };
+    } else {
+      req.user = userForToken(db, req.cookies[SESSION_COOKIE]);
+    }
+    const u = req.user;
+    req.actor = u
+      ? { id: config.authDisabled ? null : u.id, name: u.displayName ?? u.username, role: u.role }
+      : SYSTEM_ACTOR;
+
+    const need = requiredRole(req.method, req.routeOptions.config?.role);
+    if (need === 'public') return;
+    if (!u) throw unauthorized();
+    if (!hasRole(u.role, need)) throw forbidden(`This needs the ${need} role`);
+    // CSRF defence in depth (cookies are SameSite=Lax): state-changing requests must be JSON
+    // and, if the browser sends an Origin, it must match the Host.
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers.origin) {
+      const host = req.headers['x-forwarded-host'] ?? req.headers.host;
+      if (new URL(req.headers.origin).host !== host) throw forbidden('Cross-origin request refused');
+    }
+  });
+
+  // ---- consistent error shape ----
+  app.setErrorHandler((err: FastifyError, req, reply) => {
+    if (hasZodFastifySchemaValidationErrors(err)) {
+      return reply.code(400).send({
+        error: {
+          code: 'validation',
+          message: 'Some fields are invalid',
+          details: err.validation.map((v) => ({ path: v.instancePath, message: v.message })),
+        },
+      });
+    }
+    if (err instanceof AppError) {
+      return reply
+        .code(err.statusCode)
+        .send({ error: { code: err.code, message: err.message, details: err.details } });
+    }
+    const status = err.statusCode && err.statusCode < 500 ? err.statusCode : 500;
+    if (status >= 500) req.log.error(err);
+    return reply.code(status).send({
+      error: { code: err.code ?? 'internal', message: status >= 500 ? 'Internal server error' : err.message },
+    });
+  });
+
+  // ---- OpenAPI ----
+  await app.register(swagger, {
+    openapi: {
+      info: { title: 'HomeNet Planner API', version: APP_VERSION },
+      servers: [],
+    },
+    transform: jsonSchemaTransform,
+  });
+  await app.register(swaggerUi, {
+    routePrefix: '/api/docs',
+    uiConfig: { validatorUrl: null, docExpansion: 'list' }, // validatorUrl: null — no call to the public validator
+  });
+
+  await app.register(
+    async (api) => {
+      await api.register(miscRoutes);
+      await api.register(authRoutes);
+      await api.register(placeRoutes);
+      await api.register(deviceRoutes);
+      await api.register(interfaceRoutes);
+      await api.register(serviceRoutes);
+    },
+    { prefix: '/api/v1' },
+  );
+  await app.register(wsRoutes);
+
+  // ---- SPA static files (production) ----
+  if (config.staticDir && fs.existsSync(path.join(config.staticDir, 'index.html'))) {
+    await app.register(fastifyStatic, { root: config.staticDir, wildcard: false, index: false });
+    app.setNotFoundHandler((req, reply) => {
+      if (req.url.startsWith('/api/') || req.url.startsWith('/ws')) {
+        return reply.code(404).send({ error: { code: 'not_found', message: 'Route not found' } });
+      }
+      return reply.type('text/html').sendFile('index.html');
+    });
+    app.get('/', (_req, reply) => reply.type('text/html').sendFile('index.html'));
+  } else {
+    app.setNotFoundHandler((_req, reply) =>
+      reply.code(404).send({ error: { code: 'not_found', message: 'Route not found' } }),
+    );
+  }
+
+  return app;
+}

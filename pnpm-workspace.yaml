@@ -1,0 +1,9 @@
+packages:
+  - app
+  - server
+  - shared
+  - sdk
+  - e2e
+onlyBuiltDependencies:
+  - better-sqlite3
+  - esbuild

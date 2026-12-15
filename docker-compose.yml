@@ -1,0 +1,23 @@
+services:
+  homenet:
+    build: .
+    image: homenet-planner:local
+    container_name: homenet
+    restart: unless-stopped
+    ports:
+      - '8080:8080'
+    environment:
+      # Set to "true" to skip login entirely (single trusted user on a private LAN).
+      AUTH_DISABLED: '${AUTH_DISABLED:-false}'
+      # Seed the demo house on first start (only when the database has no sites).
+      SEED_DEMO: '${SEED_DEMO:-true}'
+      # Set to "true" when serving over HTTPS behind a reverse proxy.
+      COOKIE_SECURE: '${COOKIE_SECURE:-false}'
+      LOG_LEVEL: '${LOG_LEVEL:-info}'
+    volumes:
+      # Database (homenet.db) and uploads. A named volume works with the non-root user out of the box.
+      # To use a host folder instead: create it, `chown 1000:1000 ./data`, then use `./data:/data`.
+      - homenet-data:/data
+
+volumes:
+  homenet-data:

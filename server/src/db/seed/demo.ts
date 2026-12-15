@@ -1,0 +1,705 @@
+/**
+ * Demo data: a two-floor house with a network closet rack, ~28 devices, ports, cables,
+ * nested services with dependencies, VLAN/subnet rows, IPs, outlets and IoT pairing.
+ * Written through mutate() so it's audited and searchable exactly like user edits.
+ */
+import type { Device, DeviceType, InterfaceInput } from '@homenet/shared';
+import type { Db } from '../client.js';
+import { mutate, type Mutator } from '../../core/mutate.js';
+import { putSetting } from '../../modules/misc.js';
+import * as s from '../schema/index.js';
+
+const SEED_ACTOR = { id: null, name: 'Seed data', role: 'owner' as const };
+const FT = 304.8; // mm per foot
+
+export function seedMinimal(db: Db): void {
+  mutate(db, { actor: SEED_ACTOR }, (m) => {
+    const site = m.create<{ id: string }>('site', { name: 'Home' });
+    m.create('floor', {
+      siteId: site.id,
+      name: 'Ground floor',
+      level: 0,
+      elevationMm: 0,
+      ceilingHeightMm: 2440,
+    });
+  });
+  putSetting(db, 'global', 'display', {
+    units: 'imperial',
+    currency: 'USD',
+    energyPricePerKwh: 0.15,
+    theme: 'dark',
+  });
+}
+
+const ports = (prefix: string, n: number, o: Partial<InterfaceInput> = {}, start = 1): InterfaceInput[] =>
+  Array.from({ length: n }, (_, i) => ({
+    name: `${prefix}${i + start}`,
+    media: 'rj45',
+    speedMbps: 1000,
+    poeCapable: false,
+    poeStandard: 'none',
+    mode: 'access',
+    ...o,
+  }));
+
+export function seedDemo(db: Db): void {
+  putSetting(db, 'global', 'display', {
+    units: 'imperial',
+    currency: 'USD',
+    energyPricePerKwh: 0.15,
+    theme: 'dark',
+  });
+
+  mutate(db, { actor: SEED_ACTOR }, (m) => {
+    const site = m.create<{ id: string }>('site', {
+      name: 'Home',
+      address: '42 Example Lane',
+      timezone: 'America/Chicago',
+      notes: 'Demo site created on first run. Rename or delete it once you add your own.',
+    });
+    const siteId = site.id;
+
+    // ---- floors & rooms ----
+    const ground = m.create<{ id: string }>('floor', {
+      siteId,
+      name: 'Ground floor',
+      level: 0,
+      elevationMm: 0,
+      ceilingHeightMm: 2740,
+    });
+    const upstairs = m.create<{ id: string }>('floor', {
+      siteId,
+      name: 'Upstairs',
+      level: 1,
+      elevationMm: 3050,
+      ceilingHeightMm: 2440,
+    });
+    const room = (floorId: string, name: string, kind = 'room') =>
+      m.create<{ id: string }>('room', { siteId, floorId, name, kind }).id;
+    const R = {
+      closet: room(ground.id, 'Network closet', 'closet'),
+      living: room(ground.id, 'Living room'),
+      kitchen: room(ground.id, 'Kitchen'),
+      office: room(ground.id, 'Office'),
+      garage: room(ground.id, 'Garage', 'garage'),
+      porch: room(ground.id, 'Front porch', 'outdoor'),
+      primary: room(upstairs.id, 'Primary bedroom'),
+      bed2: room(upstairs.id, 'Bedroom 2'),
+      hall: room(upstairs.id, 'Upstairs hallway', 'hallway'),
+    };
+    const rack = m.create<{ id: string }>('rack', {
+      siteId,
+      roomId: R.closet,
+      name: 'Closet rack',
+      uHeight: 12,
+      depthMm: 450,
+      maxWeightG: 60_000,
+      notes: '12U wall-mount, 450 mm deep',
+    });
+
+    // ---- VLANs & subnets (rows only; the Network UI arrives in Phase 2) ----
+    const vlanDefs: Array<[number, string, string, string]> = [
+      [10, 'Management', 'Switch/AP/firewall management', '#64748b'],
+      [20, 'Trusted', 'Family laptops, phones, desktops', '#22c55e'],
+      [30, 'Servers', 'NAS, hypervisor, self-hosted apps', '#3b82f6'],
+      [40, 'IoT', 'Smart devices that need the internet', '#f59e0b'],
+      [41, 'IoT-NoInternet', 'Local-only smart devices', '#eab308'],
+      [50, 'Cameras', 'PoE cameras, no internet', '#ef4444'],
+      [60, 'Guest', 'Guest Wi-Fi, isolated', '#a855f7'],
+      [70, 'DMZ', 'Internet-facing reverse proxy', '#ec4899'],
+    ];
+    const subnetOf: Record<number, string> = {};
+    for (const [vid, name, purpose, color] of vlanDefs) {
+      const v = m.create<{ id: string }>('vlan', { siteId, vid, name, purpose, color });
+      subnetOf[vid] = m.create<{ id: string }>('subnet', {
+        siteId,
+        vlanId: v.id,
+        cidr: `10.0.${vid}.0/24`,
+        family: 4,
+        gateway: `10.0.${vid}.1`,
+        dns: [`10.0.30.53`],
+      }).id;
+    }
+
+    // ---- devices ----
+    const dev = (
+      name: string,
+      type: DeviceType,
+      o: Partial<Device> & { ports?: InterfaceInput[]; ip?: [number, number] } = {},
+    ): { device: Device; port: (name: string) => string } => {
+      const { ports: ifaces = [], ip, ...rest } = o;
+      const device = m.create<Device>('device', { siteId, name, type, status: 'active', ...rest });
+      const ids = new Map<string, string>();
+      ifaces.forEach((p, i) =>
+        ids.set(p.name, m.create<{ id: string }>('interface', { ...p, deviceId: device.id, sort: i }).id),
+      );
+      if (ip) {
+        m.create('ip_assignment', {
+          siteId,
+          subnetId: subnetOf[ip[0]],
+          deviceId: device.id,
+          interfaceId: ifaces[0] ? ids.get(ifaces[0].name) : null,
+          address: `10.0.${ip[0]}.${ip[1]}`,
+          kind: 'static',
+          dnsName: device.hostname ? `${device.hostname}.home.arpa` : null,
+        });
+      }
+      return {
+        device,
+        port: (n) => {
+          const id = ids.get(n);
+          if (!id) throw new Error(`seed: ${name} has no port ${n}`);
+          return id;
+        },
+      };
+    };
+    const inRack = (u: number, units = 1) => ({
+      roomId: R.closet,
+      rackId: rack.id,
+      rackU: u,
+      rackUnits: units,
+      rackFace: 'front' as const,
+    });
+
+    const modem = dev('ISP modem', 'modem', {
+      vendor: 'Arris',
+      model: 'SURFboard S33',
+      roomId: R.closet,
+      powerIdleW: 9,
+      powerMaxW: 12,
+      ports: ports('eth', 1, { speedMbps: 2500 }),
+      notes: 'Owned, not rented. ISP account details are in Docs → Contacts.',
+    });
+    const fw = dev('fw-01', 'firewall', {
+      ...inRack(11),
+      vendor: 'Protectli',
+      model: 'VP2420',
+      hostname: 'fw-01',
+      os: 'OPNsense 25.7',
+      powerIdleW: 8,
+      powerMaxW: 15,
+      purchaseDate: '2024-03-02',
+      purchasePriceCents: 33900,
+      warrantyUntil: '2026-03-02',
+      credentialRef: 'Vaultwarden: fw-01 admin',
+      tags: ['core'],
+      ports: [
+        {
+          name: 'igc0 (WAN)',
+          media: 'rj45',
+          speedMbps: 2500,
+          poeCapable: false,
+          poeStandard: 'none',
+          mode: 'routed',
+        },
+        {
+          name: 'igc1 (LAN)',
+          media: 'rj45',
+          speedMbps: 2500,
+          poeCapable: false,
+          poeStandard: 'none',
+          mode: 'trunk',
+        },
+        ...ports('igc', 2, { speedMbps: 2500 }, 2),
+      ],
+      ip: [10, 1],
+    });
+    const core = dev('sw-core', 'switch', {
+      ...inRack(10),
+      vendor: 'MikroTik',
+      model: 'CRS310-8G+2S+IN',
+      hostname: 'sw-core',
+      os: 'RouterOS 7.16',
+      powerIdleW: 12,
+      powerMaxW: 21,
+      purchaseDate: '2024-03-02',
+      credentialRef: 'Vaultwarden: sw-core',
+      tags: ['core'],
+      ports: [
+        ...ports('ether', 8, { speedMbps: 2500, mode: 'trunk' }),
+        {
+          name: 'sfp-plus1',
+          media: 'sfp_plus',
+          speedMbps: 10000,
+          poeCapable: false,
+          poeStandard: 'none',
+          mode: 'trunk',
+        },
+        {
+          name: 'sfp-plus2',
+          media: 'sfp_plus',
+          speedMbps: 10000,
+          poeCapable: false,
+          poeStandard: 'none',
+          mode: 'trunk',
+        },
+      ],
+      ip: [10, 2],
+    });
+    const poe = dev('sw-poe', 'switch', {
+      ...inRack(9),
+      vendor: 'TP-Link',
+      model: 'TL-SG2218P',
+      hostname: 'sw-poe',
+      powerIdleW: 18,
+      powerMaxW: 190,
+      tags: ['poe'],
+      ports: [
+        ...ports('port', 16, { poeCapable: true, poeStandard: 'at' }),
+        {
+          name: 'sfp17',
+          media: 'sfp',
+          speedMbps: 1000,
+          poeCapable: false,
+          poeStandard: 'none',
+          mode: 'trunk',
+        },
+        {
+          name: 'sfp18',
+          media: 'sfp',
+          speedMbps: 1000,
+          poeCapable: false,
+          poeStandard: 'none',
+          mode: 'trunk',
+        },
+      ],
+      ip: [10, 3],
+    });
+    const pp = dev('pp-01', 'patch_panel', {
+      ...inRack(8),
+      vendor: 'Generic',
+      model: '24-port Cat6 keystone panel',
+      ports: ports('', 24, { speedMbps: null }).map((p, i) => ({
+        ...p,
+        name: String(i + 1).padStart(2, '0'),
+      })),
+    });
+    const pve = dev('pve-01', 'hypervisor', {
+      ...inRack(6, 1),
+      vendor: 'Minisforum',
+      model: 'MS-01',
+      hostname: 'pve-01',
+      os: 'Proxmox VE 8.3',
+      serial: 'MS01-DEMO-0001',
+      powerIdleW: 25,
+      powerMaxW: 90,
+      purchaseDate: '2024-06-18',
+      purchasePriceCents: 67900,
+      tags: ['homelab'],
+      ports: [
+        {
+          name: 'enp2s0f0np0',
+          media: 'sfp_plus',
+          speedMbps: 10000,
+          poeCapable: false,
+          poeStandard: 'none',
+          mode: 'trunk',
+        },
+        {
+          name: 'enp87s0',
+          media: 'rj45',
+          speedMbps: 2500,
+          poeCapable: false,
+          poeStandard: 'none',
+          mode: 'access',
+        },
+      ],
+      ip: [30, 10],
+    });
+    const nas = dev('nas-01', 'nas', {
+      ...inRack(4, 2),
+      vendor: 'Synology',
+      model: 'DS923+',
+      hostname: 'nas-01',
+      os: 'DSM 7.2',
+      powerIdleW: 32,
+      powerMaxW: 60,
+      purchaseDate: '2023-11-24',
+      purchasePriceCents: 59999,
+      warrantyUntil: '2026-11-24',
+      ports: ports('LAN ', 2),
+      ip: [30, 20],
+    });
+    const ups = dev('ups-01', 'ups', {
+      ...inRack(1, 2),
+      vendor: 'CyberPower',
+      model: 'OR1500LCDRM1U',
+      powerIdleW: 15,
+      powerMaxW: 15,
+      purchaseDate: '2023-11-24',
+      eolDate: '2028-11-24',
+      ports: [{ name: 'USB', media: 'usb', poeCapable: false, poeStandard: 'none', mode: 'none' }],
+    });
+    const pihole = dev('pihole', 'sbc', {
+      roomId: R.closet,
+      vendor: 'Raspberry Pi',
+      model: 'Raspberry Pi 4 Model B 4GB',
+      hostname: 'pihole',
+      os: 'Raspberry Pi OS Lite (bookworm)',
+      powerIdleW: 3,
+      powerMaxW: 6,
+      tags: ['dns'],
+      ports: ports('eth', 1, { speedMbps: 1000 }, 0),
+      ip: [30, 53],
+    });
+    const ha = dev('ha-green', 'iot_hub', {
+      roomId: R.closet,
+      vendor: 'Home Assistant',
+      model: 'Home Assistant Green',
+      hostname: 'homeassistant',
+      powerIdleW: 2,
+      powerMaxW: 5,
+      tags: ['iot', 'zigbee-coordinator'],
+      ports: ports('eth', 1, {}, 0),
+      ip: [40, 10],
+    });
+    const ap = (name: string, roomId: string, hostIp: number, status: Device['status'] = 'active') =>
+      dev(name, 'access_point', {
+        roomId,
+        status,
+        vendor: 'Ubiquiti',
+        model: 'U6+',
+        hostname: name,
+        powerIdleW: 6,
+        powerMaxW: 9,
+        poeClass: 4,
+        poeDrawW: 9,
+        tags: ['wifi'],
+        ports: ports('eth', 1, { poeCapable: true, poeStandard: 'at' }, 0),
+        ...(status === 'active' ? { ip: [10, hostIp] as [number, number] } : {}),
+      });
+    const apLiving = ap('ap-living', R.living, 21);
+    const apHall = ap('ap-upstairs', R.hall, 22);
+    const apGarage = ap('ap-garage', R.garage, 23, 'planned');
+    const cam = (name: string, roomId: string, hostIp: number) =>
+      dev(name, 'camera', {
+        roomId,
+        vendor: 'Reolink',
+        model: 'RLC-810A',
+        hostname: name,
+        powerMaxW: 6.5,
+        poeClass: 3,
+        poeDrawW: 6.5,
+        tags: ['camera'],
+        ports: ports('eth', 1, { speedMbps: 100, poeCapable: true, poeStandard: 'af' }, 0),
+        ip: [50, hostIp],
+      });
+    const camDrive = cam('cam-driveway', R.garage, 11);
+    const camPorch = cam('cam-porch', R.porch, 12);
+
+    const wp = (name: string, roomId: string) =>
+      dev(name, 'wall_plate', {
+        roomId,
+        ports: ports('', 2, { speedMbps: null }).map((p, i) => ({ ...p, name: `${'AB'[i]}` })),
+      });
+    const wpOffice = wp('wp-office', R.office);
+    const wpLiving = wp('wp-living', R.living);
+    const wpBed2 = wp('wp-bedroom2', R.bed2);
+
+    const desktop = dev('office-desktop', 'desktop', {
+      roomId: R.office,
+      vendor: 'Custom',
+      model: 'Ryzen 7 workstation',
+      hostname: 'office-desktop',
+      os: 'Windows 11',
+      powerIdleW: 60,
+      powerMaxW: 350,
+      ports: ports('Ethernet', 1, { speedMbps: 2500 }),
+      ip: [20, 50],
+    });
+    const printer = dev('office-printer', 'printer', {
+      roomId: R.office,
+      vendor: 'Brother',
+      model: 'HL-L2350DW',
+      hostname: 'printer',
+      powerIdleW: 1,
+      powerMaxW: 400,
+      ports: ports('eth', 1, { speedMbps: 100 }, 0),
+      ip: [20, 60],
+    });
+    const tv = dev('living-tv', 'tv', {
+      roomId: R.living,
+      vendor: 'LG',
+      model: 'C3 65"',
+      powerIdleW: 0.5,
+      powerMaxW: 180,
+      tags: ['media'],
+      ports: ports('LAN', 1, { speedMbps: 100 }),
+      ip: [40, 30],
+    });
+    const iot = (name: string, roomId: string, vendor: string, model: string) =>
+      dev(name, 'iot_device', { roomId, vendor, model, tags: ['iot'] });
+    const doorSensor = iot('sensor-front-door', R.porch, 'Aqara', 'Door and Window Sensor P2');
+    const plug = iot('plug-coffee', R.kitchen, 'IKEA', 'TRETAKT smart plug');
+    const thermostat = iot('thermostat', R.hall, 'Ecobee', 'Smart Thermostat Premium');
+    const bulbs = iot('bedroom-lamp', R.primary, 'Philips', 'Hue White A19');
+    dev('sw-spare-8p', 'switch', {
+      status: 'spare',
+      roomId: R.garage,
+      vendor: 'TP-Link',
+      model: 'TL-SG108E',
+      ports: ports('port', 8),
+      notes: 'Shelf in garage, labelled box.',
+    });
+    dev('old-router', 'router', {
+      status: 'retired',
+      vendor: 'Netgear',
+      model: 'R7000',
+      eolDate: '2020-01-01',
+      notes: 'Replaced by fw-01 + APs in March 2024. Keep for recycling.',
+    });
+
+    // ---- IoT pairing ----
+    const pair = (
+      child: Device,
+      protocol: string,
+      parent: Device | null,
+      cloud: string,
+      integration: string,
+    ) =>
+      m.create('iot_details', {
+        deviceId: child.id,
+        protocol,
+        parentDeviceId: parent?.id ?? null,
+        cloudDependency: cloud,
+        localControl: cloud !== 'required',
+        integration,
+      });
+    pair(doorSensor.device, 'zigbee', ha.device, 'none', 'ZHA');
+    pair(plug.device, 'zigbee', ha.device, 'none', 'ZHA');
+    pair(bulbs.device, 'zigbee', ha.device, 'none', 'ZHA');
+    pair(thermostat.device, 'wifi', null, 'optional', 'HomeKit Device');
+
+    // ---- cables ----
+    // Passive ports (patch panel, wall plate) have a front (patch cord) and rear (in-wall run).
+    type End = { port: string; face?: 'front' | 'rear' };
+    const link = (
+      a: End,
+      b: End,
+      cableType: string,
+      lenFt: number | null,
+      label: string | null,
+      color = 'blue',
+      status = 'installed',
+    ) =>
+      m.create('link', {
+        siteId,
+        aInterfaceId: a.port,
+        aFace: a.face ?? null,
+        bInterfaceId: b.port,
+        bFace: b.face ?? null,
+        cableType,
+        computedLengthMm: lenFt == null ? null : Math.round(lenFt * FT),
+        actualLengthMm: null,
+        label,
+        color,
+        status,
+      });
+    const P = (d: { port: (n: string) => string }, n: string, face?: 'front' | 'rear'): End => ({
+      port: d.port(n),
+      face,
+    });
+
+    link(P(modem, 'eth1'), P(fw, 'igc0 (WAN)'), 'cat6', 3, 'P-001', 'red');
+    link(P(fw, 'igc1 (LAN)'), P(core, 'ether1'), 'cat6', 1, 'P-002', 'yellow');
+    link(P(core, 'sfp-plus1'), P(pve, 'enp2s0f0np0'), 'dac', 1, 'D-001', 'black');
+    link(P(core, 'ether2'), P(poe, 'sfp17'), 'cat6', 1, 'P-003', 'yellow');
+    link(P(core, 'ether3'), P(nas, 'LAN 1'), 'cat6', 2, 'P-004', 'blue');
+    link(P(core, 'ether4'), P(nas, 'LAN 2'), 'cat6', 2, 'P-005', 'blue');
+    link(P(poe, 'port1'), P(pihole, 'eth0'), 'cat6', 3, 'P-006', 'blue');
+    link(P(poe, 'port2'), P(ha, 'eth0'), 'cat6', 3, 'P-007', 'green');
+
+    // switch → patch panel front (short cords); panel rear → in-wall runs; wall plate front → device
+    const run = (
+      swPort: string | null,
+      panel: string,
+      far: End,
+      lenFt: number,
+      label: string,
+      roomCord?: { plate: End; device: End; lenFt: number },
+      status = 'installed',
+    ) => {
+      if (swPort) link(P(poe, swPort), P(pp, panel, 'front'), 'cat6', 1, `P-${label}`, 'white');
+      link(P(pp, panel, 'rear'), far, lenFt > 40 ? 'cat6a' : 'cat6', lenFt, `R-${label}`, 'white', status);
+      if (roomCord) link(roomCord.plate, roomCord.device, 'cat6', roomCord.lenFt, null, 'grey');
+    };
+    run('port9', '01', P(wpOffice, 'A', 'rear'), 42, '01', {
+      plate: P(wpOffice, 'A', 'front'),
+      device: P(desktop, 'Ethernet1'),
+      lenFt: 6,
+    });
+    run('port10', '02', P(wpOffice, 'B', 'rear'), 42, '02', {
+      plate: P(wpOffice, 'B', 'front'),
+      device: P(printer, 'eth0'),
+      lenFt: 6,
+    });
+    run('port11', '03', P(wpLiving, 'A', 'rear'), 38, '03', {
+      plate: P(wpLiving, 'A', 'front'),
+      device: P(tv, 'LAN1'),
+      lenFt: 7,
+    });
+    run('port12', '04', P(apLiving, 'eth0'), 46, '04');
+    run('port13', '05', P(apHall, 'eth0'), 71, '05');
+    run('port14', '06', P(camDrive, 'eth0'), 55, '06');
+    run('port15', '07', P(camPorch, 'eth0'), 63, '07');
+    run(null, '08', P(wpBed2, 'A', 'rear'), 68, '08'); // dark jack: run exists, not patched in
+    run(null, '09', P(apGarage, 'eth0'), 30, '09', undefined, 'planned');
+
+    // ---- power ----
+    const outlet = (
+      label: string,
+      sourceType: string,
+      deviceId: string | null,
+      roomId: string,
+      sourceId: string | null = ups.device.id,
+    ) => m.create('outlet', { siteId, sourceType, sourceId, label, deviceId, roomId });
+    outlet('UPS-1 (battery)', 'ups', fw.device.id, R.closet);
+    outlet('UPS-2 (battery)', 'ups', core.device.id, R.closet);
+    outlet('UPS-3 (battery)', 'ups', poe.device.id, R.closet);
+    outlet('UPS-4 (battery)', 'ups', modem.device.id, R.closet);
+    outlet('UPS-5 (battery)', 'ups', nas.device.id, R.closet);
+    outlet('UPS-6 (battery)', 'ups', pve.device.id, R.closet);
+    outlet('UPS-7 (surge)', 'ups', pihole.device.id, R.closet);
+    outlet('UPS-8 (surge)', 'ups', ha.device.id, R.closet);
+    outlet('Closet wall', 'wall', ups.device.id, R.closet, null);
+    outlet('Living room TV wall', 'wall', tv.device.id, R.living, null);
+    outlet('Office desk', 'wall', desktop.device.id, R.office, null);
+
+    // ---- services (nested) & dependencies ----
+    const svc = (name: string, kind: string, o: Record<string, unknown>) =>
+      m.create<{ id: string }>('service', { siteId, name, kind, exposure: 'lan', ports: [], tags: [], ...o })
+        .id;
+    const opnsense = svc('OPNsense', 'os', {
+      hostDeviceId: fw.device.id,
+      version: '25.7',
+      webUrl: 'https://10.0.10.1/',
+      exposure: 'vlan',
+      ports: [{ port: 443, protocol: 'tcp', label: 'Web UI' }],
+    });
+    const unbound = svc('Unbound DNS', 'service', {
+      hostDeviceId: fw.device.id,
+      parentServiceId: opnsense,
+      ports: [{ port: 53, protocol: 'udp' }],
+    });
+    const dhcp = svc('Kea DHCP', 'service', {
+      hostDeviceId: fw.device.id,
+      parentServiceId: opnsense,
+      ports: [{ port: 67, protocol: 'udp' }],
+    });
+    const wireguard = svc('WireGuard', 'service', {
+      hostDeviceId: fw.device.id,
+      parentServiceId: opnsense,
+      exposure: 'internet',
+      ports: [{ port: 51820, protocol: 'udp', label: 'VPN' }],
+      notes: 'Remote access for phones and laptops.',
+    });
+    const piholeSvc = svc('Pi-hole', 'app', {
+      hostDeviceId: pihole.device.id,
+      version: '6.0',
+      webUrl: 'http://10.0.30.53/admin',
+      ports: [
+        { port: 53, protocol: 'udp' },
+        { port: 53, protocol: 'tcp' },
+        { port: 80, protocol: 'tcp', label: 'Admin' },
+      ],
+    });
+    const pveOs = svc('Proxmox VE', 'os', {
+      hostDeviceId: pve.device.id,
+      version: '8.3',
+      webUrl: 'https://10.0.30.10:8006/',
+      ports: [{ port: 8006, protocol: 'tcp' }],
+    });
+    const dockerVm = svc('docker-01', 'vm', {
+      hostDeviceId: pve.device.id,
+      parentServiceId: pveOs,
+      version: 'Debian 12',
+      notes: 'Main Docker host VM (8 vCPU, 16 GB).',
+    });
+    const traefik = svc('Traefik', 'container', {
+      parentServiceId: dockerVm,
+      hostDeviceId: pve.device.id,
+      version: '3.2',
+      exposure: 'internet',
+      ports: [
+        { port: 443, protocol: 'tcp' },
+        { port: 80, protocol: 'tcp' },
+      ],
+      notes: 'Reverse proxy; port 443 forwarded from WAN.',
+    });
+    const vaultwarden = svc('Vaultwarden', 'container', {
+      parentServiceId: dockerVm,
+      hostDeviceId: pve.device.id,
+      version: '1.32',
+      webUrl: 'https://vault.home.arpa/',
+      ports: [{ port: 8080, protocol: 'tcp' }],
+      tags: ['critical'],
+    });
+    const jellyfin = svc('Jellyfin', 'container', {
+      parentServiceId: dockerVm,
+      hostDeviceId: pve.device.id,
+      version: '10.10',
+      webUrl: 'https://jellyfin.home.arpa/',
+      ports: [{ port: 8096, protocol: 'tcp' }],
+      tags: ['media'],
+    });
+    const kuma = svc('Uptime Kuma', 'container', {
+      parentServiceId: dockerVm,
+      hostDeviceId: pve.device.id,
+      version: '1.23',
+      webUrl: 'http://10.0.30.11:3001/',
+      ports: [{ port: 3001, protocol: 'tcp' }],
+    });
+    const dsm = svc('DSM', 'os', {
+      hostDeviceId: nas.device.id,
+      version: '7.2',
+      webUrl: 'https://10.0.30.20:5001/',
+      ports: [{ port: 5001, protocol: 'tcp' }],
+    });
+    const smb = svc('SMB shares', 'service', {
+      hostDeviceId: nas.device.id,
+      parentServiceId: dsm,
+      ports: [{ port: 445, protocol: 'tcp' }],
+    });
+    const hyper = svc('Hyper Backup', 'service', {
+      hostDeviceId: nas.device.id,
+      parentServiceId: dsm,
+      notes: 'Nightly to USB drive + weekly to off-site.',
+    });
+    const hass = svc('Home Assistant', 'app', {
+      hostDeviceId: ha.device.id,
+      version: '2025.11',
+      webUrl: 'http://homeassistant.home.arpa:8123/',
+      ports: [{ port: 8123, protocol: 'tcp' }],
+    });
+    const zha = svc('ZHA (Zigbee)', 'service', { hostDeviceId: ha.device.id, parentServiceId: hass });
+    void kuma;
+    void hyper;
+    void zha;
+
+    const dep = (from: string, to: string, kind = 'requires') =>
+      m.tx.insert(s.serviceDeps).values({ serviceId: from, dependsOnServiceId: to, kind }).run();
+    dep(piholeSvc, unbound);
+    dep(traefik, piholeSvc);
+    dep(vaultwarden, traefik);
+    dep(jellyfin, traefik);
+    dep(jellyfin, smb);
+    dep(hass, piholeSvc, 'optional');
+    dep(dockerVm, dhcp, 'optional');
+    dep(wireguard, unbound, 'optional');
+
+    seedNote(m);
+  });
+}
+
+/** Leave a breadcrumb in the audit log explaining where the data came from. */
+function seedNote(m: Mutator): void {
+  m.recordRaw({
+    entityType: 'system',
+    entityId: 'seed',
+    op: 'create',
+    siteId: null,
+    before: null,
+    after: { note: 'Demo data loaded (SEED_DEMO=true). Set SEED_DEMO=false for an empty start.' },
+    label: 'demo data',
+  });
+}

@@ -1,0 +1,135 @@
+/**
+ * Entity registry: maps an entity type name to its table plus how to label it, index it for
+ * search, find its site, and link to it in the UI. mutate(), audit, search and (later) branches
+ * and the timeline all work off this one table, so adding an entity is one entry here.
+ */
+import { eq } from 'drizzle-orm';
+import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
+import { DEVICE_TYPE_LABELS, type DeviceType } from '@homenet/shared';
+import * as s from '../db/schema/index.js';
+import type { DbTx } from './mutate.js';
+
+export type Row = Record<string, unknown>;
+
+export interface EntityDef {
+  table: SQLiteTable;
+  /** Primary-key property name. Defaults to "id" (a UUIDv7 the app assigns). */
+  idKey?: string;
+  label: (row: Row) => string;
+  /** Resolve the owning site (for audit filtering) when the row has no siteId column. */
+  siteOf?: (row: Row, tx: DbTx) => string | null;
+  /** Full-text search document, or omit to keep the entity out of search. */
+  search?: (row: Row) => { title: string; body: string };
+  url?: (row: Row) => string;
+}
+
+const str = (v: unknown): string => (v == null ? '' : Array.isArray(v) ? v.join(' ') : String(v));
+const join = (...parts: unknown[]): string => parts.map(str).filter(Boolean).join(' · ');
+
+function deviceSite(tx: DbTx, deviceId: unknown): string | null {
+  if (typeof deviceId !== 'string') return null;
+  const d = tx.select({ siteId: s.devices.siteId }).from(s.devices).where(eq(s.devices.id, deviceId)).get();
+  return d?.siteId ?? null;
+}
+
+export const ENTITIES = {
+  site: {
+    table: s.sites,
+    label: (r) => str(r.name),
+    siteOf: (r) => str(r.id),
+    search: (r) => ({ title: str(r.name), body: join('Site', r.address, r.notes) }),
+    url: () => `/settings/sites`,
+  },
+  floor: { table: s.floors, label: (r) => str(r.name), url: () => `/settings/sites` },
+  room: {
+    table: s.rooms,
+    label: (r) => str(r.name),
+    search: (r) => ({ title: str(r.name), body: join('Room', r.kind, r.notes) }),
+    url: () => `/settings/sites`,
+  },
+  rack: {
+    table: s.racks,
+    label: (r) => str(r.name),
+    search: (r) => ({ title: str(r.name), body: join('Rack', `${str(r.uHeight)}U`, r.notes) }),
+    url: () => `/build/racks`,
+  },
+  device: {
+    table: s.devices,
+    label: (r) => str(r.name),
+    search: (r) => ({
+      title: str(r.name),
+      body: join(
+        DEVICE_TYPE_LABELS[r.type as DeviceType] ?? r.type,
+        r.vendor,
+        r.model,
+        r.hostname,
+        r.serial,
+        r.macs,
+        r.tags,
+        r.status,
+        r.notes,
+      ),
+    }),
+    url: (r) => `/inventory/devices/${str(r.id)}`,
+  },
+  interface: {
+    table: s.interfaces,
+    label: (r) => str(r.name),
+    siteOf: (r, tx) => deviceSite(tx, r.deviceId),
+    url: (r) => `/inventory/devices/${str(r.deviceId)}`,
+  },
+  link: {
+    table: s.links,
+    label: (r) => str(r.label) || `link ${str(r.id).slice(-6)}`,
+    url: () => `/inventory/cabling`,
+  },
+  service: {
+    table: s.services,
+    label: (r) => str(r.name),
+    search: (r) => ({
+      title: str(r.name),
+      body: join(r.kind, r.version, r.webUrl, r.exposure, r.tags, r.notes),
+    }),
+    url: (r) => `/inventory/services?focus=${str(r.id)}`,
+  },
+  iot_details: {
+    table: s.iotDetails,
+    idKey: 'deviceId',
+    label: (r) => `IoT ${str(r.protocol)}`,
+    siteOf: (r, tx) => deviceSite(tx, r.deviceId),
+  },
+  vlan: {
+    table: s.vlans,
+    label: (r) => `${str(r.vid)} ${str(r.name)}`,
+    search: (r) => ({ title: `VLAN ${str(r.vid)} ${str(r.name)}`, body: join(r.purpose, r.notes) }),
+    url: () => `/network/vlans`,
+  },
+  subnet: {
+    table: s.subnets,
+    label: (r) => str(r.cidr),
+    search: (r) => ({ title: str(r.cidr), body: join('Subnet', r.gateway, r.notes) }),
+    url: () => `/network/ip-plan`,
+  },
+  ip_assignment: {
+    table: s.ipAssignments,
+    label: (r) => str(r.address),
+    search: (r) => ({ title: str(r.address), body: join('IP', r.dnsName, r.kind) }),
+    url: (r) => (r.deviceId ? `/inventory/devices/${str(r.deviceId)}?tab=ips` : `/network/ip-plan`),
+  },
+  outlet: { table: s.outlets, label: (r) => str(r.label), url: () => `/inventory/power` },
+  user: { table: s.users, label: (r) => str(r.username), siteOf: () => null },
+  saved_view: { table: s.savedViews, label: (r) => str(r.name), siteOf: () => null },
+} satisfies Record<string, EntityDef>;
+
+export type EntityType = keyof typeof ENTITIES;
+
+export function entityDef(type: string): EntityDef {
+  const def = (ENTITIES as Record<string, EntityDef>)[type];
+  if (!def) throw new Error(`Unknown entity type "${type}"`);
+  return def;
+}
+
+/** The primary-key column object of an entity's table. */
+export function idColumn(def: EntityDef): SQLiteColumn {
+  return (def.table as unknown as Record<string, SQLiteColumn>)[def.idKey ?? 'id']!;
+}

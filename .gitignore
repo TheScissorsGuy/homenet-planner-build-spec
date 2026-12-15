@@ -1,0 +1,11 @@
+node_modules/
+dist/
+data/
+*.db
+*.db-*
+.env
+coverage/
+test-results/
+playwright-report/
+agent/bin/
+e2e/.data

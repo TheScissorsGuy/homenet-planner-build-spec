@@ -1,0 +1,79 @@
+import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { devices } from './inventory.js';
+import { sites } from './place.js';
+import { json, pk, tags, timestamps } from './_helpers.js';
+
+export const wikiPages = sqliteTable('wiki_pages', {
+  id: pk(),
+  siteId: text()
+    .notNull()
+    .references(() => sites.id, { onDelete: 'cascade' }),
+  title: text().notNull(),
+  slug: text().notNull(),
+  body: text().notNull().default(''),
+  links: json<Array<{ entityType: string; entityId: string }>>().notNull().default([]),
+  tags: tags(),
+  ...timestamps,
+});
+
+export const journalEntries = sqliteTable(
+  'journal_entries',
+  {
+    id: pk(),
+    siteId: text()
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    deviceId: text().references(() => devices.id, { onDelete: 'set null' }),
+    projectId: text(),
+    date: text().notNull(),
+    body: text().notNull(),
+    ...timestamps,
+  },
+  (t) => [index('journal_device_idx').on(t.deviceId)],
+);
+
+export const incidents = sqliteTable('incidents', {
+  id: pk(),
+  siteId: text()
+    .notNull()
+    .references(() => sites.id, { onDelete: 'cascade' }),
+  title: text().notNull(),
+  startedAt: text().notNull(),
+  endedAt: text(),
+  cause: text(),
+  fix: text(),
+  deviceIds: json<string[]>().notNull().default([]),
+  journalEntryId: text(),
+  ...timestamps,
+});
+
+export const maintenanceWindows = sqliteTable('maintenance_windows', {
+  id: pk(),
+  siteId: text()
+    .notNull()
+    .references(() => sites.id, { onDelete: 'cascade' }),
+  title: text().notNull(),
+  startsAt: text().notNull(),
+  endsAt: text().notNull(),
+  muteAlerts: integer({ mode: 'boolean' }).notNull().default(true),
+  notes: text(),
+  ...timestamps,
+});
+
+export const contacts = sqliteTable('contacts', {
+  id: pk(),
+  siteId: text()
+    .notNull()
+    .references(() => sites.id, { onDelete: 'cascade' }),
+  kind: text().notNull().default('vendor'),
+  name: text().notNull(),
+  phone: text(),
+  email: text(),
+  url: text(),
+  /** Account/contract reference only — never a password. */
+  accountRef: text(),
+  plan: text(),
+  renewalDate: text(),
+  notes: text(),
+  ...timestamps,
+});

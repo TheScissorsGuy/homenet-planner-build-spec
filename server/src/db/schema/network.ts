@@ -1,0 +1,167 @@
+import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { devices, interfaces, services } from './inventory.js';
+import { sites } from './place.js';
+import { json, pk, timestamps } from './_helpers.js';
+
+export const vlans = sqliteTable(
+  'vlans',
+  {
+    id: pk(),
+    siteId: text()
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    vid: integer().notNull(),
+    name: text().notNull(),
+    purpose: text(),
+    color: text(),
+    notes: text(),
+    ...timestamps,
+  },
+  (t) => [index('vlans_site_idx').on(t.siteId)],
+);
+
+export const subnets = sqliteTable(
+  'subnets',
+  {
+    id: pk(),
+    siteId: text()
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    vlanId: text().references(() => vlans.id, { onDelete: 'set null' }),
+    cidr: text().notNull(),
+    family: integer().notNull().default(4),
+    gateway: text(),
+    dns: json<string[]>().notNull().default([]),
+    notes: text(),
+    ...timestamps,
+  },
+  (t) => [index('subnets_site_idx').on(t.siteId)],
+);
+
+export const dhcpRanges = sqliteTable('dhcp_ranges', {
+  id: pk(),
+  subnetId: text()
+    .notNull()
+    .references(() => subnets.id, { onDelete: 'cascade' }),
+  start: text().notNull(),
+  end: text().notNull(),
+  ...timestamps,
+});
+
+export const ipAssignments = sqliteTable(
+  'ip_assignments',
+  {
+    id: pk(),
+    siteId: text()
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    subnetId: text().references(() => subnets.id, { onDelete: 'set null' }),
+    interfaceId: text().references(() => interfaces.id, { onDelete: 'set null' }),
+    deviceId: text().references(() => devices.id, { onDelete: 'cascade' }),
+    address: text().notNull(),
+    kind: text().notNull().default('static'),
+    dnsName: text(),
+    ...timestamps,
+  },
+  (t) => [index('ip_site_idx').on(t.siteId), index('ip_device_idx').on(t.deviceId)],
+);
+
+export const ssids = sqliteTable('ssids', {
+  id: pk(),
+  siteId: text()
+    .notNull()
+    .references(() => sites.id, { onDelete: 'cascade' }),
+  name: text().notNull(),
+  bands: json<string[]>().notNull().default([]),
+  security: text().notNull().default('wpa3'),
+  vlanId: text().references(() => vlans.id, { onDelete: 'set null' }),
+  clientIsolation: integer({ mode: 'boolean' }).notNull().default(false),
+  hidden: integer({ mode: 'boolean' }).notNull().default(false),
+  notes: text(),
+  ...timestamps,
+});
+
+export const ssidAps = sqliteTable(
+  'ssid_aps',
+  {
+    ssidId: text()
+      .notNull()
+      .references(() => ssids.id, { onDelete: 'cascade' }),
+    deviceId: text()
+      .notNull()
+      .references(() => devices.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.ssidId, t.deviceId] })],
+);
+
+/** One cell of the VLAN × VLAN matrix. */
+export const firewallPolicies = sqliteTable('firewall_policies', {
+  id: pk(),
+  siteId: text()
+    .notNull()
+    .references(() => sites.id, { onDelete: 'cascade' }),
+  srcVlanId: text()
+    .notNull()
+    .references(() => vlans.id, { onDelete: 'cascade' }),
+  dstVlanId: text()
+    .notNull()
+    .references(() => vlans.id, { onDelete: 'cascade' }),
+  action: text().notNull().default('deny'),
+  notes: text(),
+  ...timestamps,
+});
+
+export const policyExceptions = sqliteTable('policy_exceptions', {
+  id: pk(),
+  siteId: text()
+    .notNull()
+    .references(() => sites.id, { onDelete: 'cascade' }),
+  deviceId: text().references(() => devices.id, { onDelete: 'cascade' }),
+  direction: text().notNull().default('outbound'),
+  targetType: text().notNull(),
+  target: text().notNull(),
+  ports: json<string[]>().notNull().default([]),
+  action: text().notNull().default('allow'),
+  notes: text(),
+  ...timestamps,
+});
+
+export const natRules = sqliteTable('nat_rules', {
+  id: pk(),
+  siteId: text()
+    .notNull()
+    .references(() => sites.id, { onDelete: 'cascade' }),
+  kind: text().notNull().default('port_forward'),
+  externalPort: text(),
+  protocol: text().notNull().default('tcp'),
+  targetDeviceId: text().references(() => devices.id, { onDelete: 'set null' }),
+  targetAddress: text(),
+  targetPort: text(),
+  serviceId: text().references(() => services.id, { onDelete: 'set null' }),
+  owner: text(),
+  reason: text(),
+  reviewDate: text(),
+  enabled: integer({ mode: 'boolean' }).notNull().default(true),
+  ...timestamps,
+});
+
+export const accessProfiles = sqliteTable('access_profiles', {
+  deviceId: text()
+    .primaryKey()
+    .references(() => devices.id, { onDelete: 'cascade' }),
+  overrides: json<Record<string, unknown>>().notNull().default({}),
+  ...timestamps,
+});
+
+export const schedules = sqliteTable('schedules', {
+  id: pk(),
+  siteId: text()
+    .notNull()
+    .references(() => sites.id, { onDelete: 'cascade' }),
+  name: text().notNull(),
+  targetType: text().notNull(),
+  targetIds: json<string[]>().notNull().default([]),
+  windows: json<Array<{ days: number[]; start: string; end: string }>>().notNull().default([]),
+  enabled: integer({ mode: 'boolean' }).notNull().default(true),
+  ...timestamps,
+});

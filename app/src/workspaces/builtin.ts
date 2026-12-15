@@ -1,0 +1,452 @@
+/**
+ * Registers every built-in workspace, page, device tab and command through the same registries
+ * that extensions use. A page with a `component` is live; one without is a phase stub.
+ */
+import { lazy } from 'react';
+import {
+  Activity,
+  BookOpen,
+  Boxes,
+  Cable,
+  FileClock,
+  Gauge,
+  Hammer,
+  Layers,
+  LayoutDashboard,
+  Moon,
+  Network,
+  Package,
+  Plug,
+  Plus,
+  Ruler,
+  Server,
+  Settings,
+  Shield,
+  Smartphone,
+  Users,
+  Wrench,
+} from 'lucide-react';
+import { registries, type PageDef } from '@/lib/registry';
+
+const OverviewPage = lazy(() => import('./overview/OverviewPage'));
+const DevicesPage = lazy(() => import('./inventory/DevicesPage'));
+const ServicesPage = lazy(() => import('./inventory/ServicesPage'));
+const SitesPage = lazy(() => import('./settings/SitesPage'));
+const UsersPage = lazy(() => import('./settings/UsersPage'));
+const AuditLogPage = lazy(() => import('./settings/AuditLogPage'));
+const DisplayPage = lazy(() => import('./settings/DisplayPage'));
+
+let done = false;
+
+export function registerBuiltins(): void {
+  if (done) return;
+  done = true;
+  const W = registries.workspaces;
+  W.register({
+    id: 'overview',
+    order: 10,
+    label: 'Overview',
+    icon: LayoutDashboard,
+    description: 'Health, status, alerts, quick actions',
+  });
+  W.register({
+    id: 'build',
+    order: 20,
+    label: 'Build',
+    icon: Hammer,
+    description: 'Design and buy: parts, projects, floor plans, racks',
+  });
+  W.register({
+    id: 'network',
+    order: 30,
+    label: 'Network',
+    icon: Network,
+    description: 'How it is wired and addressed',
+  });
+  W.register({ id: 'inventory', order: 40, label: 'Inventory', icon: Package, description: 'What you own' });
+  W.register({
+    id: 'security',
+    order: 50,
+    label: 'Security',
+    icon: Shield,
+    description: 'Exposure, access, hardening',
+  });
+  W.register({
+    id: 'operations',
+    order: 60,
+    label: 'Operations',
+    icon: Activity,
+    description: 'Monitoring and running it day to day',
+  });
+  W.register({
+    id: 'docs',
+    order: 70,
+    label: 'Docs',
+    icon: BookOpen,
+    description: 'Runbooks, journal, labels, the Network Bible',
+  });
+  W.register({
+    id: 'connect',
+    order: 80,
+    label: 'Connect',
+    icon: Plug,
+    description: 'Integrations, agents, extensions, API',
+  });
+  W.register({
+    id: 'settings',
+    order: 90,
+    label: 'Settings',
+    icon: Settings,
+    description: 'Sites, users, audit log, display',
+  });
+
+  const page = (workspace: string, slug: string, label: string, extra: Partial<PageDef> = {}, order = 100) =>
+    registries.pages.register({ id: `${workspace}.${slug}`, workspace, slug, label, order, ...extra });
+
+  page('overview', 'home', 'Overview', {
+    component: OverviewPage,
+    icon: LayoutDashboard,
+    description: 'Network health at a glance.',
+  });
+
+  page(
+    'build',
+    'part-picker',
+    'Part Picker',
+    { phase: 4, icon: Boxes, description: 'Build lists with live totals and a compatibility engine.' },
+    10,
+  );
+  page(
+    'build',
+    'projects',
+    'Projects',
+    {
+      phase: 5,
+      icon: Wrench,
+      description: 'Goals, BOMs, budgets, tasks and the install flow into Inventory.',
+    },
+    20,
+  );
+  page(
+    'build',
+    'floor-planner',
+    'Floor Planner',
+    { phase: 6, icon: Layers, description: 'Walls, rooms, placement, cable routing and materials take-off.' },
+    30,
+  );
+  page(
+    'build',
+    'racks',
+    'Rack Builder',
+    {
+      phase: 7,
+      icon: Server,
+      description: 'Front/rear elevations, depth/weight checks, patch panel mapping.',
+    },
+    40,
+  );
+  page(
+    'build',
+    'catalog',
+    'Catalog',
+    {
+      phase: 4,
+      icon: Package,
+      description: 'Your local component catalog with typed specs and price history.',
+    },
+    50,
+  );
+
+  page(
+    'network',
+    'map',
+    'Map',
+    { phase: 3, description: 'Top-down, physical, logical and IoT mesh topology views.' },
+    10,
+  );
+  page(
+    'network',
+    'ip-plan',
+    'IP Plan',
+    {
+      phase: 2,
+      description: 'Subnet calculator, address grids, conflict detection.',
+      keywords: ['ipam', 'subnet'],
+    },
+    20,
+  );
+  page(
+    'network',
+    'vlans',
+    'VLANs & Policy',
+    { phase: 2, description: 'VLANs, the firewall policy matrix, access profiles, switch port faceplates.' },
+    30,
+  );
+  page(
+    'network',
+    'wifi',
+    'Wi-Fi',
+    { phase: 8, description: 'SSIDs, bands, channels and the guest QR card.' },
+    40,
+  );
+  page(
+    'network',
+    'core-services',
+    'Core Services',
+    { phase: 12, description: 'DNS/NTP/DHCP dependency map and hostname conventions.' },
+    50,
+  );
+
+  page(
+    'inventory',
+    'devices',
+    'Devices',
+    { component: DevicesPage, icon: Server, description: 'Everything you own.', keywords: ['hardware'] },
+    10,
+  );
+  page(
+    'inventory',
+    'services',
+    'Services',
+    { component: ServicesPage, icon: Layers, description: 'OS, VMs, containers and apps.' },
+    20,
+  );
+  page(
+    'inventory',
+    'cabling',
+    'Cabling',
+    { phase: 7, icon: Cable, description: 'Cable table, patch panels, label printing.' },
+    30,
+  );
+  page(
+    'inventory',
+    'power',
+    'Power & UPS',
+    { phase: 7, description: 'Outlets, UPS load and runtime, energy cost.' },
+    40,
+  );
+  page(
+    'inventory',
+    'spares',
+    'Spares',
+    { phase: 7, description: 'Spare parts with quantities and locations.' },
+    50,
+  );
+  page(
+    'inventory',
+    'lifecycle',
+    'Lifecycle',
+    { phase: 7, description: 'Warranty, EOL and replacement planning.' },
+    60,
+  );
+
+  page(
+    'security',
+    'exposure',
+    'Exposure',
+    { phase: 9, description: 'Everything reachable from the internet.' },
+    10,
+  );
+  page('security', 'access-paths', 'Access Paths', { phase: 9, description: '"Who can reach X?"' }, 20);
+  page(
+    'security',
+    'hardening',
+    'Hardening',
+    { phase: 9, description: 'Per-device checklists and security scores.' },
+    30,
+  );
+  page(
+    'security',
+    'certificates',
+    'Certificates & Firmware',
+    { phase: 9, description: 'Expiry tracking and version drift.' },
+    40,
+  );
+  page(
+    'security',
+    'compliance',
+    'Compliance',
+    { phase: 9, description: 'CIS-style home baseline mapped to evidence.' },
+    50,
+  );
+
+  page(
+    'operations',
+    'monitor',
+    'Live Monitor',
+    { phase: 14, description: 'Agent and integration status, metrics, alerts.' },
+    10,
+  );
+  page(
+    'operations',
+    'wan',
+    'WAN / ISP',
+    { phase: 14, description: 'Uptime, latency, speed tests, outage log.' },
+    20,
+  );
+  page(
+    'operations',
+    'config-backups',
+    'Config Backups',
+    { phase: 15, description: 'Versioned device configs with diffs.' },
+    30,
+  );
+  page(
+    'operations',
+    'incidents',
+    'Incidents & Maintenance',
+    { phase: 15, description: 'Outage log and maintenance windows.' },
+    40,
+  );
+  page(
+    'operations',
+    'power-playbook',
+    'Power-Loss Playbook',
+    { phase: 15, description: 'Shutdown and boot order.' },
+    50,
+  );
+  page('operations', 'backups', 'Backups', { phase: 15, description: '3-2-1 backup coverage.' }, 60);
+
+  page('docs', 'wiki', 'Wiki / Runbooks', { phase: 11 }, 10);
+  page('docs', 'journal', 'Journal', { phase: 11 }, 20);
+  page(
+    'docs',
+    'bible',
+    'Network Bible',
+    { phase: 11, description: 'A plain-English emergency guide PDF.' },
+    30,
+  );
+  page('docs', 'labels', 'Labels & Cards', { phase: 11 }, 40);
+  page('docs', 'contacts', 'Contacts', { phase: 11 }, 50);
+  page('docs', 'standards', 'Standards', { phase: 11 }, 60);
+
+  page('connect', 'integrations', 'Integrations', { phase: 16 }, 10);
+  page('connect', 'import-export', 'Import / Export', { phase: 12 }, 20);
+  page('connect', 'agents', 'Agents', { phase: 14 }, 30);
+  page('connect', 'extensions', 'Extensions', { phase: 13 }, 40);
+  page(
+    'connect',
+    'api',
+    'API & Webhooks',
+    { phase: 17, description: 'Interactive API docs are already at /api/docs.' },
+    50,
+  );
+  page(
+    'connect',
+    'assistant',
+    'AI Assistant',
+    { phase: 17, description: 'Chat with a local LLM about your plan.' },
+    60,
+  );
+
+  page(
+    'settings',
+    'sites',
+    'Sites',
+    { component: SitesPage, description: 'Sites, floors, rooms and racks.' },
+    10,
+  );
+  page('settings', 'users', 'Users & Sharing', { component: UsersPage, icon: Users }, 20);
+  page(
+    'settings',
+    'audit',
+    'Audit Log',
+    { component: AuditLogPage, icon: FileClock, keywords: ['history', 'changes'] },
+    30,
+  );
+  page(
+    'settings',
+    'display',
+    'Display',
+    { component: DisplayPage, icon: Gauge, keywords: ['units', 'theme', 'currency'] },
+    40,
+  );
+  page('settings', 'backup', 'App Backup', { phase: 17 }, 50);
+  page('settings', 'kiosk', 'Kiosk & Family Page', { phase: 17 }, 60);
+
+  // ---- command palette actions ----
+  const C = registries.commands;
+  C.register({
+    id: 'cmd.add-device',
+    group: 'Actions',
+    label: 'Add a device',
+    icon: Plus,
+    keywords: ['new', 'create'],
+    run: (c) => c.navigate('/inventory/devices?new=1'),
+  });
+  C.register({
+    id: 'cmd.add-service',
+    group: 'Actions',
+    label: 'Add a service',
+    icon: Plus,
+    keywords: ['new', 'container', 'vm'],
+    run: (c) => c.navigate('/inventory/services?new=1'),
+  });
+  C.register({
+    id: 'cmd.units',
+    group: 'Actions',
+    label: 'Toggle imperial / metric',
+    icon: Ruler,
+    run: (c) => c.toggleUnits(),
+  });
+  C.register({
+    id: 'cmd.closet',
+    group: 'Actions',
+    label: 'Toggle closet mode',
+    icon: Smartphone,
+    run: (c) => c.toggleCloset(),
+  });
+  C.register({
+    id: 'cmd.theme',
+    group: 'Actions',
+    label: 'Theme settings',
+    icon: Moon,
+    run: (c) => c.navigate('/settings/display'),
+  });
+
+  // ---- device tabs (live ones are registered in inventory/deviceTabs.tsx) ----
+  const T = registries.deviceTabs;
+  T.register({
+    id: 'access',
+    order: 60,
+    label: 'Access',
+    phase: 2,
+    description: 'Effective inbound/outbound access from the VLAN policy.',
+  });
+  T.register({
+    id: 'power',
+    order: 70,
+    label: 'Power',
+    phase: 7,
+    description: 'Outlets, UPS runtime and energy cost.',
+  });
+  T.register({
+    id: 'security',
+    order: 90,
+    label: 'Security',
+    phase: 9,
+    description: 'Hardening checks, firmware and certificates.',
+  });
+  T.register({
+    id: 'monitoring',
+    order: 100,
+    label: 'Monitoring',
+    phase: 14,
+    description: 'Agent metrics and live status.',
+  });
+  T.register({
+    id: 'backups',
+    order: 110,
+    label: 'Backups',
+    phase: 15,
+    description: 'Config backups and backup coverage.',
+  });
+  T.register({ id: 'wiki', order: 120, label: 'Wiki', phase: 11, description: 'Per-device runbook.' });
+  T.register({
+    id: 'journal',
+    order: 130,
+    label: 'Journal',
+    phase: 11,
+    description: 'Dated maintenance entries.',
+  });
+}

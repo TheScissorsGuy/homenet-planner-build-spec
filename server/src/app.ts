@@ -31,6 +31,13 @@ import { interfaceRoutes } from './modules/interfaces.js';
 import { APP_VERSION, miscRoutes } from './modules/misc.js';
 import { placeRoutes } from './modules/place.js';
 import { serviceRoutes } from './modules/services.js';
+import { ipamRoutes } from './modules/network/ipam.js';
+import { policyRoutes } from './modules/network/policy.js';
+import { portRoutes } from './modules/network/ports.js';
+import { vlanRoutes } from './modules/network/vlans.js';
+import { lintRoutes } from './modules/lint.js';
+import { LintEngine } from './core/lint.js';
+import { registerBuiltinLintRules } from './lint/rules.js';
 
 /** Resolve the minimum role for a request: explicit route config, else by HTTP method. */
 export function requiredRole(method: string, configured: Role | 'public' | undefined): Role | 'public' {
@@ -48,6 +55,10 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
   app.setSerializerCompiler(serializerCompiler);
   app.decorate('db', db);
   app.decorate('config', config);
+  registerBuiltinLintRules();
+  const lint = new LintEngine(db);
+  app.decorate('lint', lint);
+  app.addHook('onClose', async () => lint.close());
   app.decorateRequest('user', null);
   app.decorateRequest('actor', null as unknown as Actor);
 
@@ -132,6 +143,11 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
       await api.register(deviceRoutes);
       await api.register(interfaceRoutes);
       await api.register(serviceRoutes);
+      await api.register(vlanRoutes);
+      await api.register(ipamRoutes);
+      await api.register(policyRoutes);
+      await api.register(portRoutes);
+      await api.register(lintRoutes);
     },
     { prefix: '/api/v1' },
   );

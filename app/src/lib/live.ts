@@ -1,23 +1,32 @@
 /**
  * Live updates: one WebSocket to /ws. Each committed change from any user/tab arrives as
  * {entityType, entityId, op}; we invalidate the matching query keys so views refresh in place.
+ * The lint engine re-runs after each change and sends a `lint` event when its report is ready.
  */
 import type { QueryClient } from '@tanstack/react-query';
 import type { LiveEvent } from '@homenet/shared';
 
+const NET = ['vlans', 'subnets', 'subnet', 'ips', 'policy', 'access', 'faceplate', 'ipv6'];
 const KEYS_BY_ENTITY: Record<string, string[]> = {
   site: ['sites'],
   floor: ['floors'],
   room: ['rooms'],
   rack: ['racks', 'device'],
-  device: ['devices', 'device', 'services'],
-  interface: ['device'],
-  link: ['device'],
-  ip_assignment: ['device'],
+  device: ['devices', 'device', 'services', ...NET],
+  interface: ['device', ...NET],
+  link: ['device', ...NET],
+  ip_assignment: ['device', ...NET],
   outlet: ['device'],
-  iot_details: ['device'],
+  iot_details: ['device', 'access'],
   service: ['services', 'device'],
   service_dep: ['service-deps', 'device'],
+  vlan: NET,
+  subnet: NET,
+  dhcp_range: NET,
+  firewall_policy: ['policy', 'access'],
+  policy_exception: ['policy', 'access'],
+  access_profile: ['access', 'policy'],
+  schedule: ['policy', 'access'],
   user: ['users'],
   saved_view: ['views'],
 };
@@ -44,7 +53,10 @@ export function connectLive(qc: QueryClient, onStatus?: (up: boolean) => void): 
         return;
       }
       const keys = new Set(ALWAYS);
-      for (const e of events) for (const k of KEYS_BY_ENTITY[e.entityType] ?? []) keys.add(k);
+      for (const e of events) {
+        if (e.type === 'lint') keys.add('lint');
+        else for (const k of KEYS_BY_ENTITY[e.entityType] ?? []) keys.add(k);
+      }
       for (const k of keys) void qc.invalidateQueries({ queryKey: [k] });
     };
     ws.onclose = () => {

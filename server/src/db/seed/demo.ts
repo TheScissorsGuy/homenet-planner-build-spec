@@ -1,9 +1,19 @@
 /**
  * Demo data: a two-floor house with a network closet rack, ~28 devices, ports, cables,
- * nested services with dependencies, VLAN/subnet rows, IPs, outlets and IoT pairing.
+ * nested services with dependencies, VLANs with a policy matrix, subnets, DHCP pools, IPs, switch
+ * port VLANs, access profiles, outlets and IoT pairing. A few realistic mistakes are left in on
+ * purpose (a trunk missing a VLAN, a static IP inside a DHCP pool, a cloud-only thermostat on the
+ * no-internet VLAN) so the lint engine has something to show.
  * Written through mutate() so it's audited and searchable exactly like user edits.
  */
-import type { Device, DeviceType, InterfaceInput } from '@homenet/shared';
+import {
+  POLICY_TEMPLATE,
+  VLAN_TEMPLATE,
+  type Device,
+  type DeviceType,
+  type InterfaceInput,
+  type VlanRole,
+} from '@homenet/shared';
 import type { Db } from '../client.js';
 import { mutate, type Mutator } from '../../core/mutate.js';
 import { putSetting } from '../../modules/misc.js';
@@ -97,28 +107,52 @@ export function seedDemo(db: Db): void {
       notes: '12U wall-mount, 450 mm deep',
     });
 
-    // ---- VLANs & subnets (rows only; the Network UI arrives in Phase 2) ----
-    const vlanDefs: Array<[number, string, string, string]> = [
-      [10, 'Management', 'Switch/AP/firewall management', '#64748b'],
-      [20, 'Trusted', 'Family laptops, phones, desktops', '#22c55e'],
-      [30, 'Servers', 'NAS, hypervisor, self-hosted apps', '#3b82f6'],
-      [40, 'IoT', 'Smart devices that need the internet', '#f59e0b'],
-      [41, 'IoT-NoInternet', 'Local-only smart devices', '#eab308'],
-      [50, 'Cameras', 'PoE cameras, no internet', '#ef4444'],
-      [60, 'Guest', 'Guest Wi-Fi, isolated', '#a855f7'],
-      [70, 'DMZ', 'Internet-facing reverse proxy', '#ec4899'],
-    ];
+    // ---- VLANs, subnets, DHCP pools, policy matrix (the §7.3 starter template) ----
     const subnetOf: Record<number, string> = {};
-    for (const [vid, name, purpose, color] of vlanDefs) {
-      const v = m.create<{ id: string }>('vlan', { siteId, vid, name, purpose, color });
-      subnetOf[vid] = m.create<{ id: string }>('subnet', {
+    const V: Record<number, string> = {};
+    const byRole = new Map<VlanRole, string>();
+    for (const t of VLAN_TEMPLATE) {
+      const v = m.create<{ id: string }>('vlan', { siteId, ...t });
+      V[t.vid] = v.id;
+      byRole.set(t.role, v.id);
+      subnetOf[t.vid] = m.create<{ id: string }>('subnet', {
         siteId,
         vlanId: v.id,
-        cidr: `10.0.${vid}.0/24`,
+        cidr: `10.0.${t.vid}.0/24`,
         family: 4,
-        gateway: `10.0.${vid}.1`,
+        gateway: `10.0.${t.vid}.1`,
         dns: [`10.0.30.53`],
       }).id;
+    }
+    // IPv6 is being rolled out on the Servers VLAN first (ULA), so the readiness checklist has a mix.
+    const v6Servers = m.create<{ id: string }>('subnet', {
+      siteId,
+      vlanId: V[30],
+      cidr: 'fd42:4e:7a00:30::/64',
+      family: 6,
+      gateway: 'fd42:4e:7a00:30::1',
+      dns: ['fd42:4e:7a00:30::53'],
+      notes: 'ULA for internal services; GUA prefix from the ISP is dynamic.',
+    }).id;
+    const pool = (vid: number, start: number, end: number) =>
+      m.create('dhcp_range', {
+        subnetId: subnetOf[vid],
+        start: `10.0.${vid}.${start}`,
+        end: `10.0.${vid}.${end}`,
+      });
+    pool(20, 55, 199); // the office printer's static .60 sits inside this pool (deliberate lint finding)
+    pool(40, 100, 250);
+    pool(41, 100, 250);
+    pool(60, 10, 250);
+    for (const [from, to, action, ports] of POLICY_TEMPLATE) {
+      m.create('firewall_policy', {
+        siteId,
+        srcVlanId: byRole.get(from),
+        dstVlanId: byRole.get(to),
+        action,
+        ports,
+        notes: 'Starter template',
+      });
     }
 
     // ---- devices ----
@@ -243,6 +277,7 @@ export function seedDemo(db: Db): void {
       hostname: 'sw-poe',
       powerIdleW: 18,
       powerMaxW: 190,
+      poeBudgetW: 150,
       tags: ['poe'],
       ports: [
         ...ports('port', 16, { poeCapable: true, poeStandard: 'at' }),
@@ -468,7 +503,16 @@ export function seedDemo(db: Db): void {
     pair(doorSensor.device, 'zigbee', ha.device, 'none', 'ZHA');
     pair(plug.device, 'zigbee', ha.device, 'none', 'ZHA');
     pair(bulbs.device, 'zigbee', ha.device, 'none', 'ZHA');
-    pair(thermostat.device, 'wifi', null, 'optional', 'HomeKit Device');
+    // Ecobee needs its cloud, but it was put on the no-internet VLAN (deliberate lint finding).
+    pair(thermostat.device, 'wifi', null, 'required', 'Ecobee cloud');
+    m.create('ip_assignment', {
+      siteId,
+      subnetId: subnetOf[41],
+      deviceId: thermostat.device.id,
+      address: '10.0.41.20',
+      kind: 'reservation',
+      dnsName: 'thermostat.home.arpa',
+    });
 
     // ---- cables ----
     // Passive ports (patch panel, wall plate) have a front (patch cord) and rear (in-wall run).
@@ -544,6 +588,103 @@ export function seedDemo(db: Db): void {
     run('port15', '07', P(camPorch, 'eth0'), 63, '07');
     run(null, '08', P(wpBed2, 'A', 'rear'), 68, '08'); // dark jack: run exists, not patched in
     run(null, '09', P(apGarage, 'eth0'), 30, '09', undefined, 'planned');
+
+    // ---- switch port VLANs ----
+    const all = Object.values(V);
+    const tagAll = (native: number) => all.filter((id) => id !== V[native]);
+    const portVlan = (
+      d: { port: (n: string) => string },
+      name: string,
+      mode: 'access' | 'trunk',
+      native: number,
+      tagged: string[] = [],
+    ) =>
+      m.update('interface', d.port(name), {
+        mode,
+        nativeVlanId: V[native],
+        taggedVlanIds: mode === 'trunk' ? tagged : [],
+      });
+    portVlan(fw, 'igc1 (LAN)', 'trunk', 10, tagAll(10));
+    portVlan(core, 'ether1', 'trunk', 10, tagAll(10));
+    portVlan(core, 'ether2', 'trunk', 10, tagAll(10));
+    portVlan(poe, 'sfp17', 'trunk', 10, tagAll(10));
+    portVlan(core, 'sfp-plus1', 'trunk', 30, [V[40]!, V[70]!]);
+    portVlan(pve, 'enp2s0f0np0', 'trunk', 30, [V[40]!, V[70]!]);
+    portVlan(core, 'ether3', 'access', 30);
+    portVlan(core, 'ether4', 'access', 30);
+    portVlan(poe, 'port1', 'access', 30); // pihole
+    portVlan(poe, 'port2', 'access', 40); // Home Assistant
+    portVlan(poe, 'port9', 'access', 20); // office desktop (via patch panel + wall plate)
+    portVlan(poe, 'port10', 'access', 20); // printer
+    portVlan(poe, 'port11', 'access', 40); // living-room TV
+    const apTrunk = [V[20]!, V[40]!, V[60]!];
+    portVlan(poe, 'port12', 'trunk', 10, apTrunk);
+    portVlan(apLiving, 'eth0', 'trunk', 10, apTrunk);
+    portVlan(poe, 'port13', 'trunk', 10, apTrunk);
+    // The upstairs AP was set up before the Guest SSID existed: VLAN 60 is missing (deliberate lint finding).
+    portVlan(apHall, 'eth0', 'trunk', 10, [V[20]!, V[40]!]);
+    portVlan(poe, 'port14', 'access', 50);
+    portVlan(poe, 'port15', 'access', 50);
+    m.create('ip_assignment', {
+      siteId,
+      subnetId: v6Servers,
+      deviceId: pve.device.id,
+      interfaceId: pve.port('enp2s0f0np0'),
+      address: 'fd42:4e:7a00:30::10',
+      kind: 'static',
+      dnsName: 'pve-01.home.arpa',
+    });
+
+    // ---- access profiles: schedules, overrides and per-device exceptions ----
+    const schoolNights = m.create<{ id: string }>('schedule', {
+      siteId,
+      name: 'School nights',
+      targetType: 'device',
+      targetIds: [],
+      windows: [
+        { days: [0, 1, 2, 3, 4], start: '07:00', end: '21:00' },
+        { days: [5, 6], start: '08:00', end: '23:00' },
+      ],
+      enabled: true,
+    });
+    m.create('access_profile', {
+      deviceId: tv.device.id,
+      overrides: {
+        internet: 'scheduled',
+        scheduleId: schoolNights.id,
+        remoteAccess: 'none',
+        notes: 'Streaming apps only in the evening',
+      },
+    });
+    m.create('access_profile', {
+      deviceId: printer.device.id,
+      overrides: {
+        internet: 'deny',
+        scheduleId: null,
+        remoteAccess: 'none',
+        notes: 'Stops firmware auto-updates that break third-party toner',
+      },
+    });
+    m.create('policy_exception', {
+      siteId,
+      deviceId: ha.device.id,
+      direction: 'outbound',
+      targetType: 'vlan',
+      target: V[50],
+      ports: ['554/tcp', '443/tcp'],
+      action: 'allow',
+      notes: 'Home Assistant pulls camera streams (RTSP)',
+    });
+    m.create('policy_exception', {
+      siteId,
+      deviceId: desktop.device.id,
+      direction: 'outbound',
+      targetType: 'vlan',
+      target: V[10],
+      ports: [],
+      action: 'allow',
+      notes: 'Admin workstation: full access to management',
+    });
 
     // ---- power ----
     const outlet = (

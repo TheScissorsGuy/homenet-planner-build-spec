@@ -15,6 +15,7 @@ import * as s from '../db/schema/index.js';
 import { registerCrud } from '../core/crud.js';
 import { badRequest, conflict } from '../core/errors.js';
 import type { Mutator } from '../core/mutate.js';
+import { normalizePortVlans } from './network/ports.js';
 
 function ifaceSite(m: Mutator, interfaceId: string): string {
   const iface = m.require<{ deviceId: string }>('interface', interfaceId);
@@ -57,7 +58,20 @@ export async function interfaceRoutes(app: FastifyInstance): Promise<void> {
     orderBy: [asc(s.interfaces.sort), asc(s.interfaces.name)],
     beforeCreate: (m, d) => {
       m.require('device', d.deviceId);
-      return d;
+      return {
+        ...d,
+        ...normalizePortVlans(m, d.deviceId, { mode: d.mode, nativeVlanId: null, taggedVlanIds: [] }, d),
+      };
+    },
+    beforeUpdate: (m, id, d) => {
+      const cur = m.require<{
+        deviceId: string;
+        mode: string;
+        nativeVlanId: string | null;
+        taggedVlanIds: string[];
+      }>('interface', id);
+      if (d.mode === undefined && d.nativeVlanId === undefined && d.taggedVlanIds === undefined) return d;
+      return { ...d, ...normalizePortVlans(m, cur.deviceId, cur, d) };
     },
     beforeDelete: (m, id) => {
       const links = m.tx

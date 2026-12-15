@@ -148,3 +148,183 @@ export const AUDIT_OPS = ['create', 'update', 'delete'] as const;
 export type AuditOp = (typeof AUDIT_OPS)[number];
 
 export const MAIN_BRANCH = 'main';
+
+// ---------------------------------------------------------------- network (Phase 2)
+
+export type IpAssignmentKind = (typeof IP_ASSIGNMENT_KINDS)[number];
+
+/** Matrix cell and per-VLAN internet access. "limited" allows only the listed ports. */
+export const POLICY_ACTIONS = ['allow', 'limited', 'deny'] as const;
+export type PolicyAction = (typeof POLICY_ACTIONS)[number];
+
+/** What a VLAN is for. Lets lint rules reason about placement ("IoT on the trusted VLAN"). */
+export const VLAN_ROLES = [
+  'management',
+  'trusted',
+  'servers',
+  'iot',
+  'iot_isolated',
+  'cameras',
+  'guest',
+  'dmz',
+  'other',
+] as const;
+export type VlanRole = (typeof VLAN_ROLES)[number];
+export const VLAN_ROLE_LABELS: Record<VlanRole, string> = {
+  management: 'Management',
+  trusted: 'Trusted',
+  servers: 'Servers',
+  iot: 'IoT',
+  iot_isolated: 'IoT (no internet)',
+  cameras: 'Cameras',
+  guest: 'Guest',
+  dmz: 'DMZ',
+  other: 'Other',
+};
+/** Roles whose devices shouldn't be able to start connections into the sensitive ones. */
+export const UNTRUSTED_VLAN_ROLES: readonly VlanRole[] = ['iot', 'iot_isolated', 'cameras', 'guest', 'dmz'];
+export const SENSITIVE_VLAN_ROLES: readonly VlanRole[] = ['management', 'trusted', 'servers'];
+
+export interface VlanTemplateEntry {
+  vid: number;
+  name: string;
+  role: VlanRole;
+  purpose: string;
+  color: string;
+  internet: PolicyAction;
+}
+
+/** The §7.3 starter template. Colors are fixed so a VLAN looks the same everywhere. */
+export const VLAN_TEMPLATE: readonly VlanTemplateEntry[] = [
+  {
+    vid: 10,
+    name: 'Management',
+    role: 'management',
+    purpose: 'Switch, AP and firewall management',
+    color: '#64748b',
+    internet: 'limited',
+  },
+  {
+    vid: 20,
+    name: 'Trusted',
+    role: 'trusted',
+    purpose: 'Family laptops, phones and desktops',
+    color: '#22c55e',
+    internet: 'allow',
+  },
+  {
+    vid: 30,
+    name: 'Servers',
+    role: 'servers',
+    purpose: 'NAS, hypervisors and self-hosted apps',
+    color: '#3b82f6',
+    internet: 'allow',
+  },
+  {
+    vid: 40,
+    name: 'IoT',
+    role: 'iot',
+    purpose: 'Smart devices that need the internet',
+    color: '#f59e0b',
+    internet: 'allow',
+  },
+  {
+    vid: 41,
+    name: 'IoT-NoInternet',
+    role: 'iot_isolated',
+    purpose: 'Local-only smart devices',
+    color: '#eab308',
+    internet: 'deny',
+  },
+  {
+    vid: 50,
+    name: 'Cameras',
+    role: 'cameras',
+    purpose: 'PoE cameras, recorded locally',
+    color: '#ef4444',
+    internet: 'deny',
+  },
+  {
+    vid: 60,
+    name: 'Guest',
+    role: 'guest',
+    purpose: 'Guest Wi-Fi, internet only',
+    color: '#a855f7',
+    internet: 'allow',
+  },
+  {
+    vid: 70,
+    name: 'DMZ',
+    role: 'dmz',
+    purpose: 'Internet-facing services',
+    color: '#ec4899',
+    internet: 'allow',
+  },
+];
+
+/**
+ * Starter matrix for the template, by role: [from, to, action, ports]. Anything not listed falls
+ * back to the default (allow inside a VLAN, deny between VLANs).
+ */
+export const POLICY_TEMPLATE: ReadonlyArray<[VlanRole, VlanRole, PolicyAction, string[]]> = [
+  ['management', 'trusted', 'allow', []],
+  ['management', 'servers', 'allow', []],
+  ['management', 'iot', 'allow', []],
+  ['management', 'cameras', 'allow', []],
+  ['trusted', 'management', 'limited', ['443/tcp', '22/tcp']],
+  ['trusted', 'servers', 'allow', []],
+  ['trusted', 'iot', 'allow', []],
+  ['trusted', 'iot_isolated', 'allow', []],
+  ['trusted', 'cameras', 'limited', ['443/tcp', '554/tcp']],
+  ['servers', 'iot', 'allow', []],
+  ['servers', 'iot_isolated', 'allow', []],
+  ['servers', 'cameras', 'allow', []],
+  ['iot', 'servers', 'limited', ['53/udp', '8123/tcp']],
+  ['iot_isolated', 'servers', 'limited', ['53/udp', '8123/tcp']],
+  ['cameras', 'servers', 'limited', ['53/udp']],
+  ['guest', 'guest', 'deny', []],
+  ['dmz', 'servers', 'limited', ['8096/tcp']],
+];
+
+/** Neutral fallback palette for VLANs without a chosen color, picked by VID. */
+export const VLAN_PALETTE = [
+  '#64748b',
+  '#22c55e',
+  '#3b82f6',
+  '#f59e0b',
+  '#ef4444',
+  '#a855f7',
+  '#ec4899',
+  '#14b8a6',
+  '#eab308',
+  '#6366f1',
+  '#84cc16',
+  '#f97316',
+] as const;
+export const vlanColor = (vid: number, color?: string | null): string =>
+  color || VLAN_PALETTE[Math.abs(vid) % VLAN_PALETTE.length]!;
+
+export const EXCEPTION_DIRECTIONS = ['outbound', 'inbound'] as const;
+export type ExceptionDirection = (typeof EXCEPTION_DIRECTIONS)[number];
+export const EXCEPTION_TARGETS = ['vlan', 'device', 'internet', 'cidr'] as const;
+export type ExceptionTarget = (typeof EXCEPTION_TARGETS)[number];
+
+export const INTERNET_OVERRIDES = ['inherit', 'allow', 'limited', 'deny', 'scheduled'] as const;
+export type InternetOverride = (typeof INTERNET_OVERRIDES)[number];
+export const REMOTE_ACCESS = ['none', 'vpn', 'port_forward', 'tunnel'] as const;
+export type RemoteAccess = (typeof REMOTE_ACCESS)[number];
+
+export const LINT_SEVERITIES = ['error', 'warning', 'info'] as const;
+export type LintSeverity = (typeof LINT_SEVERITIES)[number];
+
+/** PoE standards that can power a device of the given class (802.3af/at/bt). */
+export const POE_RANK: Record<string, number> = {
+  none: 0,
+  passive24: 0,
+  passive48: 0,
+  af: 1,
+  at: 2,
+  bt3: 3,
+  bt4: 4,
+};
+export const poeRankForClass = (cls: number): number => (cls <= 3 ? 1 : cls === 4 ? 2 : cls <= 6 ? 3 : 4);

@@ -1,4 +1,4 @@
-import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { devices, interfaces, services } from './inventory.js';
 import { sites } from './place.js';
 import { json, pk, timestamps } from './_helpers.js';
@@ -12,12 +12,16 @@ export const vlans = sqliteTable(
       .references(() => sites.id, { onDelete: 'cascade' }),
     vid: integer().notNull(),
     name: text().notNull(),
+    /** What the VLAN is for (management, trusted, iot …); lets lint rules reason about placement. */
+    role: text(),
     purpose: text(),
     color: text(),
+    /** VLAN → internet: allow | limited | deny. */
+    internet: text().notNull().default('allow'),
     notes: text(),
     ...timestamps,
   },
-  (t) => [index('vlans_site_idx').on(t.siteId)],
+  (t) => [index('vlans_site_idx').on(t.siteId), uniqueIndex('vlans_site_vid_uq').on(t.siteId, t.vid)],
 );
 
 export const subnets = sqliteTable(
@@ -95,21 +99,27 @@ export const ssidAps = sqliteTable(
 );
 
 /** One cell of the VLAN × VLAN matrix. */
-export const firewallPolicies = sqliteTable('firewall_policies', {
-  id: pk(),
-  siteId: text()
-    .notNull()
-    .references(() => sites.id, { onDelete: 'cascade' }),
-  srcVlanId: text()
-    .notNull()
-    .references(() => vlans.id, { onDelete: 'cascade' }),
-  dstVlanId: text()
-    .notNull()
-    .references(() => vlans.id, { onDelete: 'cascade' }),
-  action: text().notNull().default('deny'),
-  notes: text(),
-  ...timestamps,
-});
+export const firewallPolicies = sqliteTable(
+  'firewall_policies',
+  {
+    id: pk(),
+    siteId: text()
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    srcVlanId: text()
+      .notNull()
+      .references(() => vlans.id, { onDelete: 'cascade' }),
+    dstVlanId: text()
+      .notNull()
+      .references(() => vlans.id, { onDelete: 'cascade' }),
+    action: text().notNull().default('deny'),
+    /** For action "limited": the ports allowed, e.g. ["443/tcp", "53/udp"]. */
+    ports: json<string[]>().notNull().default([]),
+    notes: text(),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex('fw_cell_uq').on(t.srcVlanId, t.dstVlanId)],
+);
 
 export const policyExceptions = sqliteTable('policy_exceptions', {
   id: pk(),

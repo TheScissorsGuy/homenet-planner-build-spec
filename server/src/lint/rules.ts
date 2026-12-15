@@ -1,0 +1,904 @@
+/**
+ * Built-in lint rules (v1). Each rule is a pure function of the site snapshot. They register
+ * through serverRegistries.lintRules exactly as an extension's rules will.
+ *
+ * Severity guide: error = it won't work or two things collide; warning = it works but is risky or
+ * inconsistent; info = worth a look.
+ */
+import {
+  POE_RANK,
+  SENSITIVE_VLAN_ROLES,
+  UNTRUSTED_VLAN_ROLES,
+  VLAN_ROLE_LABELS,
+  cidrContains,
+  cidrInfo,
+  cidrOverlaps,
+  compareIps,
+  isReservedInCidr,
+  parseIp,
+  poeRankForClass,
+  rangeContains,
+  rangeSize,
+  rangesOverlap,
+  type LintRef,
+  type VlanRole,
+} from '@homenet/shared';
+import { effectiveAccess, deviceVlans } from '../core/access.js';
+import { serverRegistries, type LintFindingInput, type LintRule } from '../core/registry.js';
+import type {
+  DeviceRow,
+  InterfaceRow,
+  IpRowDb,
+  LinkRow,
+  RackRow,
+  SiteSnapshot,
+  SubnetRow,
+  VlanRow,
+} from '../core/snapshot.js';
+import { allChannels, hasVlanConfig, isPassive, trace } from '../core/topology.js';
+import { poeDemandW } from '../modules/network/ports.js';
+
+// ---------------------------------------------------------------- refs
+
+const R = {
+  device: (d: DeviceRow): LintRef => ({ type: 'device', id: d.id, label: d.name }),
+  port: (snap: SiteSnapshot, i: InterfaceRow): LintRef => ({
+    type: 'interface',
+    id: i.id,
+    label: `${snap.device.get(i.deviceId)?.name ?? '?'} ${i.name}`,
+  }),
+  subnet: (x: SubnetRow): LintRef => ({ type: 'subnet', id: x.id, label: x.cidr }),
+  vlan: (v: VlanRow): LintRef => ({ type: 'vlan', id: v.id, label: `VLAN ${v.vid} ${v.name}` }),
+  ip: (snap: SiteSnapshot, ip: IpRowDb): LintRef => ({
+    type: 'ip_assignment',
+    id: ip.id,
+    label: `${ip.address}${ip.deviceId ? ` (${snap.device.get(ip.deviceId)?.name ?? '?'})` : ''}`,
+  }),
+  rack: (r: RackRow): LintRef => ({ type: 'rack', id: r.id, label: r.name }),
+  link: (l: LinkRow): LintRef => ({ type: 'link', id: l.id, label: l.label ?? 'cable' }),
+};
+
+/** Most problems are best shown on the device; IPs without one fall back to the subnet. */
+const ipEntity = (snap: SiteSnapshot, ip: IpRowDb): LintRef => {
+  const d = ip.deviceId ? snap.device.get(ip.deviceId) : undefined;
+  if (d) return R.device(d);
+  const sub = ip.subnetId ? snap.subnet.get(ip.subnetId) : undefined;
+  return sub ? R.subnet(sub) : R.ip(snap, ip);
+};
+
+const live = (d: DeviceRow | undefined): d is DeviceRow => !!d && d.status !== 'retired';
+const vlanName = (snap: SiteSnapshot, id: string | null | undefined) => {
+  const v = id ? snap.vlan.get(id) : undefined;
+  return v ? `VLAN ${v.vid}` : 'no VLAN';
+};
+
+type Rule = Omit<LintRule, 'run'> & { run: (snap: SiteSnapshot) => LintFindingInput[] };
+
+// ---------------------------------------------------------------- IP addressing
+
+const ipRules: Rule[] = [
+  {
+    id: 'ip.duplicate',
+    category: 'ip',
+    title: 'Duplicate IP address',
+    description: 'The same address is assigned more than once.',
+    run: (snap) => {
+      const by = new Map<string, IpRowDb[]>();
+      for (const ip of snap.ips) by.set(ip.address, [...(by.get(ip.address) ?? []), ip]);
+      return [...by.entries()]
+        .filter(([, list]) => list.length > 1)
+        .map(([addr, list]) => ({
+          severity: 'error',
+          message: `${addr} is assigned ${list.length} times`,
+          entity: ipEntity(snap, list[0]!),
+          related: list.slice(1).map((ip) => ipEntity(snap, ip)),
+          fixHint: 'Give one of them the next free address in the subnet.',
+          keyParts: [addr],
+        }));
+    },
+  },
+  {
+    id: 'ip.invalid',
+    category: 'ip',
+    title: 'Not an IP address',
+    description: 'An assignment holds text that is not a valid IPv4/IPv6 address (usually from an import).',
+    run: (snap) =>
+      snap.ips
+        .filter((ip) => !parseIp(ip.address))
+        .map((ip) => ({
+          severity: 'error',
+          message: `"${ip.address}" is not a valid IP address`,
+          entity: ipEntity(snap, ip),
+          keyParts: [ip.id],
+        })),
+  },
+  {
+    id: 'ip.outside-subnet',
+    category: 'ip',
+    title: 'IP outside its subnet',
+    description: 'An address is linked to a subnet that does not contain it.',
+    run: (snap) =>
+      snap.ips.flatMap((ip): LintFindingInput[] => {
+        const sub = ip.subnetId ? snap.subnet.get(ip.subnetId) : undefined;
+        if (!sub || cidrContains(sub.cidr, ip.address)) return [];
+        return [
+          {
+            severity: 'error',
+            message: `${ip.address} is outside its subnet ${sub.cidr}`,
+            entity: ipEntity(snap, ip),
+            related: [R.subnet(sub)],
+            keyParts: [ip.address],
+          },
+        ];
+      }),
+  },
+  {
+    id: 'ip.no-subnet',
+    category: 'ip',
+    title: 'IP in no planned subnet',
+    description: "An address doesn't fall inside any subnet of this site.",
+    run: (snap) =>
+      snap.ips.flatMap((ip): LintFindingInput[] => {
+        if (ip.subnetId || !parseIp(ip.address)) return [];
+        if (snap.subnets.some((x) => cidrContains(x.cidr, ip.address))) return [];
+        return [
+          {
+            severity: 'warning',
+            message: `${ip.address} isn't inside any planned subnet`,
+            entity: ipEntity(snap, ip),
+            fixHint: 'Add the subnet in IP Plan, or correct the address.',
+            keyParts: [ip.address],
+          },
+        ];
+      }),
+  },
+  {
+    id: 'ip.reserved-address',
+    category: 'ip',
+    title: 'Network or broadcast address used',
+    description: 'An IPv4 network or broadcast address is assigned to a host.',
+    run: (snap) =>
+      snap.ips.flatMap((ip): LintFindingInput[] => {
+        const sub = ip.subnetId
+          ? snap.subnet.get(ip.subnetId)
+          : snap.subnets.find((x) => cidrContains(x.cidr, ip.address));
+        if (!sub || !isReservedInCidr(sub.cidr, ip.address)) return [];
+        return [
+          {
+            severity: 'error',
+            message: `${ip.address} is the network or broadcast address of ${sub.cidr}`,
+            entity: ipEntity(snap, ip),
+            keyParts: [ip.address],
+          },
+        ];
+      }),
+  },
+  {
+    id: 'ip.gateway-collision',
+    category: 'ip',
+    title: 'Host uses the gateway address',
+    description: "A device other than a router/firewall holds its subnet's gateway address.",
+    run: (snap) =>
+      snap.ips.flatMap((ip): LintFindingInput[] => {
+        const sub = ip.subnetId ? snap.subnet.get(ip.subnetId) : undefined;
+        const dev = ip.deviceId ? snap.device.get(ip.deviceId) : undefined;
+        if (!sub?.gateway || sub.gateway !== ip.address || !dev) return [];
+        if (['router', 'firewall'].includes(dev.type)) return [];
+        return [
+          {
+            severity: 'warning',
+            message: `${dev.name} has ${ip.address}, the gateway of ${sub.cidr}`,
+            entity: R.device(dev),
+            related: [R.subnet(sub)],
+            keyParts: [ip.address],
+          },
+        ];
+      }),
+  },
+  {
+    id: 'ip.static-in-pool',
+    category: 'ip',
+    title: 'Static IP inside a DHCP pool',
+    description:
+      'A static address sits inside a DHCP pool, so the DHCP server may hand it to another client.',
+    run: (snap) =>
+      snap.ips.flatMap((ip): LintFindingInput[] => {
+        if (ip.kind !== 'static' || !ip.subnetId) return [];
+        const pool = (snap.rangesBySubnet.get(ip.subnetId) ?? []).find((r) => rangeContains(r, ip.address));
+        if (!pool) return [];
+        return [
+          {
+            severity: 'warning',
+            message: `Static ${ip.address} is inside the DHCP pool ${pool.start}–${pool.end}`,
+            entity: ipEntity(snap, ip),
+            fixHint: 'Move it outside the pool, or make it a DHCP reservation instead.',
+            keyParts: [ip.address],
+          },
+        ];
+      }),
+  },
+  {
+    id: 'ip.no-device',
+    category: 'ip',
+    title: 'Address with no device',
+    description: "An assignment isn't attached to any device.",
+    run: (snap) =>
+      snap.ips
+        .filter((ip) => !ip.deviceId && ip.kind !== 'dynamic')
+        .map((ip) => ({
+          severity: 'info',
+          message: `${ip.address} isn't assigned to a device`,
+          entity: ipEntity(snap, ip),
+          keyParts: [ip.address],
+        })),
+  },
+];
+
+// ---------------------------------------------------------------- subnets & DHCP
+
+const subnetRules: Rule[] = [
+  {
+    id: 'subnet.overlap',
+    category: 'ip',
+    title: 'Overlapping subnets',
+    description: 'Two subnets share addresses, so routing between them is ambiguous.',
+    run: (snap) => {
+      const out: LintFindingInput[] = [];
+      snap.subnets.forEach((a, i) =>
+        snap.subnets.slice(i + 1).forEach((b) => {
+          if (cidrOverlaps(a.cidr, b.cidr))
+            out.push({
+              severity: 'error',
+              message: `${a.cidr} overlaps ${b.cidr}`,
+              entity: R.subnet(a),
+              related: [R.subnet(b)],
+              keyParts: [b.id],
+            });
+        }),
+      );
+      return out;
+    },
+  },
+  {
+    id: 'subnet.gateway',
+    category: 'ip',
+    title: 'Bad gateway',
+    description: "A subnet's gateway is outside it, or is its network/broadcast address.",
+    run: (snap) =>
+      snap.subnets.flatMap((x): LintFindingInput[] => {
+        if (!x.gateway) return [];
+        if (!cidrContains(x.cidr, x.gateway))
+          return [
+            { severity: 'error', message: `Gateway ${x.gateway} is outside ${x.cidr}`, entity: R.subnet(x) },
+          ];
+        if (isReservedInCidr(x.cidr, x.gateway))
+          return [
+            {
+              severity: 'error',
+              message: `Gateway ${x.gateway} is the network or broadcast address of ${x.cidr}`,
+              entity: R.subnet(x),
+            },
+          ];
+        return [];
+      }),
+  },
+  {
+    id: 'subnet.no-vlan',
+    category: 'ip',
+    title: 'Subnet without a VLAN',
+    description: "The subnet isn't tied to a VLAN, so policy and placement checks can't see it.",
+    run: (snap) =>
+      snap.subnets
+        .filter((x) => !x.vlanId)
+        .map((x) => ({ severity: 'info', message: `${x.cidr} isn't linked to a VLAN`, entity: R.subnet(x) })),
+  },
+  {
+    id: 'subnet.nearly-full',
+    category: 'ip',
+    title: 'Subnet nearly full',
+    description:
+      'Assigned addresses use 90% of an IPv4 subnet, or there is little room left for static addresses outside the DHCP pools.',
+    run: (snap) =>
+      snap.subnets.flatMap((x): LintFindingInput[] => {
+        const info = cidrInfo(x.cidr);
+        if (!info || info.family !== 4) return [];
+        const usable = Number(info.usable);
+        const pools = snap.rangesBySubnet.get(x.id) ?? [];
+        const ips = snap.ipsBySubnet.get(x.id) ?? [];
+        const assigned = ips.length + (x.gateway ? 1 : 0);
+        if (usable >= 8 && assigned / usable >= 0.9)
+          return [
+            {
+              severity: 'warning',
+              message: `${x.cidr} is ${Math.round((assigned / usable) * 100)}% assigned`,
+              entity: R.subnet(x),
+              fixHint: 'Move to a larger prefix or split the subnet.',
+              keyParts: ['assigned'],
+            },
+          ];
+        const pooled = pools.reduce((n, r) => n + Number(rangeSize(r)), 0);
+        const staticSpace = usable - pooled;
+        const statics =
+          ips.filter((ip) => !pools.some((r) => rangeContains(r, ip.address))).length + (x.gateway ? 1 : 0);
+        if (pools.length && statics > 1 && staticSpace > 0 && statics / staticSpace >= 0.9)
+          return [
+            {
+              severity: 'warning',
+              message: `${x.cidr}: only ${staticSpace - statics} addresses left outside the DHCP pool`,
+              entity: R.subnet(x),
+              fixHint: 'Shrink the DHCP pool to make room for static addresses.',
+              keyParts: ['static'],
+            },
+          ];
+        return [];
+      }),
+  },
+  {
+    id: 'dhcp.pool',
+    category: 'ip',
+    title: 'Bad DHCP pool',
+    description: 'A DHCP pool is outside its subnet, runs backwards, or overlaps another pool.',
+    run: (snap) =>
+      snap.subnets.flatMap((x): LintFindingInput[] => {
+        const pools = (snap.rangesBySubnet.get(x.id) ?? [])
+          .slice()
+          .sort((a, b) => compareIps(a.start, b.start));
+        const out: LintFindingInput[] = [];
+        pools.forEach((p, i) => {
+          if (compareIps(p.start, p.end) > 0)
+            out.push({
+              severity: 'error',
+              message: `Pool ${p.start}–${p.end} starts after it ends`,
+              entity: R.subnet(x),
+              keyParts: [p.id],
+            });
+          else if (!cidrContains(x.cidr, p.start) || !cidrContains(x.cidr, p.end))
+            out.push({
+              severity: 'error',
+              message: `Pool ${p.start}–${p.end} is outside ${x.cidr}`,
+              entity: R.subnet(x),
+              keyParts: [p.id],
+            });
+          for (const q of pools.slice(i + 1))
+            if (rangesOverlap(p, q))
+              out.push({
+                severity: 'error',
+                message: `Pools ${p.start}–${p.end} and ${q.start}–${q.end} overlap`,
+                entity: R.subnet(x),
+                keyParts: [p.id, q.id],
+              });
+          if (x.gateway && rangeContains(p, x.gateway))
+            out.push({
+              severity: 'error',
+              message: `The gateway ${x.gateway} is inside the pool ${p.start}–${p.end}`,
+              entity: R.subnet(x),
+              keyParts: [p.id, 'gw'],
+            });
+        });
+        return out;
+      }),
+  },
+];
+
+// ---------------------------------------------------------------- VLANs & trunks
+
+const vlanRules: Rule[] = [
+  {
+    id: 'port.unknown-vlan',
+    category: 'vlan',
+    title: 'Port uses a missing VLAN',
+    description: "A port is set to a VLAN that doesn't exist in this site.",
+    run: (snap) =>
+      snap.interfaces.flatMap((i): LintFindingInput[] => {
+        const missing = [i.nativeVlanId, ...i.taggedVlanIds].filter(
+          (v): v is string => !!v && !snap.vlan.has(v),
+        );
+        const dev = snap.device.get(i.deviceId);
+        if (!missing.length || !dev) return [];
+        return [
+          {
+            severity: 'error',
+            message: `${dev.name} ${i.name} references a VLAN that no longer exists`,
+            entity: R.device(dev),
+            related: [R.port(snap, i)],
+            keyParts: [i.id],
+          },
+        ];
+      }),
+  },
+  {
+    id: 'trunk.mismatch',
+    category: 'vlan',
+    title: 'VLAN mismatch across a cable',
+    description: 'The two ends of a channel (through any patch panels) disagree about VLANs or tagging.',
+    run: (snap) =>
+      allChannels(snap).flatMap((t): LintFindingInput[] => {
+        const a = t.from.iface;
+        const b = t.to!.iface;
+        if (!hasVlanConfig(a) || !hasVlanConfig(b)) return [];
+        const label = `${t.from.device.name} ${a.name} ↔ ${t.to!.device.name} ${b.name}`;
+        const base = {
+          entity: R.device(t.from.device),
+          related: [R.device(t.to!.device), R.port(snap, a), R.port(snap, b)],
+          keyParts: [[a.id, b.id].sort().join('|')],
+        };
+        if (a.mode === 'access' && b.mode === 'access') {
+          if (a.nativeVlanId === b.nativeVlanId) return [];
+          return [
+            {
+              ...base,
+              severity: 'error' as const,
+              message: `${label}: access VLANs differ (${vlanName(snap, a.nativeVlanId)} vs ${vlanName(snap, b.nativeVlanId)})`,
+            },
+          ];
+        }
+        if (a.mode !== b.mode) {
+          const [acc, trk] = a.mode === 'access' ? [a, b] : [b, a];
+          if (acc.nativeVlanId === trk.nativeVlanId) return [];
+          return [
+            {
+              ...base,
+              severity: 'warning' as const,
+              message: `${label}: one end is an access port on ${vlanName(snap, acc.nativeVlanId)} but the trunk's untagged VLAN is ${vlanName(snap, trk.nativeVlanId)}`,
+            },
+          ];
+        }
+        const out: LintFindingInput[] = [];
+        if (a.nativeVlanId !== b.nativeVlanId)
+          out.push({
+            ...base,
+            severity: 'warning',
+            message: `${label}: native VLANs differ (${vlanName(snap, a.nativeVlanId)} vs ${vlanName(snap, b.nativeVlanId)})`,
+            keyParts: [...base.keyParts, 'native'],
+          });
+        const onlyA = a.taggedVlanIds.filter((v) => !b.taggedVlanIds.includes(v));
+        const onlyB = b.taggedVlanIds.filter((v) => !a.taggedVlanIds.includes(v));
+        if (onlyA.length || onlyB.length) {
+          const names = (ids: string[]) => ids.map((id) => vlanName(snap, id)).join(', ');
+          const parts = [
+            onlyA.length ? `${names(onlyA)} only on ${t.from.device.name}` : '',
+            onlyB.length ? `${names(onlyB)} only on ${t.to!.device.name}` : '',
+          ].filter(Boolean);
+          out.push({
+            ...base,
+            severity: 'warning',
+            message: `${label}: tagged VLANs differ (${parts.join('; ')})`,
+            fixHint: 'Tag the same VLANs on both ends of a trunk.',
+            keyParts: [...base.keyParts, 'tagged'],
+          });
+        }
+        return out;
+      }),
+  },
+  {
+    id: 'port.vlan-vs-ip',
+    category: 'vlan',
+    title: "IP doesn't match the port's VLAN",
+    description: "A device's address is in one VLAN's subnet but its switch port hands it a different VLAN.",
+    run: (snap) =>
+      snap.devices.filter(live).flatMap((d): LintFindingInput[] => {
+        if (isPassive(d)) return [];
+        const out: LintFindingInput[] = [];
+        for (const i of snap.ifacesByDevice.get(d.id) ?? []) {
+          if (hasVlanConfig(i)) continue; // it's a switch-side port; trunk checks cover it
+          const t = trace(snap, i.id);
+          const far = t?.to?.iface;
+          if (!far || far.mode !== 'access' || !far.nativeVlanId) continue;
+          const ips = (snap.ipsByDevice.get(d.id) ?? []).filter(
+            (ip) => !ip.interfaceId || ip.interfaceId === i.id,
+          );
+          for (const ip of ips) {
+            const sub = ip.subnetId ? snap.subnet.get(ip.subnetId) : undefined;
+            if (!sub?.vlanId || sub.vlanId === far.nativeVlanId) continue;
+            out.push({
+              severity: 'warning',
+              message: `${d.name} has ${ip.address} (${vlanName(snap, sub.vlanId)}) but ${t!.to!.device.name} ${far.name} puts it on ${vlanName(snap, far.nativeVlanId)}`,
+              entity: R.device(d),
+              related: [R.device(t!.to!.device), R.subnet(sub)],
+              fixHint: `Set ${t!.to!.device.name} ${far.name} to ${vlanName(snap, sub.vlanId)}, or re-address the device.`,
+              keyParts: [i.id, ip.address],
+            });
+          }
+        }
+        return out;
+      }),
+  },
+];
+
+// ---------------------------------------------------------------- PoE
+
+const poeRules: Rule[] = [
+  {
+    id: 'poe.unpowered',
+    category: 'poe',
+    title: 'PoE device on a non-PoE port',
+    description: "A device powered by PoE is cabled to a port that can't supply enough power.",
+    run: (snap) =>
+      snap.devices.filter(live).flatMap((d): LintFindingInput[] => {
+        const demand = poeDemandW(d);
+        if (demand == null) return [];
+        const uplinks = (snap.ifacesByDevice.get(d.id) ?? [])
+          .map((i) => trace(snap, i.id))
+          .filter((t) => t?.to && !isPassive(t.to.device));
+        if (!uplinks.length) return []; // not cabled yet: the orphan rule covers it
+        const needed =
+          d.poeClass != null ? poeRankForClass(d.poeClass) : demand > 30 ? 3 : demand > 15.4 ? 2 : 1;
+        const best = Math.max(
+          ...uplinks.map((t) => (t!.to!.iface.poeCapable ? (POE_RANK[t!.to!.iface.poeStandard] ?? 0) : 0)),
+        );
+        const t = uplinks[0]!;
+        if (best === 0)
+          return [
+            {
+              severity: 'error',
+              message: `${d.name} needs PoE but ${t!.to!.device.name} ${t!.to!.iface.name} doesn't supply it`,
+              entity: R.device(d),
+              related: [R.device(t!.to!.device)],
+              fixHint: 'Move it to a PoE port or add an injector.',
+            },
+          ];
+        if (best < needed)
+          return [
+            {
+              severity: 'warning',
+              message: `${d.name} needs ${['', '802.3af', '802.3at', '802.3bt type 3', '802.3bt type 4'][needed]} but its port supplies less`,
+              entity: R.device(d),
+              related: [R.device(t!.to!.device)],
+            },
+          ];
+        return [];
+      }),
+  },
+  {
+    id: 'poe.budget',
+    category: 'poe',
+    title: 'PoE budget exceeded',
+    description: 'The PoE devices on a switch want more power than its budget.',
+    run: (snap) =>
+      snap.devices.filter(live).flatMap((sw): LintFindingInput[] => {
+        if (sw.poeBudgetW == null) return [];
+        let used = 0;
+        for (const i of snap.ifacesByDevice.get(sw.id) ?? []) {
+          if (!i.poeCapable) continue;
+          const t = trace(snap, i.id);
+          if (t?.state === 'installed' && t.to && live(t.to.device)) used += poeDemandW(t.to.device) ?? 0;
+        }
+        used = Math.round(used * 10) / 10;
+        if (used > sw.poeBudgetW)
+          return [
+            {
+              severity: 'error',
+              message: `${sw.name} PoE load ${used} W exceeds its ${sw.poeBudgetW} W budget`,
+              entity: R.device(sw),
+            },
+          ];
+        if (used > sw.poeBudgetW * 0.9)
+          return [
+            {
+              severity: 'warning',
+              message: `${sw.name} PoE load ${used} W is over 90% of its ${sw.poeBudgetW} W budget`,
+              entity: R.device(sw),
+            },
+          ];
+        return [];
+      }),
+  },
+];
+
+// ---------------------------------------------------------------- inventory
+
+const normMac = (m: string) => m.toLowerCase().replace(/-/g, ':');
+
+const inventoryRules: Rule[] = [
+  {
+    id: 'dup.mac',
+    category: 'inventory',
+    title: 'Duplicate MAC address',
+    description: 'Two devices list the same MAC address.',
+    run: (snap) => {
+      const by = new Map<string, Set<string>>();
+      const add = (mac: string | null | undefined, deviceId: string) => {
+        if (!mac) return;
+        const k = normMac(mac);
+        by.set(k, (by.get(k) ?? new Set()).add(deviceId));
+      };
+      for (const d of snap.devices.filter(live)) for (const m of d.macs) add(m, d.id);
+      for (const i of snap.interfaces) if (live(snap.device.get(i.deviceId))) add(i.mac, i.deviceId);
+      return [...by.entries()]
+        .filter(([, ids]) => ids.size > 1)
+        .map(([mac, ids]) => {
+          const devs = [...ids].map((id) => snap.device.get(id)!);
+          return {
+            severity: 'error',
+            message: `MAC ${mac} appears on ${devs.map((d) => d.name).join(' and ')}`,
+            entity: R.device(devs[0]!),
+            related: devs.slice(1).map(R.device),
+            keyParts: [mac],
+          };
+        });
+    },
+  },
+  {
+    id: 'dup.hostname',
+    category: 'inventory',
+    title: 'Duplicate hostname',
+    description: 'Two devices share a hostname, which confuses DNS.',
+    run: (snap) => {
+      const by = new Map<string, DeviceRow[]>();
+      for (const d of snap.devices.filter(live))
+        if (d.hostname) by.set(d.hostname.toLowerCase(), [...(by.get(d.hostname.toLowerCase()) ?? []), d]);
+      return [...by.entries()]
+        .filter(([, l]) => l.length > 1)
+        .map(([h, l]) => ({
+          severity: 'warning',
+          message: `Hostname "${h}" is used by ${l.map((d) => d.name).join(', ')}`,
+          entity: R.device(l[0]!),
+          related: l.slice(1).map(R.device),
+          keyParts: [h],
+        }));
+    },
+  },
+  {
+    id: 'dup.name',
+    category: 'inventory',
+    title: 'Duplicate device name',
+    description: 'Two devices have the same name.',
+    run: (snap) => {
+      const by = new Map<string, DeviceRow[]>();
+      for (const d of snap.devices.filter(live))
+        by.set(d.name.toLowerCase(), [...(by.get(d.name.toLowerCase()) ?? []), d]);
+      return [...by.entries()]
+        .filter(([, l]) => l.length > 1)
+        .map(([n, l]) => ({
+          severity: 'warning',
+          message: `${l.length} devices are named "${l[0]!.name}"`,
+          entity: R.device(l[0]!),
+          related: l.slice(1).map(R.device),
+          keyParts: [n],
+        }));
+    },
+  },
+  {
+    id: 'device.not-cabled',
+    category: 'inventory',
+    title: 'Wired device with no cable',
+    description: 'An active wired device has ports but nothing is plugged in.',
+    run: (snap) =>
+      snap.devices
+        .filter((d) => d.status === 'active' && WIRED_TYPES.has(d.type))
+        .filter((d) => {
+          const ports = (snap.ifacesByDevice.get(d.id) ?? []).filter(
+            (i) => i.media !== 'usb' && i.media !== 'wifi',
+          );
+          return ports.length > 0 && !ports.some((i) => snap.linksByIface.has(i.id));
+        })
+        .map((d) => ({
+          severity: 'info',
+          message: `${d.name} is active but no cable is recorded`,
+          entity: R.device(d),
+          fixHint: 'Add its cable on the Ports tab, or mark it planned.',
+        })),
+  },
+];
+const WIRED_TYPES = new Set([
+  'router',
+  'firewall',
+  'switch',
+  'access_point',
+  'server',
+  'nas',
+  'hypervisor',
+  'nvr',
+  'desktop',
+  'printer',
+  'mini_pc',
+  'sbc',
+  'iot_hub',
+]);
+
+// ---------------------------------------------------------------- racks
+
+const rackRules: Rule[] = [
+  {
+    id: 'rack.fit',
+    category: 'rack',
+    title: 'Rack overlap or overflow',
+    description: "Devices share rack units, or a device sits outside the rack's height.",
+    run: (snap) => {
+      const out: LintFindingInput[] = [];
+      for (const rack of snap.racks) {
+        const items = snap.devices.filter((d) => live(d) && d.rackId === rack.id && d.rackU != null);
+        for (const d of items) {
+          const top = d.rackU! + (d.rackUnits ?? 1) - 1;
+          if (d.rackU! < 1 || top > rack.uHeight)
+            out.push({
+              severity: 'error',
+              message: `${d.name} (U${d.rackU}–U${top}) doesn't fit in ${rack.name} (${rack.uHeight}U)`,
+              entity: R.device(d),
+              related: [R.rack(rack)],
+              keyParts: ['overflow'],
+            });
+        }
+        items.forEach((a, i) =>
+          items.slice(i + 1).forEach((b) => {
+            if ((a.rackFace ?? 'front') !== (b.rackFace ?? 'front')) return;
+            const aTop = a.rackU! + (a.rackUnits ?? 1) - 1;
+            const bTop = b.rackU! + (b.rackUnits ?? 1) - 1;
+            if (a.rackU! <= bTop && b.rackU! <= aTop)
+              out.push({
+                severity: 'error',
+                message: `${a.name} and ${b.name} overlap in ${rack.name}`,
+                entity: R.device(a),
+                related: [R.device(b), R.rack(rack)],
+                keyParts: [b.id],
+              });
+          }),
+        );
+      }
+      return out;
+    },
+  },
+];
+
+// ---------------------------------------------------------------- IoT, power, cabling, policy
+
+const PLACEMENT_TYPES = new Set(['iot_device', 'camera', 'tv']);
+
+const placementRules: Rule[] = [
+  {
+    id: 'iot.cloud-no-internet',
+    category: 'iot',
+    title: 'Cloud-dependent device without internet',
+    description: 'A device that needs its vendor cloud is on a network that blocks the internet.',
+    run: (snap) =>
+      snap.iot.flatMap((iot): LintFindingInput[] => {
+        const d = snap.device.get(iot.deviceId);
+        if (!live(d) || iot.cloudDependency !== 'required') return [];
+        const acc = effectiveAccess(snap, d.id);
+        if (!acc?.vlans.length || acc.internet.action !== 'deny') return [];
+        return [
+          {
+            severity: 'error',
+            message: `${d.name} needs its cloud service but ${acc.vlans.map((v) => `VLAN ${v.vid}`).join('/')} has no internet`,
+            entity: R.device(d),
+            fixHint: 'Move it to an IoT VLAN with internet, or add an internet exception for it.',
+          },
+        ];
+      }),
+  },
+  {
+    id: 'iot.placement',
+    category: 'iot',
+    title: 'Smart device on a trusted VLAN',
+    description:
+      "IoT devices, cameras and TVs on the management, trusted or servers VLAN can reach things they shouldn't.",
+    run: (snap) =>
+      snap.devices
+        .filter((d) => live(d) && PLACEMENT_TYPES.has(d.type))
+        .flatMap((d): LintFindingInput[] => {
+          const bad = deviceVlans(snap, d.id)
+            .map((v) => snap.vlan.get(v.id)!)
+            .filter((v) => v.role && SENSITIVE_VLAN_ROLES.includes(v.role as VlanRole));
+          return bad.map((v) => ({
+            severity: 'warning' as const,
+            message: `${d.name} is on ${v.name} (${VLAN_ROLE_LABELS[v.role as VlanRole]})`,
+            entity: R.device(d),
+            related: [R.vlan(v)],
+            fixHint: 'Move it to an IoT or Cameras VLAN.',
+            keyParts: [v.id],
+          }));
+        }),
+  },
+  {
+    id: 'power.no-ups',
+    category: 'power',
+    title: 'Core device not on a UPS',
+    description: 'Internet and core network gear without battery backup drops everything in a power blip.',
+    run: (snap) =>
+      snap.devices
+        .filter((d) => d.status === 'active' && CORE_TYPES.has(d.type))
+        .filter(
+          (d) =>
+            poeDemandW(d) == null &&
+            !(snap.outletsByDevice.get(d.id) ?? []).some((o) => o.sourceType === 'ups'),
+        )
+        .map((d) => ({
+          severity: 'warning',
+          message: `${d.name} isn't plugged into a UPS`,
+          entity: R.device(d),
+        })),
+  },
+  {
+    id: 'cable.too-long',
+    category: 'cabling',
+    title: 'Copper channel too long',
+    description:
+      'Twisted-pair Ethernet is specified to 100 m end to end (30 m for Cat8), patch cords included.',
+    run: (snap) =>
+      allChannels(snap).flatMap((t): LintFindingInput[] => {
+        if (t.lengthMm == null || !t.links.every((l) => COPPER.has(l.cableType))) return [];
+        const limit = t.links.some((l) => l.cableType === 'cat8') ? 30_000 : 100_000;
+        const m = Math.round(t.lengthMm / 100) / 10;
+        if (t.lengthMm <= limit * 0.9) return [];
+        return [
+          {
+            severity: t.lengthMm > limit ? ('error' as const) : ('warning' as const),
+            message: `${t.from.device.name} ${t.from.iface.name} ↔ ${t.to!.device.name} ${t.to!.iface.name} is ${m} m (limit ${limit / 1000} m)`,
+            entity: R.device(t.from.device),
+            related: [R.device(t.to!.device), ...t.links.map(R.link)],
+            keyParts: [[t.from.iface.id, t.to!.iface.id].sort().join('|')],
+          },
+        ];
+      }),
+  },
+  {
+    id: 'policy.untrusted-to-sensitive',
+    category: 'policy',
+    title: 'Untrusted VLAN can reach a sensitive one',
+    description: 'IoT, camera, guest or DMZ networks have full access into management, trusted or servers.',
+    run: (snap) =>
+      snap.policies.flatMap((c): LintFindingInput[] => {
+        const a = snap.vlan.get(c.srcVlanId);
+        const b = snap.vlan.get(c.dstVlanId);
+        if (!a?.role || !b?.role || c.action !== 'allow' || a.id === b.id) return [];
+        if (
+          !UNTRUSTED_VLAN_ROLES.includes(a.role as VlanRole) ||
+          !SENSITIVE_VLAN_ROLES.includes(b.role as VlanRole)
+        )
+          return [];
+        return [
+          {
+            severity: 'warning',
+            message: `${a.name} → ${b.name} is fully allowed`,
+            entity: R.vlan(a),
+            related: [R.vlan(b)],
+            fixHint: 'Use "limited" with just the ports it needs.',
+            keyParts: [b.id],
+          },
+        ];
+      }),
+  },
+  {
+    id: 'policy.guest-isolation',
+    category: 'policy',
+    title: 'Guest clients can see each other',
+    description: "Traffic inside a guest VLAN is allowed, so guests can reach each other's devices.",
+    run: (snap) =>
+      snap.vlans
+        .filter((v) => v.role === 'guest')
+        .flatMap((v): LintFindingInput[] => {
+          const cell = snap.policies.find((c) => c.srcVlanId === v.id && c.dstVlanId === v.id);
+          if (cell && cell.action === 'deny') return [];
+          return [
+            {
+              severity: 'info',
+              message: `${v.name}: guests can reach each other`,
+              entity: R.vlan(v),
+              fixHint: 'Set the Guest → Guest cell to deny.',
+            },
+          ];
+        }),
+  },
+];
+const CORE_TYPES = new Set(['modem', 'ont', 'router', 'firewall', 'switch', 'nas', 'hypervisor', 'server']);
+const COPPER = new Set(['cat5e', 'cat6', 'cat6a', 'cat8']);
+
+export const BUILTIN_RULES: Rule[] = [
+  ...ipRules,
+  ...subnetRules,
+  ...vlanRules,
+  ...poeRules,
+  ...inventoryRules,
+  ...rackRules,
+  ...placementRules,
+];
+
+let registered = false;
+/** Register the built-in rules once per process (the registry rejects duplicate ids). */
+export function registerBuiltinLintRules(): void {
+  if (registered) return;
+  registered = true;
+  BUILTIN_RULES.forEach((rule, i) =>
+    serverRegistries.lintRules.register({ ...rule, order: i, run: (ctx) => rule.run(ctx.snap) }),
+  );
+}

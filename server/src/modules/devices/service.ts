@@ -24,6 +24,7 @@ import { conflict } from '../../core/errors.js';
 import type { Mutator } from '../../core/mutate.js';
 import { assertInSite } from '../place.js';
 import { computeDecommissionImpact, computeMoveImpact, type ImpactInput, type MoveTarget } from './impact.js';
+import { normalizePortVlans } from '../network/ports.js';
 
 type Reader = Db | Mutator['tx'];
 
@@ -257,7 +258,14 @@ export function createDevice(m: Mutator, input: z.output<typeof zDeviceCreate>):
   checkRefs(m, data.siteId, data);
   const roomId = rackRoom(m, data.rackId) ?? data.roomId ?? null;
   const device = m.create<Device>('device', { ...data, roomId });
-  ports.forEach((p, i) => m.create('interface', { ...p, deviceId: device.id, sort: i }));
+  ports.forEach((p, i) =>
+    m.create('interface', {
+      ...p,
+      ...normalizePortVlans(m, device.id, { mode: p.mode, nativeVlanId: null, taggedVlanIds: [] }, p),
+      deviceId: device.id,
+      sort: i,
+    }),
+  );
   return device;
 }
 

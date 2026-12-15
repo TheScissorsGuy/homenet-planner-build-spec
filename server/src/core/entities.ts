@@ -101,20 +101,59 @@ export const ENTITIES = {
   vlan: {
     table: s.vlans,
     label: (r) => `${str(r.vid)} ${str(r.name)}`,
-    search: (r) => ({ title: `VLAN ${str(r.vid)} ${str(r.name)}`, body: join(r.purpose, r.notes) }),
+    search: (r) => ({ title: `VLAN ${str(r.vid)} ${str(r.name)}`, body: join(r.role, r.purpose, r.notes) }),
     url: () => `/network/vlans`,
   },
   subnet: {
     table: s.subnets,
     label: (r) => str(r.cidr),
     search: (r) => ({ title: str(r.cidr), body: join('Subnet', r.gateway, r.notes) }),
-    url: () => `/network/ip-plan`,
+    url: (r) => `/network/ip-plan?subnet=${str(r.id)}`,
   },
   ip_assignment: {
     table: s.ipAssignments,
     label: (r) => str(r.address),
     search: (r) => ({ title: str(r.address), body: join('IP', r.dnsName, r.kind) }),
-    url: (r) => (r.deviceId ? `/inventory/devices/${str(r.deviceId)}?tab=ips` : `/network/ip-plan`),
+    url: (r) =>
+      r.deviceId
+        ? `/inventory/devices/${str(r.deviceId)}?tab=ips`
+        : `/network/ip-plan${r.subnetId ? `?subnet=${str(r.subnetId)}` : ''}`,
+  },
+  dhcp_range: {
+    table: s.dhcpRanges,
+    label: (r) => `DHCP ${str(r.start)}–${str(r.end)}`,
+    siteOf: (r, tx) => {
+      const sub = tx
+        .select({ siteId: s.subnets.siteId })
+        .from(s.subnets)
+        .where(eq(s.subnets.id, str(r.subnetId)))
+        .get();
+      return sub?.siteId ?? null;
+    },
+    url: () => `/network/ip-plan`,
+  },
+  firewall_policy: {
+    table: s.firewallPolicies,
+    label: (r) => `policy ${str(r.action)}`,
+    url: () => `/network/vlans?tab=policy`,
+  },
+  policy_exception: {
+    table: s.policyExceptions,
+    label: (r) => `${str(r.action)} ${str(r.direction)} ${str(r.targetType)} ${str(r.target)}`,
+    url: (r) => `/inventory/devices/${str(r.deviceId)}?tab=access`,
+  },
+  access_profile: {
+    table: s.accessProfiles,
+    idKey: 'deviceId',
+    label: () => 'access profile',
+    siteOf: (r, tx) => deviceSite(tx, r.deviceId),
+    url: (r) => `/inventory/devices/${str(r.deviceId)}?tab=access`,
+  },
+  schedule: {
+    table: s.schedules,
+    label: (r) => str(r.name),
+    search: (r) => ({ title: str(r.name), body: 'Schedule' }),
+    url: () => `/network/vlans?tab=schedules`,
   },
   outlet: { table: s.outlets, label: (r) => str(r.label), url: () => `/inventory/power` },
   user: { table: s.users, label: (r) => str(r.username), siteOf: () => null },

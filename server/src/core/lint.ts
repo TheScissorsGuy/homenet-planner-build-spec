@@ -1,0 +1,226 @@
+/**
+ * Lint engine (§10.1). Rules live in serverRegistries.lintRules (built-ins and, later, extensions).
+ *
+ * "Runs on save": mutate() publishes entity events after commit; the engine marks that site dirty
+ * and re-runs shortly after (debounced, so a bulk edit is one run), then publishes a `lint` live
+ * event so open browsers refresh their counts. Reads use the cached report when it is current.
+ *
+ * Findings carry a stable key (rule + entity + detail) so the user can suppress one ("this is
+ * intended") and the suppression survives re-runs. Suppressions are stored per site in settings.
+ */
+import { eq } from 'drizzle-orm';
+import {
+  nowIso,
+  type LintFinding,
+  type LintRef,
+  type LintReport,
+  type LintSeverity,
+  type LiveEvent,
+} from '@homenet/shared';
+import type { Db } from '../db/client.js';
+import * as s from '../db/schema/index.js';
+import { bus } from './bus.js';
+import { serverRegistries, type LintFindingInput } from './registry.js';
+import { loadSnapshot } from './snapshot.js';
+
+export interface Suppression {
+  reason: string | null;
+  by: string;
+  at: string;
+}
+
+const SUPPRESSIONS_KEY = 'lint.suppressions';
+const settingId = (siteId: string) => `${siteId}:${SUPPRESSIONS_KEY}`;
+
+export function getSuppressions(db: Db, siteId: string): Record<string, Suppression> {
+  const row = db
+    .select()
+    .from(s.settings)
+    .where(eq(s.settings.id, settingId(siteId)))
+    .get();
+  return (row?.value as Record<string, Suppression> | undefined) ?? {};
+}
+
+export function setSuppressions(db: Db, siteId: string, value: Record<string, Suppression>): void {
+  db.insert(s.settings)
+    .values({ id: settingId(siteId), scope: siteId, key: SUPPRESSIONS_KEY, value, updatedAt: nowIso() })
+    .onConflictDoUpdate({ target: s.settings.id, set: { value, updatedAt: nowIso() } })
+    .run();
+}
+
+/** Where a finding links to in the UI. */
+export function refUrl(
+  ref: LintRef | null | undefined,
+  snap?: { ipsDevice?: (id: string) => string | null },
+): string | null {
+  if (!ref) return null;
+  switch (ref.type) {
+    case 'device':
+      return `/inventory/devices/${ref.id}`;
+    case 'interface':
+      return null; // rules give the device as entity for port problems
+    case 'subnet':
+      return `/network/ip-plan?subnet=${ref.id}`;
+    case 'ip_assignment': {
+      const dev = snap?.ipsDevice?.(ref.id);
+      return dev ? `/inventory/devices/${dev}?tab=ips` : '/network/ip-plan';
+    }
+    case 'vlan':
+      return '/network/vlans';
+    case 'firewall_policy':
+      return '/network/vlans?tab=policy';
+    case 'rack':
+      return '/build/racks';
+    case 'link':
+      return '/inventory/cabling';
+    default:
+      return null;
+  }
+}
+
+const SEVERITY_ORDER: Record<LintSeverity, number> = { error: 0, warning: 1, info: 2 };
+
+export function runLint(db: Db, siteId: string): LintReport {
+  const started = performance.now();
+  const snap = loadSnapshot(db, siteId);
+  const suppressions = getSuppressions(db, siteId);
+  const ipDevice = new Map(snap.ips.map((i) => [i.id, i.deviceId]));
+  const findings: LintFinding[] = [];
+  const seen = new Set<string>();
+  const rules = serverRegistries.lintRules.list();
+  for (const rule of rules) {
+    let out: LintFindingInput[];
+    try {
+      out = rule.run({ db, siteId, snap });
+    } catch (err) {
+      out = [
+        {
+          severity: 'info',
+          message: `Rule "${rule.title}" failed to run: ${(err as Error).message}`,
+          keyParts: ['crash'],
+        },
+      ];
+    }
+    for (const f of out) {
+      let key = [rule.id, f.entity?.id ?? '', ...(f.keyParts ?? [])].join(':');
+      // Two findings of the same rule on the same entity without keyParts: keep both, distinctly.
+      for (let n = 2; seen.has(key); n++) key = `${key}#${n}`;
+      seen.add(key);
+      findings.push({
+        key,
+        ruleId: rule.id,
+        severity: f.severity,
+        category: rule.category,
+        message: f.message,
+        entity: f.entity ?? null,
+        related: f.related ?? [],
+        fixHint: f.fixHint ?? null,
+        url: refUrl(f.entity, { ipsDevice: (id) => ipDevice.get(id) ?? null }),
+        suppressed: key in suppressions,
+      });
+    }
+  }
+  findings.sort(
+    (a, b) =>
+      Number(a.suppressed) - Number(b.suppressed) ||
+      SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] ||
+      a.category.localeCompare(b.category) ||
+      a.message.localeCompare(b.message),
+  );
+  const active = findings.filter((f) => !f.suppressed);
+  return {
+    siteId,
+    ranAt: nowIso(),
+    durationMs: Math.round((performance.now() - started) * 10) / 10,
+    counts: {
+      error: active.filter((f) => f.severity === 'error').length,
+      warning: active.filter((f) => f.severity === 'warning').length,
+      info: active.filter((f) => f.severity === 'info').length,
+      suppressed: findings.length - active.length,
+    },
+    findings,
+    rules: rules.map((r) => ({
+      id: r.id,
+      title: r.title,
+      category: r.category,
+      description: r.description,
+      source: r.source ?? 'core',
+    })),
+  };
+}
+
+/**
+ * Per-database cache plus the "on save" trigger. One engine per app instance; it ignores events
+ * for sites that aren't in its database (tests run several apps in one process).
+ */
+export class LintEngine {
+  private readonly cache = new Map<string, LintReport>();
+  private readonly timers = new Map<string, NodeJS.Timeout>();
+  private readonly unsubscribe: () => void;
+  private readonly unsubscribeRules: () => void;
+
+  constructor(
+    private readonly db: Db,
+    private readonly debounceMs = 250,
+  ) {
+    this.unsubscribe = bus.onEntities((events) => this.onEvents(events));
+    // An extension adding or removing a rule changes every report.
+    this.unsubscribeRules = serverRegistries.lintRules.subscribe(() => this.cache.clear());
+  }
+
+  report(siteId: string): LintReport {
+    const cached = this.cache.get(siteId);
+    if (cached) return cached;
+    const fresh = runLint(this.db, siteId);
+    this.cache.set(siteId, fresh);
+    return fresh;
+  }
+
+  /** Drop the cached report (after a suppression change, for instance) and recompute now. */
+  refresh(siteId: string): LintReport {
+    this.cache.delete(siteId);
+    const r = this.report(siteId);
+    this.publish(r);
+    return r;
+  }
+
+  close(): void {
+    this.unsubscribe();
+    this.unsubscribeRules();
+    for (const t of this.timers.values()) clearTimeout(t);
+    this.timers.clear();
+  }
+
+  private onEvents(events: LiveEvent[]): void {
+    for (const e of events) {
+      if (e.type !== 'entity' || !e.siteId) continue;
+      if (!this.hasSite(e.siteId)) continue;
+      this.cache.delete(e.siteId);
+      const siteId = e.siteId;
+      clearTimeout(this.timers.get(siteId));
+      this.timers.set(
+        siteId,
+        setTimeout(() => {
+          this.timers.delete(siteId);
+          try {
+            this.publish(this.report(siteId));
+          } catch {
+            // The database may be closing (shutdown, tests); the next read recomputes anyway.
+          }
+        }, this.debounceMs).unref(),
+      );
+    }
+  }
+
+  private hasSite(siteId: string): boolean {
+    try {
+      return !!this.db.select({ id: s.sites.id }).from(s.sites).where(eq(s.sites.id, siteId)).get();
+    } catch {
+      return false;
+    }
+  }
+
+  private publish(r: LintReport): void {
+    bus.publish([{ type: 'lint', siteId: r.siteId, counts: r.counts }]);
+  }
+}

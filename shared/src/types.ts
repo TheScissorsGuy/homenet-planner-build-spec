@@ -82,6 +82,8 @@ export interface Device extends Timestamps {
   powerMaxW: number | null;
   poeClass: number | null;
   poeDrawW: number | null;
+  /** PSE budget for switches/injectors, W. */
+  poeBudgetW: number | null;
   purchaseDate: string | null;
   purchasePriceCents: number | null;
   warrantyUntil: string | null;
@@ -270,10 +272,19 @@ export interface OverviewStats {
 }
 
 /** Server → client live event over /ws. */
-export interface LiveEvent {
+export interface EntityEvent {
   type: 'entity';
   entityType: string;
   entityId: string;
   op: AuditOp;
   siteId: string | null;
 }
+
+/** The lint engine finished a run for a site (after a write changed it). */
+export interface LintEvent {
+  type: 'lint';
+  siteId: string;
+  counts: { error: number; warning: number; info: number; suppressed: number };
+}
+
+export type LiveEvent = EntityEvent | LintEvent;

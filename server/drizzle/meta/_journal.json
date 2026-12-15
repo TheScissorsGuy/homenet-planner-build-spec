@@ -15,6 +15,13 @@
       "when": 1797358971871,
       "tag": "0001_search_fts",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797360821607,
+      "tag": "0002_network_core",
+      "breakpoints": true
     }
   ]
 }

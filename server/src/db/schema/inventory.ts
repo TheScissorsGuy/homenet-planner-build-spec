@@ -37,6 +37,8 @@ export const devices = sqliteTable(
     powerMaxW: real(),
     poeClass: integer(),
     poeDrawW: real(),
+    /** Total PoE the device can supply (switches, injectors), W. */
+    poeBudgetW: real(),
     purchaseDate: text(),
     purchasePriceCents: integer(),
     warrantyUntil: text(),

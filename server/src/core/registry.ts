@@ -2,22 +2,40 @@
  * Server-side extension registries. Built-in features register here exactly the way
  * extensions will in Phase 13.
  */
-import { Registry, type RegistryEntry, type LiveEvent, type SearchHit } from '@homenet/shared';
+import {
+  Registry,
+  type LintRef,
+  type LintSeverity,
+  type LiveEvent,
+  type RegistryEntry,
+  type SearchHit,
+} from '@homenet/shared';
+import type { SiteSnapshot } from './snapshot.js';
 import type { Db } from '../db/client.js';
 
-export interface LintFinding {
-  ruleId: string;
-  severity: 'error' | 'warning' | 'info';
+/** What a rule returns; the engine adds the stable key, URL and suppression state. */
+export interface LintFindingInput {
+  severity: LintSeverity;
   message: string;
-  entityType?: string;
-  entityId?: string;
+  entity?: LintRef | null;
+  related?: LintRef[];
   fixHint?: string;
+  /** Extra parts that make the key unique when one entity can have several findings of a rule. */
+  keyParts?: string[];
+}
+
+export interface LintContext {
+  db: Db;
+  siteId: string;
+  snap: SiteSnapshot;
 }
 
 export interface LintRule extends RegistryEntry {
   title: string;
-  description?: string;
-  run: (ctx: { db: Db; siteId: string }) => LintFinding[];
+  /** Groups rules in the UI: ip, vlan, poe, rack, iot, power, cabling, policy, inventory … */
+  category: string;
+  description: string;
+  run: (ctx: LintContext) => LintFindingInput[];
 }
 
 export interface SearchProvider extends RegistryEntry {

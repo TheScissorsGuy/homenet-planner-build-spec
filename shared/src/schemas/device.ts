@@ -19,6 +19,8 @@ export const zInterfaceInput = z.object({
   poeCapable: z.boolean().default(false),
   poeStandard: z.enum(POE_STANDARDS).default('none'),
   mode: z.enum(PORT_MODES).default('access'),
+  nativeVlanId: zId.nullish(),
+  taggedVlanIds: z.array(zId).max(4094).optional(),
   mac: zMac.nullish(),
   notes: zNullableStr(1000),
 });
@@ -56,6 +58,7 @@ const deviceFields = {
   powerMaxW: z.number().nonnegative().nullish(),
   poeClass: z.number().int().min(0).max(8).nullish(),
   poeDrawW: z.number().nonnegative().nullish(),
+  poeBudgetW: z.number().nonnegative().max(10_000).nullish(),
   purchaseDate: zIsoDate.nullish(),
   purchasePriceCents: z.number().int().nonnegative().nullish(),
   warrantyUntil: zIsoDate.nullish(),

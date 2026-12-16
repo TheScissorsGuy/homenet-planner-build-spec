@@ -123,7 +123,7 @@ Each stage feeds the next automatically. Nothing gets typed twice.
 - Clone and compare builds side by side, export them (Markdown/CSV/PDF), and share them through a read-only link
 - Send a build to a project as its BOM in one click
 
-*(Phase 4 ships all of 6.1 and 6.2 except: the price lookup extension (Phase 13, opt-in), ~~actual cost and "send to project as BOM"~~ (done in Phase 5), cable totals from the floor planner (Phase 6; builds use cable lengths entered per line until then), real PDF export (Phase 11; print / save as PDF for now) and read-only share links (Phase 17). See DECISIONS.md.)*
+*(Phase 4 ships all of 6.1 and 6.2 except: the price lookup extension (Phase 13, opt-in), ~~actual cost and "send to project as BOM"~~ (done in Phase 5), cable totals from the floor planner (Phase 6 computes them in the planner's materials take-off, which pushes to a project BOM; builds still use cable lengths entered per line), real PDF export (Phase 11; print / save as PDF for now) and read-only share links (Phase 17). See DECISIONS.md.)*
 
 ### 6.3 Projects
 Each project is a full page:
@@ -138,7 +138,7 @@ Each project is a full page:
 - **Merge:** finishing a project offers to merge its plan branch into the main plan
 - A project index with a status board, total spend per year, and a filter by status or tag
 
-*(Phase 5 ships all of 6.3 except: merging the plan branch (Phase 10, plan branches; projects work on `main` until then), the embedded floor plan and rack views (Phases 6 and 7; the tab lists the rooms, racks and devices the project touches until then), the migration planner's generated tasks (Phase 10), and the Spares page (Phase 7; spares rows are already created by the install flow). See DECISIONS.md.)*
+*(Phase 5 ships all of 6.3 except: merging the plan branch (Phase 10, plan branches; projects work on `main` until then), the embedded floor plan and rack views (a project-filtered floor plan comes with plan branches in Phase 10 and the rack view in Phase 7; the tab lists the rooms, racks and devices the project touches and links to the Floor Planner, where BOM lines can be dropped on the plan), the migration planner's generated tasks (Phase 10), and the Spares page (Phase 7; spares rows are already created by the install flow). See DECISIONS.md.)*
 
 ### 6.4 Floor Planner (layout and cabling)
 - **Draw the house:** walls (with a material for each, which drives the Wi-Fi simulation), doors, windows, rooms with names and ceiling heights. You can also trace over an uploaded image or PDF. Calibrate scale by marking one known distance.
@@ -153,6 +153,8 @@ Each project is a full page:
 - **Layers** you can toggle: network, power, Wi-Fi heatmap, IoT mesh, cameras, cabling, labels
 - **3D stacked-floor view** (optional) showing devices and cable risers
 - Export as PNG/SVG/PDF with print presets (§10.6)
+
+*(Phase 6 ships all of 6.4 except: the Wi-Fi heatmap simulation, channel overlap warnings and the 3D view (Phase 8; the heatmap layer is shown disabled), and real PDF export with print presets (Phase 11; print / save as PDF on a chosen paper size until then). See DECISIONS.md.)*
 
 ### 6.5 Rack Builder
 - Visual front and rear elevations, with each U numbered and depth shown

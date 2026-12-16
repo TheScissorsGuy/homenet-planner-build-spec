@@ -341,7 +341,11 @@ export function PlacesTab({ d }: { d: ProjectDetail }) {
           }
         />
         <p className="px-4 pt-3 text-xs text-muted">
-          The floor plan view filtered to this project arrives with the Floor Planner in Phase 6.
+          Drop this project's BOM lines onto the{' '}
+          <Link to="/build/floor-planner" className="text-accent hover:underline">
+            Floor Planner
+          </Link>{' '}
+          to place them; its take-off can feed a cabling BOM.
         </p>
         <List items={rooms} empty="No rooms yet: place BOM lines or link tasks to rooms." />
       </Card>

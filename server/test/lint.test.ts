@@ -33,15 +33,17 @@ function demo() {
 }
 
 describe('lint on the demo seed', () => {
-  it('finds exactly the three planted problems', () => {
+  it('finds exactly the four planted problems', () => {
     const { lint } = demo();
     const r = lint();
     expect(r.findings.map((f) => f.ruleId).sort()).toEqual([
+      'cable.near-power',
       'iot.cloud-no-internet',
       'ip.static-in-pool',
       'trunk.mismatch',
     ]);
-    expect(r.counts).toMatchObject({ error: 1, warning: 2, info: 0 });
+    expect(r.counts).toMatchObject({ error: 1, warning: 3, info: 0 });
+    expect(r.findings.find((f) => f.ruleId === 'cable.near-power')!.message).toContain('R-01');
     expect(r.rules.length).toBeGreaterThanOrEqual(25);
     const trunk = r.findings.find((f) => f.ruleId === 'trunk.mismatch')!;
     expect(trunk.message).toContain('VLAN 60 only on sw-poe');

@@ -966,7 +966,7 @@ export function materialsTakeoff(
     label: 'RJ45 plugs (field termination)',
     qty: Math.ceil(plugs * 1.2),
     unit: 'each',
-    detail: `${plugs} ends land straight on a device; +20% for mistakes`,
+    detail: `${plugs} end${plugs === 1 ? ' lands' : 's land'} straight on a device; +20% for mistakes`,
   });
   add({
     key: 'lc-connectors',

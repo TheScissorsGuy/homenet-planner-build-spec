@@ -1,5 +1,5 @@
 /**
- * Demo data: a two-floor house with a network closet rack, ~28 devices, ports, cables,
+ * Demo data: a two-floor house (drawn on the floor plan, see plan.ts) with a network closet rack, ~28 devices, ports, cables,
  * nested services with dependencies, VLANs with a policy matrix, subnets, DHCP pools, IPs, switch
  * port VLANs, access profiles, outlets and IoT pairing. A few realistic mistakes are left in on
  * purpose (a trunk missing a VLAN, a static IP inside a DHCP pool, a cloud-only thermostat on the
@@ -18,6 +18,7 @@ import { desc, eq } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { mutate, type Mutator } from '../../core/mutate.js';
 import { putSetting } from '../../modules/misc.js';
+import { seedDemoPlan } from './plan.js';
 import * as s from '../schema/index.js';
 
 const SEED_ACTOR = { id: null, name: 'Seed data', role: 'owner' as const };
@@ -836,6 +837,8 @@ export function seedDemo(db: Db): void {
     dep(hass, piholeSvc, 'optional');
     dep(dockerVm, dhcp, 'optional');
     dep(wireguard, unbound, 'optional');
+
+    seedDemoPlan(m, { siteId, ground: ground.id, upstairs: upstairs.id, rackId: rack.id, rooms: R });
 
     const builds = seedDemoBuilds(m, { siteId, rackId: rack.id, coreId: core.device.id, vlans: V });
     if (builds) seedDemoProjects(m, { siteId, garageBuildId: builds.garageId, g: builds.g, rooms: R });

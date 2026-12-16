@@ -105,10 +105,10 @@ test('phase 2 network: IP plan, policy matrix, faceplate VLANs, issues', async (
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/overview/);
 
-  // The seeded plan has exactly three planted findings, shown on Overview → Issues.
+  // The seeded plan has exactly four planted findings (one is a cable run beside a power line), shown on Overview → Issues.
   await page.goto('/overview/issues');
   const findings = page.getByTestId('lint-findings').locator(':scope > li');
-  await expect(findings).toHaveCount(3);
+  await expect(findings).toHaveCount(4);
   await expect(findings.filter({ hasText: 'tagged VLANs differ' })).toHaveCount(1);
 
   // IP Plan: pick the Servers subnet and assign its next free address.
@@ -149,13 +149,13 @@ test('phase 2 network: IP plan, policy matrix, faceplate VLANs, issues', async (
   await expect(page.getByRole('dialog')).toBeHidden();
 
   await page.goto('/overview/issues');
-  await expect(findings).toHaveCount(2);
+  await expect(findings).toHaveCount(3);
   await expect(findings.filter({ hasText: 'tagged VLANs differ' })).toHaveCount(0);
   // Suppress one; it drops off the list and shows under "suppressed".
   await findings.filter({ hasText: 'DHCP pool' }).getByRole('button', { name: 'Suppress' }).click();
-  await expect(findings).toHaveCount(1);
-  await page.getByLabel(/Show suppressed/).check();
   await expect(findings).toHaveCount(2);
+  await page.getByLabel(/Show suppressed/).check();
+  await expect(findings).toHaveCount(3);
 
   // The device Access tab explains the TV's scheduled internet.
   await page.goto('/inventory/devices');
@@ -392,6 +392,115 @@ test('phase 5 projects: send build, BOM status and cost, receipt, install, tasks
   // The installed camera is a real Inventory device, pre-filled from the catalog.
   await page.goto(`/inventory/devices?q=${names[0]}`);
   await expect(page.getByRole('link', { name: names[0] })).toBeVisible();
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});
+
+test('phase 6 floor planner: draw, place, route a cable, schedule, take-off to BOM, export', async ({
+  page,
+  baseURL,
+}) => {
+  const foreign = trackForeignRequests(page, new URL(baseURL!).origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  await page.goto('/build/floor-planner');
+  const canvas = page.getByTestId('plan-canvas');
+  await expect(canvas.locator('svg')).toBeVisible();
+  const siteId = (await (await page.request.get('/api/v1/sites')).json())[0].id as string;
+  const plan = async () => (await page.request.get(`/api/v1/floorplan?siteId=${siteId}`)).json();
+  const p0 = await plan();
+  const garage = p0.rooms.find((r: { name: string }) => r.name === 'Garage');
+  const rack = p0.racks[0];
+  const spare = p0.devices.find((d: { name: string }) => d.name === 'sw-spare-8p');
+  expect(spare.at).toBeNull();
+
+  // Screen position of a point given as a fraction of the garage outline.
+  const garageBox = (await canvas.locator(`[data-sel="room:${garage.id}"]`).boundingBox())!;
+  const canvasBox = (await canvas.boundingBox())!;
+  const inGarage = (fx: number, fy: number) => ({
+    x: garageBox.x + garageBox.width * fx,
+    y: garageBox.y + garageBox.height * fy,
+  });
+
+  // Seeded runs are measured from the plan; the warning on R-01 is shown in the schedule.
+  // (R-05 and R-08 start here and climb the riser, so all nine show on the ground floor.)
+  await expect(canvas.locator('[data-sel^="run:"]')).toHaveCount(9);
+
+  // Drag the spare switch from the palette into the garage.
+  const drop = inGarage(0.64, 0.75);
+  await page
+    .getByTestId('palette-device-sw-spare-8p')
+    .dragTo(canvas, { targetPosition: { x: drop.x - canvasBox.x, y: drop.y - canvasBox.y } });
+  await expect(canvas.locator(`[data-sel="device:${spare.id}"]`)).toBeVisible();
+  const placed = (await plan()).devices.find((d: { id: string }) => d.id === spare.id);
+  expect(placed.roomId).toBe(garage.id);
+
+  // Draw a wall: two clicks and a double-click to finish.
+  await page.getByRole('button', { name: 'Wall', exact: true }).click();
+  const wallDone = page.waitForResponse((r) => r.url().includes('/walls/batch') && r.status() === 201);
+  const w1 = inGarage(0.1, 0.4);
+  const w2 = inGarage(0.35, 0.4);
+  await page.mouse.click(w1.x, w1.y);
+  await page.mouse.dblclick(w2.x, w2.y);
+  await wallDone;
+
+  // Route a cable: rack → a bend in the garage → the switch, then pick the panel port.
+  await page.getByRole('button', { name: 'Cable run' }).click();
+  await canvas.locator(`[data-sel="rack:${rack.id}"]`).click();
+  await expect(page.getByTestId('cable-draft')).toBeVisible();
+  const bend = inGarage(0.73, 0.33);
+  await page.mouse.click(bend.x, bend.y);
+  await canvas.locator(`[data-sel="device:${spare.id}"]`).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('New cable run');
+  await dialog.getByLabel('From port').selectOption({ label: 'pp-01 · 10 (rear)' });
+  await dialog.getByLabel('Cable label').fill('R-10');
+  await dialog.getByRole('button', { name: 'Add run' }).click();
+  await expect(page.getByTestId('inspector-title')).toHaveText('R-10');
+  await expect(page.getByTestId('run-length')).toContainText(/Computed\s*\d+ ft/);
+  await expect(page.getByTestId('run-length')).toContainText('Drops');
+
+  // Record the measured length, then check the schedule.
+  await page.getByLabel('Actual (measured)').fill('48');
+  await page.getByLabel('Actual (measured)').press('Enter');
+  await page.getByRole('tab', { name: /Cable schedule/ }).click();
+  const schedule = page.getByTestId('cable-schedule');
+  const row = schedule.locator('tr', { hasText: 'R-10' });
+  await expect(row).toContainText('sw-spare-8p');
+  await expect(row.getByLabel('Actual length of R-10')).toHaveValue('48');
+  await expect(
+    schedule.locator('tr', { hasText: 'R-01' }).locator('[title^="Runs alongside a power line"]'),
+  ).toBeVisible();
+  const csv = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'CSV' }).click();
+  expect((await csv).suggestedFilename()).toBe('cable-schedule.csv');
+
+  // Take-off: the two planned runs (seeded R-09 and our R-10) go to a new project BOM.
+  await page.getByRole('tab', { name: 'Materials take-off' }).click();
+  await expect(page.getByTestId('takeoff')).toContainText('Cat6 bulk cable');
+  await expect(page.getByTestId('takeoff')).toContainText('2 runs');
+  await page.getByRole('button', { name: 'Send to project BOM' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByTestId('takeoff-sent')).toContainText(/\d+ added, 0 updated, 0 removed/);
+  await page.getByRole('button', { name: 'Done' }).click();
+
+  // Export the plan as SVG.
+  await page.getByRole('tab', { name: 'Plan' }).click();
+  await page.getByRole('button', { name: 'Export' }).click();
+  const svg = page.waitForEvent('download');
+  await page.getByRole('menuitem', { name: 'SVG' }).click();
+  const file = await svg;
+  expect(file.suggestedFilename()).toBe('floor-plan-ground-floor.svg');
+  const text = await (await file.createReadStream()).toArray();
+  expect(Buffer.concat(text).toString()).toContain('sw-spare-8p');
 
   expect(foreign, 'requests left the app origin').toEqual([]);
   expect(consoleErrors, 'console errors').toEqual([]);

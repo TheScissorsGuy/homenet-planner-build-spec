@@ -67,6 +67,14 @@ describe('floor plan API', () => {
     seedDemo(db);
     ({ app } = await testApp({ authDisabled: true, uploadsDir: uploads }, db));
     siteId = db.select().from(s.sites).get()!.id;
+    // These tests draw their own plan and check hand-worked numbers, so start from a blank one
+    // (the seeded drawing has its own test below).
+    db.update(s.links).set({ routeId: null }).run();
+    for (const t of [s.cableRoutes, s.openings, s.walls, s.risers, s.conduits, s.planPaths])
+      db.delete(t).run();
+    db.update(s.rooms).set({ polygon: null }).run();
+    db.update(s.devices).set({ posX: null, posY: null }).run();
+    db.update(s.racks).set({ posX: null, posY: null }).run();
     ground = db.select().from(s.floors).where(eq(s.floors.name, 'Ground floor')).get()!.id;
     upstairs = db.select().from(s.floors).where(eq(s.floors.name, 'Upstairs')).get()!.id;
     // Our own outlines, so the test doesn't depend on the seeded drawing.
@@ -360,5 +368,59 @@ describe('floor plan API', () => {
       planImage: id,
       scalePxPerM: 50,
     });
+  });
+});
+
+describe('seeded floor plan', () => {
+  let app: FastifyInstance;
+  let siteId = '';
+  beforeAll(async () => {
+    const db = memDb();
+    loadBuiltinPacks(db, CATALOG);
+    seedDemo(db);
+    ({ app } = await testApp({ authDisabled: true }, db));
+    siteId = db.select().from(s.sites).get()!.id;
+  });
+  afterAll(() => app.close());
+
+  it('draws the house with every in-wall run routed and measured from the plan', async () => {
+    const p = (await app.inject({ url: `/api/v1/floorplan?siteId=${siteId}` })).json<FloorPlan>();
+    expect(p.floors).toHaveLength(2);
+    expect(p.rooms.every((r) => r.polygon && r.polygon.length >= 4)).toBe(true);
+    expect(p.walls.length).toBeGreaterThan(15);
+    const runs = p.runs.filter((r) => /^R-0\d$/.test(r.label ?? ''));
+    expect(runs).toHaveLength(9);
+    for (const r of runs) {
+      expect(r.route, r.label!).not.toBeNull();
+      expect(r.length!.totalMm, r.label!).toBe(r.computedLengthMm);
+    }
+    const run = (label: string) => runs.find((r) => r.label === label)!;
+    const name = (id: string) => [...p.conduits, ...p.risers].find((c) => c.id === id)?.name;
+    // Upstairs runs climb through the riser; garage runs go through the conduit.
+    for (const l of ['R-05', 'R-08']) {
+      expect(run(l).length!.climbMm).toBeGreaterThan(0);
+      expect(run(l).route!.conduitIds.map(name)).toEqual(['Closet riser']);
+    }
+    for (const l of ['R-06', 'R-09']) expect(run(l).route!.conduitIds.map(name)).toEqual(['Garage conduit']);
+    // The one deliberate problem: R-01 shares the office ceiling with a lighting circuit.
+    expect(runs.filter((r) => r.warnings.length).map((r) => r.label)).toEqual(['R-01']);
+    expect(run('R-01').actualLengthMm).toBe(13_716);
+    // Gear in the rack is drawn at the rack.
+    expect(p.devices.find((d) => d.name === 'sw-core')!.at).toEqual([6250, 700]);
+  });
+
+  it('takes off only the planned garage AP run', async () => {
+    const t = (await app.inject({ url: `/api/v1/floorplan/takeoff?siteId=${siteId}` })).json<Takeoff>();
+    expect(t.cableByType).toEqual([expect.objectContaining({ cableType: 'cat6', runs: 1, lengthMm: 9760 })]);
+    expect(t.lines.find((l) => l.key === 'conduit:conduit:21')).toMatchObject({ qty: 3, unit: 'stick' });
+    const all = (
+      await app.inject({ url: `/api/v1/floorplan/takeoff?siteId=${siteId}&includeInstalled=true` })
+    ).json<Takeoff>();
+    expect(all.cableByType.reduce((n, c) => n + c.runs, 0)).toBe(9);
+    // "false" in a query string means false (not a truthy string).
+    const none = (
+      await app.inject({ url: `/api/v1/floorplan/takeoff?siteId=${siteId}&includeInstalled=false` })
+    ).json<Takeoff>();
+    expect(none.cableByType[0]!.runs).toBe(1);
   });
 });

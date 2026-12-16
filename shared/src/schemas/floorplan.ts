@@ -213,7 +213,10 @@ export const zTakeoffQuery = z.object({
   siteId: zId,
   floorId: zId.optional(),
   /** Count installed runs too (default: only planned runs, i.e. what's still to buy). */
-  includeInstalled: z.coerce.boolean().default(false),
+  includeInstalled: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
 });
 
 export const zTakeoffToProject = z.object({

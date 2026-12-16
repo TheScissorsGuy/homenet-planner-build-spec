@@ -39,6 +39,9 @@ import type {
   ProjectListItem,
   UserDirectoryEntry,
   Link,
+  CablingSettings,
+  FloorPlan,
+  Takeoff,
 } from '@homenet/shared';
 import { api } from './api';
 
@@ -86,7 +89,22 @@ export const qk = {
   attachments: (ownerType: string, ownerId: string) => ['attachments', ownerType, ownerId] as const,
   userDirectory: ['users', 'directory'] as const,
   links: (siteId: string) => ['links', siteId] as const,
+  // Phase 6 (floor planner). Everything sits under 'floorplan' so one live key refreshes it all.
+  floorplan: (siteId: string) => ['floorplan', siteId] as const,
+  takeoff: (q: object) => ['floorplan', 'takeoff', q] as const,
+  cabling: ['floorplan', 'cabling'] as const,
 };
+
+/** What a floor plan write should refresh in this tab (lengths feed links, lint and device pages). */
+export const FLOORPLAN_KEYS = [
+  ['floorplan'],
+  ['links'],
+  ['device'],
+  ['devices'],
+  ['rooms'],
+  ['racks'],
+  ['lint'],
+];
 
 /** What a project, BOM, task, journal or attachment write should refresh in this tab. */
 export const PROJECT_KEYS = [['projects'], ['project'], ['attachments'], ['build-report']];
@@ -275,6 +293,25 @@ export const useAttachments = (ownerType: string, ownerId?: string) =>
   });
 export const useLinks = (siteId?: string) =>
   useQuery(siteQuery<Link[]>(qk.links(siteId ?? ''), '/links', siteId));
+export const useFloorPlan = (siteId?: string) =>
+  useQuery({
+    ...siteQuery<FloorPlan>(qk.floorplan(siteId ?? ''), '/floorplan', siteId),
+    placeholderData: (prev) => prev,
+  });
+export const useTakeoff = (q: { siteId?: string; floorId?: string; includeInstalled?: boolean }) =>
+  useQuery({
+    queryKey: qk.takeoff(q),
+    queryFn: () =>
+      api.get<Takeoff>('/floorplan/takeoff', {
+        siteId: q.siteId,
+        floorId: q.floorId,
+        includeInstalled: q.includeInstalled ? 'true' : undefined,
+      }),
+    enabled: !!q.siteId,
+    placeholderData: (prev) => prev,
+  });
+export const useCablingSettings = () =>
+  useQuery({ queryKey: qk.cabling, queryFn: () => api.get<CablingSettings>('/settings/cabling') });
 export const useUserDirectory = () =>
   useQuery({
     queryKey: qk.userDirectory,

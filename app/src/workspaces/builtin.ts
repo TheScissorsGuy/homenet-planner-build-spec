@@ -46,6 +46,7 @@ const MapPage = lazy(() => import('./network/map/MapPage'));
 const PartPickerPage = lazy(() => import('./build/PartPickerPage'));
 const CatalogPage = lazy(() => import('./build/CatalogPage'));
 const ProjectsPage = lazy(() => import('./build/projects/ProjectsPage'));
+const FloorPlannerPage = lazy(() => import('./build/floorplan/FloorPlannerPage'));
 
 let done = false;
 
@@ -166,7 +167,12 @@ export function registerBuiltins(): void {
     'build',
     'floor-planner',
     'Floor Planner',
-    { phase: 6, icon: Layers, description: 'Walls, rooms, placement, cable routing and materials take-off.' },
+    {
+      component: FloorPlannerPage,
+      icon: Layers,
+      description: 'Walls, rooms, placement, cable routing and materials take-off.',
+      keywords: ['floor plan', 'cable', 'run', 'length', 'conduit', 'riser', 'schedule', 'takeoff', 'trace'],
+    },
     30,
   );
   page(

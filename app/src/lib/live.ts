@@ -9,17 +9,19 @@ import type { LiveEvent } from '@homenet/shared';
 const NET = ['vlans', 'subnets', 'subnet', 'ips', 'policy', 'access', 'faceplate', 'ipv6', 'map'];
 // Build reports read racks, VLANs and (for upgrade builds) owned devices, so those refresh them too.
 const BUILD = ['builds', 'build-report'];
+// Cable lengths depend on floors, rooms, racks and device positions, so those refresh the plan.
+const PLAN = 'floorplan';
 const KEYS_BY_ENTITY: Record<string, string[]> = {
   site: ['sites'],
-  floor: ['floors', 'map'],
-  room: ['rooms', 'map'],
-  rack: ['racks', 'device', 'map', 'build-report'],
-  device: ['devices', 'device', 'services', ...NET, 'build-report'],
-  interface: ['device', ...NET, 'build-report'],
-  link: ['device', 'links', ...NET],
+  floor: ['floors', 'map', PLAN],
+  room: ['rooms', 'map', PLAN],
+  rack: ['racks', 'device', 'map', 'build-report', PLAN],
+  device: ['devices', 'device', 'services', ...NET, 'build-report', PLAN],
+  interface: ['device', ...NET, 'build-report', PLAN],
+  link: ['device', 'links', ...NET, PLAN],
   ip_assignment: ['device', ...NET],
-  outlet: ['device'],
-  iot_details: ['device', 'access', 'map', 'build-report'],
+  outlet: ['device', PLAN],
+  iot_details: ['device', 'access', 'map', 'build-report', PLAN],
   service: ['services', 'device'],
   service_dep: ['service-deps', 'device'],
   vlan: [...NET, 'build-report'],
@@ -31,7 +33,7 @@ const KEYS_BY_ENTITY: Record<string, string[]> = {
   schedule: ['policy', 'access'],
   user: ['users'],
   saved_view: ['views'],
-  catalog_item: ['catalog', ...BUILD],
+  catalog_item: ['catalog', ...BUILD, PLAN],
   catalog_price: ['catalog', ...BUILD],
   catalog_pack: ['catalog'],
   build: [...BUILD, 'project'],
@@ -44,6 +46,12 @@ const KEYS_BY_ENTITY: Record<string, string[]> = {
   journal_entry: ['project'],
   attachment: ['project', 'attachments'],
   spare: ['project'],
+  wall: [PLAN],
+  opening: [PLAN],
+  riser: [PLAN],
+  plan_path: [PLAN],
+  conduit: [PLAN],
+  cable_route: [PLAN, 'links', 'device'],
 };
 const ALWAYS = ['audit', 'overview'];
 

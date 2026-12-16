@@ -3,12 +3,12 @@
 A self-hosted, local-first app to **design, build, document, secure and run** a home network.
 Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no outbound calls at runtime.
 
-> **Status: Phase 5 (Projects) of 17.** Working today: app shell with every workspace, global search, sites, floors,
+> **Status: Phase 6 (Floor Planner) of 17.** Working today: app shell with every workspace, global search, sites, floors,
 > rooms and racks, devices (wizard, ports and cabling, clone, move with impact preview, decommission), services
 > (nested host tree, dependencies, exposure), audit log and history, and local accounts with roles. Phase 2 adds IPAM
 > (subnets, address grids, DHCP pools, next free IP, calculator, carving planner, IPv6 readiness), VLANs with a starter
 > template, the VLAN×VLAN policy matrix with per-device exceptions and schedules, effective access per device, switch
-> port faceplates with bulk VLAN edits, and a plan linter (29 rules) shown on Overview → Issues, the dashboard and device
+> port faceplates with bulk VLAN edits, and a plan linter (32 rules) shown on Overview → Issues, the dashboard and device
 > pages. Phase 3 adds the network map: top-down, physical, logical L2/L3 and IoT mesh views with ELK auto-layout, saved
 > manual positions, collapsible containers, filters, Issues and Path overlays, and SVG/PNG/draw.io/Mermaid export plus
 > large-format printing. Phase 4 adds the component catalog (22 categories with typed specs, a seed pack of generic
@@ -19,7 +19,12 @@ Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no ou
 > spend per year, and per project a BOM with purchase tracking, actual cost and receipts, a budget view, tasks as a
 > checklist or Kanban with dependencies, a timeline (Gantt) of tasks and deliveries, notes and a journal in Markdown
 > with photos, "send build to project", and an install flow that turns received parts into Inventory devices
-> pre-filled from the catalog (leftovers to Spares). Later pages are stubs that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and
+> pre-filled from the catalog (leftovers to Spares). Phase 6 adds the Floor Planner: walls with materials, doors,
+> windows and room outlines on every floor, a traced image or PDF calibrated from one known distance, placement by
+> drag and drop (inventory or a project BOM), cable runs routed through risers, conduits and ceiling paths with
+> computed lengths (path + drops + climbs + slack + termination, rounded up) next to measured ones, conduit and riser
+> fill checks, reach and near-power warnings, layers, a cable schedule with CSV, a materials take-off that pushes to a
+> project BOM, and SVG/PNG/print export. Later pages are stubs that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and
 > [DECISIONS.md](DECISIONS.md) for why things are the way they are.
 
 ## Run it
@@ -167,7 +172,11 @@ The lint engine (Phase 2) hooks in there, and the timeline scrubber, plan branch
   only when their version changes.
 - `core/build-report.ts`: assembles a build (lines with latest prices, the site's racks and VLANs, and for upgrade
   builds the owned devices) and runs the shared totals and compatibility engine on it.
-- `core/lint.ts` and `lint/rules.ts`: the lint engine (cache, debounce, suppressions) and the 29 built-in rules, which
+- `core/cabling.ts`: where cable lengths come from. It finds where each run's ends are (a device's position, else its
+  rack's), works out the computed length with the shared math, and `recomputeRuns()` rewrites only the lengths that
+  changed. Every write that can move a run (a route, a device or rack, a floor or room height, a conduit, the cabling
+  defaults) calls it in the same transaction, so a stored length is never stale.
+- `core/lint.ts` and `lint/rules.ts`: the lint engine (cache, debounce, suppressions) and the 32 built-in rules, which
   register through the same `lintRules` registry extensions will use.
 - `modules/*`: feature routes.
   - `place`: sites, floors, rooms, racks
@@ -185,6 +194,9 @@ The lint engine (Phase 2) hooks in there, and the timeline scrubber, plan branch
   - `builds`: builds and their lines, clone, report (totals + findings), Markdown/CSV export
   - `projects`: projects, BOM lines (purchase status, auto dates, CSV), send build to project, the install flow
     (devices pre-filled from the catalog, leftovers to spares), tasks with dependencies and reorder, journal
+  - `floorplan`: the whole plan for a site in one read, walls (single and drawn as a polyline), openings, risers,
+    power and ceiling paths, conduits, outlets, placement (the room comes from the point), cable runs and routes,
+    cabling defaults, and the materials take-off with push to a project BOM
   - `attachments`: uploads (raw body, size-capped, stored by id in `DATA_DIR/uploads`), listing, safe download
     (inline only for images and PDF), delete
   - `misc`: health, audit, search, overview, settings, saved views
@@ -206,7 +218,10 @@ The lint engine (Phase 2) hooks in there, and the timeline scrubber, plan branch
   spec form in `specs.tsx`) and the Part Picker (`PartPickerPage.tsx`, with totals, findings, upgrade diff, sizing and
   build compare in `BuildPanels.tsx`). `workspaces/build/projects/` is Projects: the index board (`ProjectsPage.tsx`),
   the project page and its tabs (`BomTab.tsx`, `TasksTab.tsx`, `PlanTabs.tsx` for budget, timeline and places,
-  `NotesTab.tsx`) and `SendToProject.tsx`.
+  `NotesTab.tsx`) and `SendToProject.tsx`. `workspaces/build/floorplan/` is the Floor Planner: `PlanLayers.tsx` draws a
+  floor as plain SVG (used for the screen and for export), `PlanCanvas.tsx` adds pan/zoom, snapping, the drawing tools
+  and dragging, `PlanTab.tsx` turns gestures into API calls, plus the palette, inspector, dialogs, the schedule and
+  take-off tabs, and `trace.ts` (PDF page 1 → PNG with the bundled pdf.js, and calibration).
 - `components/common/Markdown.tsx`: safe Markdown rendering (GFM, no raw HTML, images only from local attachments).
 
 **Shared (`shared/src`)**: Zod schemas (one definition each for validation, OpenAPI and client types), enums, unit
@@ -218,7 +233,9 @@ categories and their typed spec fields (the form, validation and pack format all
 build totals and the compatibility rule engine (rules register through `compatRules`); `sizing.ts` is the sizing
 assistant; `build.ts` holds the build DTOs and the Markdown/CSV exporters. `project.ts` holds the project DTOs and
 math: budget summary, spend per year, task dependency graph (cycle check, ordering), the timeline layout, BOM-from-build,
-BOM CSV, and the install helpers (device type and ports from catalog specs, name suggestions).
+BOM CSV, and the install helpers (device type and ports from catalog specs, name suggestions). `floorplan.ts` is the
+floor plan model: geometry and snapping, run length, conduit fill, reach and power-proximity checks, the cable schedule
+and the materials take-off.
 
 ### Data model notes
 
@@ -226,3 +243,6 @@ BOM CSV, and the install helpers (device type and ports from catalog specs, name
 - Ports are the universal endpoint: patch panels, wall plates and keystones are devices with ports, and each cable joins
   port to port. Passive ports have a front and a rear face.
 - Every plan-scoped table carries `site_id`, so multi-site works from day one. The catalog is global.
+- Floor plan coordinates are millimetres in one plan space per site, shared by all floors (so floors line up), with y
+  pointing down. A cable run is a link plus an optional route; the route stores only the bends, and the ends follow
+  the devices.

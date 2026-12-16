@@ -154,7 +154,7 @@ Each project is a full page:
 - **3D stacked-floor view** (optional) showing devices and cable risers
 - Export as PNG/SVG/PDF with print presets (§10.6)
 
-*(Phase 6 ships all of 6.4 except: the Wi-Fi heatmap simulation, channel overlap warnings and the 3D view (Phase 8; the heatmap layer is shown disabled), and real PDF export with print presets (Phase 11; print / save as PDF on a chosen paper size until then). See DECISIONS.md.)*
+*(Phases 6 and 8 ship all of 6.4 except real PDF export with print presets (Phase 11; print / save as PDF on a chosen paper size until then). Phase 8 added the Wi-Fi heatmap (an estimate: free-space loss with exponent 2.2, wall and slab loss by material and band, computed in the browser), room coverage, suggested AP moves, channel overlap warnings, and the 3D view, built on plain three.js rather than react-three-fiber. See DECISIONS.md.)*
 
 ### 6.5 Rack Builder
 - Visual front and rear elevations, with each U numbered and depth shown
@@ -192,6 +192,8 @@ Each project is a full page:
 - SSIDs → VLANs, bands, security, APs, channels/width/power
 - **Guest Wi-Fi QR card** generator (also under Docs → Labels & Cards)
 - The heatmap and channel overlap views live in the Floor Planner; this page links to them
+
+*(Phase 8 ships all of 7.4, plus a channel planner and Wi-Fi settings (regulatory domain, DFS, coverage target, client height). The Docs → Labels & Cards entry for the QR card arrives with that page (Phase 11). The card's passphrase is typed at print time and never stored (§1). See DECISIONS.md.)*
 
 ### 7.5 Core Services
 - **DNS/NTP/DHCP dependency map:** which devices and services rely on your Pi-hole, DHCP server, NTP source, reverse proxy and so on, showing what silently breaks if one goes down

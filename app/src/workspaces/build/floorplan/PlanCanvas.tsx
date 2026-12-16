@@ -14,7 +14,7 @@ import {
   type Point,
   type UnitSystem,
 } from '@homenet/shared';
-import { PlanLayers, type TraceImage } from './PlanLayers';
+import { PlanLayers, type PlanLayersProps, type TraceImage } from './PlanLayers';
 import {
   floorBounds,
   mm,
@@ -81,6 +81,8 @@ export function PlanCanvas({
   onAction,
   fitKey,
   svgRef,
+  heat,
+  overlay,
 }: {
   v: FloorView;
   p: Palette;
@@ -96,6 +98,9 @@ export function PlanCanvas({
   /** Change it to re-fit the view (a new floor). */
   fitKey: string;
   svgRef?: React.RefObject<SVGSVGElement | null>;
+  heat?: PlanLayersProps['heat'];
+  /** Extra drawing in plan coordinates (given k, mm per screen pixel), above the plan. */
+  overlay?: (k: number) => React.ReactNode;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 800, h: 600 });
@@ -423,7 +428,9 @@ export function PlanCanvas({
             sel={sel}
             image={image}
             grid={gridBox}
+            heat={heat}
           />
+          {overlay?.(k)}
 
           {/* overlay: things being dragged or drawn */}
           {drag?.kind === 'move' && drag.moved ? (

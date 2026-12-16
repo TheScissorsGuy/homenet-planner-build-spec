@@ -29,6 +29,7 @@ import {
   Shield,
   Smartphone,
   Users,
+  Wifi,
   Wrench,
   Zap,
 } from 'lucide-react';
@@ -54,6 +55,7 @@ const CablingPage = lazy(() => import('./inventory/cabling/CablingPage'));
 const PowerPage = lazy(() => import('./inventory/power/PowerPage'));
 const SparesPage = lazy(() => import('./inventory/spares/SparesPage'));
 const LifecyclePage = lazy(() => import('./inventory/lifecycle/LifecyclePage'));
+const WifiPage = lazy(() => import('./network/wifi/WifiPage'));
 
 let done = false;
 
@@ -247,7 +249,12 @@ export function registerBuiltins(): void {
     'network',
     'wifi',
     'Wi-Fi',
-    { phase: 8, description: 'SSIDs, bands, channels and the guest QR card.' },
+    {
+      component: WifiPage,
+      icon: Wifi,
+      description: 'SSIDs, bands, channels and the guest QR card.',
+      keywords: ['ssid', 'wireless', 'channel', 'ap', 'access point', 'qr', 'guest', 'dfs'],
+    },
     40,
   );
   page(

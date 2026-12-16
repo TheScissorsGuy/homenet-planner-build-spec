@@ -505,3 +505,76 @@ SPEC.md is updated whenever a decision changes the spec itself.
 - Real PDF export of elevations and label sheets: Phase 11.
 - A project-filtered rack view: done as a highlight of the project's devices on each rack in the Places tab; per-branch
   rack plans wait for plan branches (Phase 10).
+
+## Phase 8: Wi-Fi & 3D
+
+### Data
+
+- **SSID → AP membership is an `apIds` JSON column** on `ssids`, replacing the unused `ssid_aps` join table (two
+  migrations: add, then drop, because drizzle-kit's rename prompt needs a terminal). One row per SSID keeps the audit
+  diff readable and merges cleanly in plan branches. Reads skip APs that have been deleted.
+- **Radios are one row per AP and band** (`wifi_radios`, unique on device + band). An AP with no rows gets automatic
+  defaults from its catalog bands (else 2.4 and 5 GHz): 20 MHz on 2.4 GHz, 80 MHz on 5 and 6 GHz, power from the
+  model's default. Saving radios replaces the AP's set, so a band left out is removed.
+- Wi-Fi settings live under `global:wifi` (owner only): regulatory domain (simplified `us`/`eu` channel lists), DFS
+  allowed (off by default), coverage target (-67 dBm), the "hears each other" threshold (-82 dBm) and client height
+  (1 m). Changing settings, and power settings, now **re-lints every site** (`refreshAll()`); before, the lint cache
+  missed settings changes.
+
+### Signal model (an estimate, not a survey)
+
+- Received power = transmit power − free-space loss at 1 m − 10 × 2.2 × log10(distance), minus each wall crossed on the
+  straight line by **material and band** (drywall 3/4/5 dB … metal 20/26/30 dB for 2.4/5/6 GHz). Where the line goes
+  through a door or window, that opening's loss replaces the wall's. Each floor slab crossed costs 12/15/18 dB.
+- Across floors only the target floor's walls are counted (the AP's own floor walls are usually above the slab's
+  footprint at a steep angle), which keeps the model cheap and slightly optimistic.
+- Ceiling-mounted APs hang 100 mm below the ceiling; the client is at the configured height.
+- The heatmap is computed **in the browser** from the scene the server sends (the same shared code the server uses for
+  conflicts and the planner), drawn on a canvas at ~250 mm cells and smoothed. Classes: excellent ≥ -60, good ≥ -67,
+  fair ≥ -75, weak ≥ -85 dBm.
+- A room is weak when less than 80% of it reaches the target. **Suggested moves** try each room centre on the AP's own
+  floor (other APs staying put), score covered room area across all floors on a 600 mm grid, and suggest the best
+  only if it gains at least 4 m².
+
+### Channels
+
+- Two APs **conflict** when either hears the other at or above the threshold on the same band: co-channel when they
+  share a primary channel (or the same block at the same width), partial when their blocks overlap. Lint rule
+  `wifi.channel-overlap` reports both.
+- The **planner** is greedy: APs with the most neighbours first, each takes the candidate channel with the least overlap
+  against already-placed neighbours. If overlap remains it retries the whole band at the next narrower width (80 → 40 →
+  20 MHz); APs with no neighbours keep their width. 2.4 GHz is planned at 20 MHz on 1/6/11 (US) or 1/5/9/13 (EU); 6 GHz
+  prefers PSC channels; DFS channels are used only when allowed. The planner shows a diff and nothing changes until
+  "Apply".
+- The seeded house has three 5 GHz APs that all hear each other and only two non-DFS 80 MHz blocks, so the plan narrows
+  them to 40 MHz (36/44/149). With DFS allowed they stay at 80.
+
+### Lint
+
+- New rules: `wifi.channel-overlap` (warning), `wifi.ssid-vlan-missing` (warning: an AP broadcasts an SSID whose VLAN
+  its uplink port doesn't carry; unknown uplinks are skipped), `wifi.open-network` (warning), `wifi.ssid-no-vlan`
+  (info). 46 rules in total.
+- The demo now has 11 planted findings. Tagging VLAN 60 on ap-upstairs' uplink fixes both the trunk mismatch and the
+  Guest SSID finding; the channel overlap is fixed by the planner.
+
+### Guest QR card
+
+- Made entirely in the browser with the bundled `qrcode` library: a 90 × 60 mm SVG printed through a hidden iframe.
+  The passphrase is typed at print time, kept only in component state and never sent or stored (§1: no secrets). The
+  e2e test checks that it never appears in a request. Enterprise networks can't be joined by QR, so the card is
+  refused for them.
+
+### 3D view
+
+- **Plain `three` instead of react-three-fiber** (§3 suggested r3f). The view is one static scene with orbit controls,
+  so a declarative renderer adds a dependency without saving code. drei is avoided because some helpers fetch assets
+  from CDNs. three.js loads only when the 3D tab opens (its own chunk).
+- Floors are stacked by elevation (with a "spread floors" slider), walls extruded to their height and colored by
+  material, rooms drawn as translucent slabs, devices as dots at their mount height, risers as shafts between their
+  floors. Labels are canvas textures (no font files). If WebGL isn't available the tab says so.
+
+### Deferred
+
+- The QR card under Docs → Labels & Cards: Phase 11, with that page.
+- Measured signal (site survey import) and live client counts: with integrations (Phase 16).
+- Cable runs drawn in 3D: the risers show the vertical paths; full run polylines can follow if wanted.

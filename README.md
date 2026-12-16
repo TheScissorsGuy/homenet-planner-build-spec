@@ -3,12 +3,12 @@
 A self-hosted, local-first app to **design, build, document, secure and run** a home network.
 Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no outbound calls at runtime.
 
-> **Status: Phase 7 (Rack, Cabling, Power) of 17.** Working today: app shell with every workspace, global search, sites, floors,
+> **Status: Phase 8 (Wi-Fi & 3D) of 17.** Working today: app shell with every workspace, global search, sites, floors,
 > rooms and racks, devices (wizard, ports and cabling, clone, move with impact preview, decommission), services
 > (nested host tree, dependencies, exposure), audit log and history, and local accounts with roles. Phase 2 adds IPAM
 > (subnets, address grids, DHCP pools, next free IP, calculator, carving planner, IPv6 readiness), VLANs with a starter
 > template, the VLAN×VLAN policy matrix with per-device exceptions and schedules, effective access per device, switch
-> port faceplates with bulk VLAN edits, and a plan linter (42 rules as of Phase 7) shown on Overview → Issues, the dashboard and device
+> port faceplates with bulk VLAN edits, and a plan linter (46 rules as of Phase 8) shown on Overview → Issues, the dashboard and device
 > pages. Phase 3 adds the network map: top-down, physical, logical L2/L3 and IoT mesh views with ELK auto-layout, saved
 > manual positions, collapsible containers, filters, Issues and Path overlays, and SVG/PNG/draw.io/Mermaid export plus
 > large-format printing. Phase 4 adds the component catalog (22 categories with typed specs, a seed pack of generic
@@ -31,7 +31,11 @@ Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no ou
 > Power & UPS (outlet mapping, battery vs surge-only outlets, UPS load and runtime estimate, critical gear without a
 > battery, energy cost per device/rack/VLAN/project with optional time-of-use), Spares (stock, minimums, the devices
 > each would replace) and Lifecycle (age, warranty, EOL, planned replacement, reminders, replacements added to a
-> project BOM). Later pages are stubs that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and
+> project BOM). Phase 8 adds Wi-Fi: SSIDs mapped to VLANs, bands, security and APs (with a check that each AP's
+> uplink carries the SSID's VLAN), per-AP radios (channel, width, power), a channel planner that keeps APs that hear
+> each other apart, a printable guest Wi-Fi QR card made in the browser, and in the Floor Planner a coverage heatmap
+> per band (path loss with wall attenuation by material), room coverage, weak spots, suggested AP moves, channel
+> overlap warnings and an optional 3D stacked-floor view. Later pages are stubs that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and
 > [DECISIONS.md](DECISIONS.md) for why things are the way they are.
 
 ## Run it
@@ -186,7 +190,10 @@ The lint engine (Phase 2) hooks in there, and the timeline scrubber, plan branch
 - `core/rackpower.ts`: shared server logic for racks and power: device size and weight (falling back to the catalog),
   rack occupants and analysis, power feeds (outlet → UPS/PDU, plus PoE), UPS capacity and summaries, which UPS
   protects a device, monthly energy cost, and the passive-port helpers the cable checks use.
-- `core/lint.ts` and `lint/rules.ts`: the lint engine (cache, debounce, suppressions) and the 42 built-in rules, which
+- `core/wifi.ts`: builds the Wi-Fi scene for a site from the snapshot (APs with their radios, saved or automatic
+  defaults from the catalog bands, and mount height; walls with openings; floors and rooms), and finds which SSID
+  VLANs an AP's uplink doesn't carry.
+- `core/lint.ts` and `lint/rules.ts`: the lint engine (cache, debounce, suppressions) and the 46 built-in rules, which
   register through the same `lintRules` registry extensions will use.
 - `modules/*`: feature routes.
   - `place`: sites, floors, rooms, racks
@@ -211,6 +218,8 @@ The lint engine (Phase 2) hooks in there, and the timeline scrubber, plan branch
     (refuses anything that doesn't fit), patch panel maps and patching, and the cable table
   - `power`: the power summary (outlets, UPS load and runtime, PDUs, energy grouped four ways), power settings, UPS
     details, outlet batches, spares (with an atomic count adjust), lifecycle rows and replacements to a project BOM
+  - `wifi`: the Wi-Fi view (SSIDs, APs and radios, conflicts, scene), SSIDs, radios per AP (validated per band and
+    regulatory domain), the channel plan and applying it, and Wi-Fi settings
   - `attachments`: uploads (raw body, size-capped, stored by id in `DATA_DIR/uploads`), listing, safe download
     (inline only for images and PDF), delete
   - `misc`: health, audit, search, overview, settings, saved views
@@ -251,7 +260,9 @@ BOM CSV, and the install helpers (device type and ports from catalog specs, name
 floor plan model: geometry and snapping, run length, conduit fill, reach and power-proximity checks, the cable schedule
 and the materials take-off. `rack.ts` is rack fit analysis (overflow, overlap, depth, weight, totals, free U);
 `power.ts` is downstream load through UPS/PDU chains, UPS runtime reports and energy cost with time-of-use;
-`lifecycle.ts` is date states, age and reminders, and spare stock state.
+`lifecycle.ts` is date states, age and reminders, and spare stock state. `wifi.ts` is the Wi-Fi model: channels per
+band and regulatory domain, the path-loss model with wall and floor attenuation, the coverage grid, room coverage and
+suggested AP moves, channel conflicts, the channel planner and the `WIFI:` QR payload.
 
 ### Data model notes
 

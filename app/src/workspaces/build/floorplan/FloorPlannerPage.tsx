@@ -1,6 +1,6 @@
 /**
  * Floor Planner (§6.4): one tab per floor with the drawing canvas, a palette of things to place,
- * an inspector for the selection; plus the cable schedule and the materials take-off.
+ * an inspector for the selection; plus the cable schedule, the materials take-off and a 3D view.
  */
 import { lazy, Suspense } from 'react';
 import { Layers } from 'lucide-react';
@@ -14,6 +14,8 @@ import { PlanTab } from './PlanTab';
 
 const ScheduleTab = lazy(() => import('./ScheduleTab'));
 const TakeoffTab = lazy(() => import('./TakeoffTab'));
+// three.js is only downloaded when the 3D tab opens.
+const ThreeTab = lazy(() => import('./ThreeTab'));
 
 export default function FloorPlannerPage() {
   const siteId = useSiteId();
@@ -48,6 +50,7 @@ export default function FloorPlannerPage() {
               Cable schedule <span className="ml-1 text-muted">{q.data.runs.length}</span>
             </TabsTrigger>
             <TabsTrigger value="takeoff">Materials take-off</TabsTrigger>
+            <TabsTrigger value="3d">3D</TabsTrigger>
           </TabsList>
           <TabsContent value="plan" className="min-h-0 flex-1">
             <PlanTab plan={q.data} siteId={siteId} />
@@ -58,6 +61,9 @@ export default function FloorPlannerPage() {
             </TabsContent>
             <TabsContent value="takeoff">
               <TakeoffTab plan={q.data} siteId={siteId} />
+            </TabsContent>
+            <TabsContent value="3d" data-testid="view-3d">
+              <ThreeTab plan={q.data} />
             </TabsContent>
           </Suspense>
         </Tabs>

@@ -17,10 +17,12 @@ import {
   type FloorPlan,
   type Point,
   type WallMaterial,
+  type WifiBand,
+  WIFI_BANDS,
 } from '@homenet/shared';
 import { api, errorMessage } from '@/lib/api';
 import { useApp } from '@/lib/app-state';
-import { FLOORPLAN_KEYS, useApiMutation } from '@/lib/queries';
+import { FLOORPLAN_KEYS, useApiMutation, useWifi } from '@/lib/queries';
 import { useUrlState } from '@/lib/url-state';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -38,6 +40,7 @@ import { ErrorBox } from '@/components/common/common';
 import { PAPER_SIZES, download, printSvg, svgToPng, type PaperSize } from '../../network/map/exporting';
 import { PlanCanvas, type CableDraft, type CanvasAction } from './PlanCanvas';
 import { Inspector } from './Inspector';
+import { HeatmapPanel, MoveArrows, useHeatmap } from './WifiHeatmap';
 import { Palette as PlacePalette } from './Palette';
 import { PlanDialogs, type PlanDialog } from './Dialogs';
 import { CablingSettingsDialog } from './CablingSettings';
@@ -94,6 +97,13 @@ export function PlanTab({ plan, siteId }: { plan: FloorPlan; siteId: string }) {
   const palette = PALETTES[display?.theme === 'light' ? 'light' : 'dark'];
 
   useEffect(() => localStorage.setItem(LAYER_KEY, JSON.stringify([...layers])), [layers]);
+
+  // ---- Wi-Fi heatmap (?heatmap=2.4|5|6)
+  const band = (WIFI_BANDS as readonly string[]).includes(String(url.heatmap ?? ''))
+    ? (String(url.heatmap) as WifiBand)
+    : null;
+  const wifi = useWifi(band ? siteId : undefined);
+  const heat = useHeatmap(wifi.data, floorId, band);
   const effectiveTool: ToolId = editable ? tool : 'select';
 
   // ---- writes
@@ -418,11 +428,17 @@ export function PlanTab({ plan, siteId }: { plan: FloorPlan; siteId: string }) {
               {l.label}
             </button>
           ))}
-          <Tip content="Wi-Fi coverage heatmap arrives in Phase 8">
-            <span className="flex items-center gap-1 rounded border border-dashed border-border px-2 py-0.5 text-muted opacity-60">
-              <Wifi className="size-3" /> Wi-Fi heatmap
-            </span>
-          </Tip>
+          <button
+            type="button"
+            aria-pressed={!!band}
+            className={cn(
+              'flex items-center gap-1 rounded border px-2 py-0.5',
+              band ? 'border-accent/50 bg-accent/10 text-fg' : 'border-border text-muted',
+            )}
+            onClick={() => setUrl({ heatmap: band ? undefined : '5' })}
+          >
+            <Wifi className="size-3" /> Wi-Fi heatmap
+          </button>
         </div>
       </div>
 
@@ -434,7 +450,17 @@ export function PlanTab({ plan, siteId }: { plan: FloorPlan; siteId: string }) {
 
       <div className="flex min-h-0 flex-1 gap-2">
         {editable ? <PlacePalette plan={plan} siteId={siteId} /> : null}
-        <div className="min-w-0 flex-1 overflow-hidden rounded-md border border-border">
+        <div className="relative min-w-0 flex-1 overflow-hidden rounded-md border border-border">
+          {heat ? (
+            <HeatmapPanel
+              h={heat}
+              apName={(id) => wifi.data?.aps.find((a) => a.id === id)?.name ?? '?'}
+              editable={editable}
+              targetDbm={wifi.data?.settings.targetDbm ?? -67}
+              onBand={(b) => setUrl({ heatmap: b ?? undefined })}
+              onMove={(m) => go(() => place('device', m.apId, m.to))}
+            />
+          ) : null}
           <PlanCanvas
             v={v}
             p={palette}
@@ -449,6 +475,10 @@ export function PlanTab({ plan, siteId }: { plan: FloorPlan; siteId: string }) {
             onAction={onAction}
             fitKey={floorId}
             svgRef={svgRef}
+            heat={heat?.image}
+            overlay={
+              heat?.moves.length ? (k) => <MoveArrows moves={heat.moves} k={k} p={palette} /> : undefined
+            }
           />
         </div>
         <Inspector

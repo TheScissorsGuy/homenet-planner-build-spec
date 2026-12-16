@@ -105,11 +105,11 @@ test('phase 2 network: IP plan, policy matrix, faceplate VLANs, issues', async (
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/overview/);
 
-  // The seeded plan has exactly nine planted findings (four network/cabling, five from Phase 7's racks, power,
-  // spares and lifecycle), shown on Overview → Issues.
+  // The seeded plan has exactly eleven planted findings (four network/cabling, five from Phase 7's racks,
+  // power, spares and lifecycle, two from Phase 8's Wi-Fi), shown on Overview → Issues.
   await page.goto('/overview/issues');
   const findings = page.getByTestId('lint-findings').locator(':scope > li');
-  await expect(findings).toHaveCount(9);
+  await expect(findings).toHaveCount(11);
   await expect(findings.filter({ hasText: 'tagged VLANs differ' })).toHaveCount(1);
 
   // IP Plan: pick the Servers subnet and assign its next free address.
@@ -140,7 +140,8 @@ test('phase 2 network: IP plan, policy matrix, faceplate VLANs, issues', async (
     page.getByRole('button', { name: /^60 Guest → 30 Servers: limited 53\/udp 53\/tcp/ }),
   ).toBeVisible();
 
-  // Faceplate: tag Guest on ap-upstairs' uplink, which fixes the planted trunk mismatch.
+  // Faceplate: tag Guest on ap-upstairs' uplink, which fixes the planted trunk mismatch (and the Guest SSID
+  // that ap-upstairs broadcasts without its VLAN).
   await page.goto('/network/vlans?tab=ports');
   await page.getByRole('button', { name: 'ap-upstairs' }).click();
   await page.getByRole('listbox', { name: 'Ports' }).getByRole('option').first().click();
@@ -150,13 +151,13 @@ test('phase 2 network: IP plan, policy matrix, faceplate VLANs, issues', async (
   await expect(page.getByRole('dialog')).toBeHidden();
 
   await page.goto('/overview/issues');
-  await expect(findings).toHaveCount(8);
+  await expect(findings).toHaveCount(9);
   await expect(findings.filter({ hasText: 'tagged VLANs differ' })).toHaveCount(0);
   // Suppress one; it drops off the list and shows under "suppressed".
   await findings.filter({ hasText: 'DHCP pool' }).getByRole('button', { name: 'Suppress' }).click();
-  await expect(findings).toHaveCount(7);
-  await page.getByLabel(/Show suppressed/).check();
   await expect(findings).toHaveCount(8);
+  await page.getByLabel(/Show suppressed/).check();
+  await expect(findings).toHaveCount(9);
 
   // The device Access tab explains the TV's scheduled internet.
   await page.goto('/inventory/devices');
@@ -589,6 +590,80 @@ test('phase 7 rack, cabling, power, spares, lifecycle', async ({ page, baseURL }
     await page.getByRole('button', { name: 'Done' }).click();
   }
 
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});
+
+test('phase 8 wi-fi: SSIDs, channel plan, guest QR card, heatmap, 3D view', async ({ page, baseURL }) => {
+  test.setTimeout(60_000);
+  const foreign = trackForeignRequests(page, new URL(baseURL!).origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+  // The guest passphrase is typed at print time and must never leave the browser.
+  const leaked: string[] = [];
+  page.on('request', (r) => {
+    if (`${r.url()} ${r.postData() ?? ''}`.includes('e2e-guest-pass')) leaked.push(r.url());
+  });
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  // The three seeded networks; Phase 2 already fixed Guest's missing VLAN, so only the planted
+  // co-channel pair needs attention.
+  await page.goto('/network/wifi');
+  const ssids = page.getByTestId('ssid-table');
+  for (const name of ['Home', 'Home-IoT', 'Guest'])
+    await expect(ssids.locator(`tr[data-ssid="${name}"]`)).toHaveCount(1);
+  await expect(ssids).not.toContainText('VLAN missing');
+  const conflicts = page.getByTestId('wifi-conflicts');
+  await expect(conflicts).toContainText('ap-living and ap-upstairs share a channel on 5 GHz');
+
+  // Plan channels for 5 GHz and apply: the overlap goes away.
+  await conflicts.getByRole('button', { name: 'Plan channels' }).click();
+  await expect(page.getByTestId('channel-plan').locator('tr[data-ap="ap-upstairs"]')).toBeVisible();
+  await page.getByRole('button', { name: /^Apply \d+ changes?$/ }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(conflicts).toBeHidden();
+  await page.goto('/overview/issues');
+  await expect(page.getByTestId('lint-findings')).not.toContainText('share 5 GHz channel');
+
+  // Add a network.
+  await page.goto('/network/wifi');
+  await page.getByRole('button', { name: 'Add SSID' }).click();
+  await page.locator('#ssid-name').fill('Lab');
+  await page.locator('#ssid-vlan').selectOption({ label: '30 Servers' });
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(ssids.locator('tr[data-ssid="Lab"]')).toContainText('30 Servers');
+
+  // Guest QR card: drawn in the browser; the passphrase isn't sent anywhere.
+  await page.getByRole('button', { name: 'Guest QR card' }).click();
+  await page.locator('#qr-ssid').selectOption({ label: 'Guest' });
+  await page.locator('#qr-pass').fill('e2e-guest-pass');
+  const card = page.getByTestId('qr-card');
+  await expect(card.locator('svg').first()).toBeVisible();
+  await expect(card).toContainText('e2e-guest-pass');
+  await page.keyboard.press('Escape');
+
+  // Floor Planner heatmap: coverage per room on the ground floor.
+  await page.goto('/build/floor-planner?heatmap=5');
+  await expect(page.getByTestId('heatmap')).toBeVisible();
+  const panel = page.getByTestId('heatmap-panel');
+  await expect(panel.locator('li[data-room="Living room"]')).toContainText('%');
+  await panel.getByRole('button', { name: '2.4 GHz' }).click();
+  await expect(panel.getByRole('button', { name: '2.4 GHz' })).toHaveAttribute('aria-pressed', 'true');
+  await panel.getByRole('button', { name: 'Hide heatmap' }).click();
+  await expect(page.getByTestId('heatmap')).toHaveCount(0);
+
+  // The optional 3D view loads (or explains that WebGL is unavailable).
+  await page.getByRole('tab', { name: '3D' }).click();
+  await expect(page.getByTestId('view-3d')).toBeVisible();
+  await expect(page.getByTestId('view-3d').locator('canvas, p').first()).toBeVisible();
+
+  expect(leaked, 'guest passphrase left the browser').toEqual([]);
   expect(foreign, 'requests left the app origin').toEqual([]);
   expect(consoleErrors, 'console errors').toEqual([]);
 });

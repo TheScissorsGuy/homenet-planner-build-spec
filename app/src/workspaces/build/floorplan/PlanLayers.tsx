@@ -38,11 +38,13 @@ export interface PlanLayersProps {
   grid?: { x: number; y: number; w: number; h: number } | null;
   /** Hide warnings and selection (exports). */
   clean?: boolean;
+  /** Wi-Fi heatmap, drawn above the trace image and under everything else. */
+  heat?: { href: string; x: number; y: number; w: number; h: number } | null;
 }
 
 const poly = (pts: Point[]) => pts.map((q) => `${q[0]},${q[1]}`).join(' ');
 
-export function PlanLayers({ v, p, layers, k, units, sel, image, grid, clean }: PlanLayersProps) {
+export function PlanLayers({ v, p, layers, k, units, sel, image, grid, clean, heat }: PlanLayersProps) {
   const on = (l: LayerId) => layers.has(l);
   const selected = selKey(sel ?? null);
   const isSel = (kind: Sel['kind'], id: string) => !clean && selected === `${kind}:${id}`;
@@ -76,6 +78,19 @@ export function PlanLayers({ v, p, layers, k, units, sel, image, grid, clean }: 
           width={image.w}
           height={image.h}
           opacity={image.opacity}
+          preserveAspectRatio="none"
+          style={{ pointerEvents: 'none' }}
+        />
+      ) : null}
+
+      {heat ? (
+        <image
+          data-testid="heatmap"
+          href={heat.href}
+          x={heat.x}
+          y={heat.y}
+          width={heat.w}
+          height={heat.h}
           preserveAspectRatio="none"
           style={{ pointerEvents: 'none' }}
         />

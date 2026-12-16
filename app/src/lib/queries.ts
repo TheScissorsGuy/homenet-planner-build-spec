@@ -1,6 +1,9 @@
 /** TanStack Query hooks. Query keys start with the entity's collection name so live.ts can invalidate them. */
 import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import type {
+  ChannelChange,
+  WifiSettings,
+  WifiView,
   AuditEvent,
   Device,
   DeviceDetail,
@@ -108,7 +111,14 @@ export const qk = {
   powerSettings: ['ops', 'power-settings'] as const,
   spares: (siteId: string) => ['ops', 'spares', siteId] as const,
   lifecycle: (siteId: string) => ['ops', 'lifecycle', siteId] as const,
+  // Phase 8 (Wi-Fi). All under 'wifi'.
+  wifi: (siteId: string) => ['wifi', siteId] as const,
+  wifiPlan: (siteId: string, band: string) => ['wifi', 'plan', siteId, band] as const,
+  wifiSettings: ['wifi', 'settings'] as const,
 };
+
+/** What a Wi-Fi write (SSID, radio, settings, channel plan) should refresh in this tab. */
+export const WIFI_KEYS = [['wifi'], ['lint'], ['device']];
 
 /** What a rack, cabling, power, spares or lifecycle write should refresh in this tab. */
 export const OPS_KEYS = [['ops'], ['device'], ['devices'], ['links'], ['lint'], ['floorplan'], ['racks']];
@@ -116,6 +126,7 @@ export const OPS_KEYS = [['ops'], ['device'], ['devices'], ['links'], ['lint'], 
 /** What a floor plan write should refresh in this tab (lengths feed links, lint and device pages). */
 export const FLOORPLAN_KEYS = [
   ['floorplan'],
+  ['wifi'],
   ['links'],
   ['device'],
   ['devices'],
@@ -406,3 +417,14 @@ export function useApiMutation<TVars, TResult = unknown>(
     },
   });
 }
+
+export const useWifi = (siteId?: string) =>
+  useQuery({ ...siteQuery<WifiView>(qk.wifi(siteId ?? ''), '/wifi', siteId), placeholderData: (p) => p });
+export const useWifiSettings = () =>
+  useQuery({ queryKey: qk.wifiSettings, queryFn: () => api.get<WifiSettings>('/settings/wifi') });
+export const useChannelPlan = (siteId: string | undefined, band: string, enabled: boolean) =>
+  useQuery({
+    queryKey: qk.wifiPlan(siteId ?? '', band),
+    queryFn: () => api.get<ChannelChange[]>(`/wifi/channel-plan?siteId=${siteId}&band=${band}`),
+    enabled: enabled && !!siteId,
+  });

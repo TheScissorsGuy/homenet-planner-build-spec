@@ -13,20 +13,22 @@ const BUILD = ['builds', 'build-report'];
 const PLAN = 'floorplan';
 // Rack elevations, the cable table, power, spares and lifecycle all read devices, ports and links.
 const OPS = 'ops';
+// The Wi-Fi view simulates from floors, rooms, walls, AP positions, uplink VLANs, SSIDs and radios.
+const WIFI = 'wifi';
 const KEYS_BY_ENTITY: Record<string, string[]> = {
   site: ['sites'],
-  floor: ['floors', 'map', PLAN],
-  room: ['rooms', 'map', PLAN],
+  floor: ['floors', 'map', PLAN, WIFI],
+  room: ['rooms', 'map', PLAN, WIFI],
   rack: ['racks', 'device', 'map', 'build-report', PLAN, OPS],
-  device: ['devices', 'device', 'services', ...NET, 'build-report', PLAN, OPS],
-  interface: ['device', ...NET, 'build-report', PLAN, OPS],
+  device: ['devices', 'device', 'services', ...NET, 'build-report', PLAN, OPS, WIFI],
+  interface: ['device', ...NET, 'build-report', PLAN, OPS, WIFI],
   link: ['device', 'links', ...NET, PLAN, OPS],
   ip_assignment: ['device', ...NET, OPS],
   outlet: ['device', PLAN, OPS],
   iot_details: ['device', 'access', 'map', 'build-report', PLAN],
   service: ['services', 'device'],
   service_dep: ['service-deps', 'device'],
-  vlan: [...NET, 'build-report', OPS],
+  vlan: [...NET, 'build-report', OPS, WIFI],
   subnet: [...NET, OPS],
   dhcp_range: NET,
   firewall_policy: ['policy', 'access', 'map'],
@@ -35,7 +37,7 @@ const KEYS_BY_ENTITY: Record<string, string[]> = {
   schedule: ['policy', 'access'],
   user: ['users'],
   saved_view: ['views'],
-  catalog_item: ['catalog', ...BUILD, PLAN, OPS],
+  catalog_item: ['catalog', ...BUILD, PLAN, OPS, WIFI],
   catalog_price: ['catalog', ...BUILD],
   catalog_pack: ['catalog'],
   build: [...BUILD, 'project'],
@@ -51,12 +53,14 @@ const KEYS_BY_ENTITY: Record<string, string[]> = {
   rack_item: [OPS, 'racks'],
   ups: [OPS],
   pdu: [OPS],
-  wall: [PLAN],
-  opening: [PLAN],
+  wall: [PLAN, WIFI],
+  opening: [PLAN, WIFI],
   riser: [PLAN],
   plan_path: [PLAN],
   conduit: [PLAN],
   cable_route: [PLAN, 'links', 'device'],
+  ssid: [WIFI],
+  wifi_radio: [WIFI, 'device'],
 };
 const ALWAYS = ['audit', 'overview'];
 

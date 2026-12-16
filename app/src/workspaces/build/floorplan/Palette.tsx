@@ -44,7 +44,7 @@ export function Palette({ plan, siteId }: { plan: FloorPlan; siteId: string }) {
     [plan.devices, q],
   );
   const racks = plan.racks.filter((r) => r.posX == null && match(r.name));
-  // UPS and PDU sockets live on their unit (Power page, Phase 7); only wall outlets go on the plan.
+  // UPS and PDU sockets live on their unit (Inventory → Power); only wall outlets go on the plan.
   const outlets = plan.outlets.filter((o) => o.sourceType === 'wall' && o.posX == null && match(o.label));
   const lines = (project.data?.lines ?? []).filter(
     (l) => l.becomesDevice && remainingQty(l) > 0 && l.status !== 'returned' && match(l.label),

@@ -757,6 +757,13 @@ export interface TakeoffConduitInput {
   lengthMm: number;
 }
 
+export interface TakeoffPanelInput {
+  name: string;
+  ports: number;
+  /** Ports with a cable on their rear (runs already drawn count here). */
+  rearUsed: number;
+}
+
 export type TakeoffGroup = 'cable' | 'termination' | 'cord' | 'conduit' | 'supplies';
 
 export interface TakeoffLine {
@@ -813,6 +820,8 @@ export function materialsTakeoff(
   settings: CablingSettings,
   catalog: CatalogListItem[] = [],
   units: UnitSystem = 'imperial',
+  /** Fill of the patch panels the runs land on, for the panel-ports line. */
+  panels: TakeoffPanelInput[] = [],
 ): Takeoff {
   const lines: TakeoffLine[] = [];
   const fmt = (mm: number) => formatLength(mm, units, 'long', 0);
@@ -958,7 +967,9 @@ export function materialsTakeoff(
     label: 'Patch panel ports used',
     qty: panelPorts,
     unit: 'each',
-    detail: 'Check the panel has room (Rack Builder, Phase 7)',
+    detail: panels.length
+      ? panels.map((p) => `${p.name}: ${Math.max(0, p.ports - p.rearUsed)} of ${p.ports} free`).join('; ')
+      : 'Runs land on panel ports; see Cabling → Patch panels for fill',
   });
   add({
     key: 'rj45-plugs',

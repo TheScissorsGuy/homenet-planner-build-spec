@@ -267,6 +267,7 @@ describe('floor plan API', () => {
     expect(key('keystone:cat6').qty).toBe(2);
     expect(key('wallplate:2').qty).toBe(2);
     expect(key('panel-ports').qty).toBe(2);
+    expect(key('panel-ports').detail).toMatch(/^pp-01: \d+ of 24 free/);
 
     const first = await call('POST', '/floorplan/takeoff/to-project', {
       siteId,

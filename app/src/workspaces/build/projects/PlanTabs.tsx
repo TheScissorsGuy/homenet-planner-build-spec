@@ -1,6 +1,6 @@
 /**
  * Budget (budget vs estimate vs actual, spend by category and vendor), Timeline (a simple Gantt of tasks
- * and deliveries) and Floor plan & racks (what the project touches, until the Phase 6/7 views exist).
+ * and deliveries) and Floor plan & racks (what the project touches, with its racks drawn and its devices outlined).
  *
  * Charts follow one encoding throughout: actual spend is the filled accent bar, the estimate a neutral
  * track behind it, and every value is also printed as text, so colour is never the only cue.
@@ -18,8 +18,10 @@ import {
   type ProjectDetail,
 } from '@homenet/shared';
 import { useApp } from '@/lib/app-state';
+import { useRackElevation } from '@/lib/queries';
+import { RACK_PALETTES, RackSvg } from '../racks/RackSvg';
 import { cn } from '@/lib/utils';
-import { Badge, Card, CardHeader } from '@/components/ui/misc';
+import { Badge, Card, CardHeader, Spinner } from '@/components/ui/misc';
 import { EmptyState } from '@/components/common/common';
 import { todayIso } from './common';
 
@@ -330,8 +332,9 @@ export function TimelineTab({ d }: { d: ProjectDetail }) {
 
 export function PlacesTab({ d }: { d: ProjectDetail }) {
   const { rooms, racks, devices } = d.touches;
+  const mine = new Set(devices.map((x) => x.id));
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
+    <div className="grid gap-4 lg:grid-cols-2">
       <Card>
         <CardHeader
           title={
@@ -348,19 +351,6 @@ export function PlacesTab({ d }: { d: ProjectDetail }) {
           to place them; its take-off can feed a cabling BOM.
         </p>
         <List items={rooms} empty="No rooms yet: place BOM lines or link tasks to rooms." />
-      </Card>
-      <Card>
-        <CardHeader
-          title={
-            <span className="flex items-center gap-1.5">
-              <Server className="size-4" /> Racks
-            </span>
-          }
-        />
-        <p className="px-4 pt-3 text-xs text-muted">
-          Rack elevations filtered to this project arrive with the Rack Builder in Phase 7.
-        </p>
-        <List items={racks} empty="No racks yet." />
       </Card>
       <Card>
         <CardHeader title="Devices" />
@@ -383,6 +373,50 @@ export function PlacesTab({ d }: { d: ProjectDetail }) {
           )}
         </ul>
       </Card>
+      <Card className="lg:col-span-2">
+        <CardHeader
+          title={
+            <span className="flex items-center gap-1.5">
+              <Server className="size-4" /> Racks
+            </span>
+          }
+          action={
+            <Link to="/build/racks" className="text-xs text-accent hover:underline">
+              Rack Builder
+            </Link>
+          }
+        />
+        {racks.length ? (
+          <div className="flex flex-wrap gap-4 overflow-x-auto p-4" data-testid="project-racks">
+            {racks.map((r) => (
+              <ProjectRack key={r.id} rackId={r.id} highlight={mine} />
+            ))}
+          </div>
+        ) : (
+          <p className="p-4 text-sm text-muted">No racks yet: give BOM lines a rack, or install into one.</p>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+/** A rack's elevation with this project's devices outlined. */
+function ProjectRack({ rackId, highlight }: { rackId: string; highlight: ReadonlySet<string> }) {
+  const q = useRackElevation(rackId);
+  const { display, units } = useApp();
+  if (!q.data) return <Spinner />;
+  return (
+    <div>
+      <Link
+        to="/build/racks"
+        search={{ rack: rackId }}
+        className="mb-1 block text-sm font-medium hover:text-accent"
+      >
+        {q.data.rack.name}
+      </Link>
+      <div className="[&_svg]:h-auto [&_svg]:w-[540px] [&_svg]:max-w-full">
+        <RackSvg e={q.data} p={RACK_PALETTES[display?.theme ?? 'dark']} units={units} highlight={highlight} />
+      </div>
     </div>
   );
 }

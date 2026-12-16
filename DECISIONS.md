@@ -440,4 +440,68 @@ SPEC.md is updated whenever a decision changes the spec itself.
 - A project-filtered floor plan embedded in the project page: with plan branches (Phase 10). The project's Places tab
   links to the planner, where its BOM lines can be dropped on the plan.
 - Patch panel capacity in the take-off ("check the panel has room") becomes a real check with the Rack Builder in
-  Phase 7, as does the Inventory cable table synced with the planner.
+  Phase 7, as does the Inventory cable table synced with the planner. _(Done in Phase 7.)_
+
+## Phase 7: Rack, Cabling, Power
+
+### Racks
+
+- **Accessories are a separate `rack_items` table** (blank, shelf, cable manager, brush, vent, fan, other). Patch
+  panels, UPSs and PDUs stay **devices**, because they have ports, outlets and lifecycle dates like any other gear.
+- A device's depth and weight come from the device when set, else from its catalog item's specs. Accessories default
+  from `RACK_ITEM_DEFAULTS` per kind. Unknown weights are counted and shown, not guessed.
+- Placement (`POST /racks/place`, item moves, device moves) **refuses anything that doesn't fit** with a 409: overflow,
+  overlap on a face, a device deeper than the rack, or two deep devices on opposite faces that clash in the middle.
+  **Weight over the rack's rating is only a lint warning** (ratings are often conservative and missing).
+- Placing a catalog item creates a **planned device** pre-filled from the catalog (the same path as the project install
+  flow); placing a rack accessory from the catalog creates a rack item. Rails are refused (they aren't a U).
+- Totals: U, weight, idle and max power and BTU/hr (W × 3.412). Power is per device the same as the Power page.
+
+### Cabling
+
+- The cable table is **links**, the same rows the Floor Planner draws, so there's one source of truth. Labels edit
+  the link.
+- **One-ended** means an installed cable lands on a passive port (patch panel, wall plate, keystone) whose other face
+  is empty. Planned cables are ignored (they're expected to be half-done). **Unlabeled** only applies to runs
+  (a rear face or a routed cable); unlabeled patch cords are normal.
+- The patch panel map is per port: rear (the run and where it goes), front (the patch cord and switch port), and what's
+  beyond the wall jack. Patching from the mapper creates a front-face link.
+- Label sheets are SVG in millimetres (Letter and A4, two labels per cable), printed through the browser.
+- The take-off's "patch panel ports used" line now shows each panel's free ports. Runs are links that already hold a
+  specific port, so a run can't overflow a panel; the line is information, not a check.
+
+### Power
+
+- An outlet's `sourceId` is the UPS or PDU device that owns it (wall outlets have none). A new `battery` flag marks
+  **surge-only** UPS outlets: they count toward the UPS's rated load but not its battery runtime, and a device on one
+  isn't protected.
+- A switch's PoE delivery is added to its own idle draw, and its max is the larger of its rated max and idle + PoE, so
+  PoE devices aren't counted twice. A PoE-powered device is protected if the switch powering it is.
+- **Runtime is an estimate**: battery Wh × an efficiency factor ÷ load, at typical and at peak draw, compared against
+  a target (10 min by default, per UPS). Live NUT readings wait for the agent (Phase 14).
+- `power.no-ups` warns for active devices that are marked **critical** or are core gear (router, firewall, switch,
+  modem, server, NAS) and have no battery behind them.
+- **Energy** uses typical (idle) draw × 730 h/month × the $/kWh from display settings. Time-of-use is a blended price:
+  the peak price for the peak hours and the base price for the rest. Settings live under `global:power` (owner only).
+- Energy by VLAN uses a device's primary VLAN (the first one it's on). Energy by project = devices the project installed
+  plus remaining planned units × their catalog idle draw.
+
+### Spares and lifecycle
+
+- Spare counts change by **delta** (`POST /spares/:id/adjust`), applied inside the write transaction, so quick clicks
+  and two people don't lose a step. Found by the e2e test: sending the new total from the page lost clicks.
+- Dates are compared in **UTC whole days**. An expired warranty is a state on the row, not a reminder; an EOL date in
+  the past is a warning; anything coming up within the reminder window (90 days by default) is info.
+- Replacements go onto a project BOM as planned lines: the device's catalog item (or a described line), priced from the
+  catalog or what was paid. They reuse the BOM's `takeoffKey` column with a `replace:<deviceId>` key, so adding twice
+  is a no-op and a take-off push never touches them.
+- Seed lifecycle dates are **relative to the seed day**, so the demo always has one warranty ending soon and one
+  device past EOL.
+
+### Deferred
+
+- Live UPS readings (NUT): Phase 14, with the agent.
+- Reminder notifications (rather than findings): Phase 9 alerts.
+- Real PDF export of elevations and label sheets: Phase 11.
+- A project-filtered rack view: done as a highlight of the project's devices on each rack in the Places tab; per-branch
+  rack plans wait for plan branches (Phase 10).

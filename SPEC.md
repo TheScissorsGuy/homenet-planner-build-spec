@@ -163,6 +163,8 @@ Each project is a full page:
 - A **patch panel mapper** linking each panel port to a wall jack (from the floor planner) and a switch port
 - Export as PNG/SVG/PDF
 
+*(Phase 7 ships all of 6.5. Accessories (blanks, shelves, cable managers, brushes, vents, fans) are rack items; patch panels, PDUs and UPSs are devices so they keep ports and outlets. Weight over the rack's rating is a lint warning rather than a refusal. PDF is print / save as PDF until real PDF export in Phase 11. See DECISIONS.md.)*
+
 ---
 
 ## 7. 🌐 Network: how it's wired and addressed
@@ -222,6 +224,8 @@ Each project is a full page:
 
 ### 8.6 Lifecycle
 - Purchase date and age, warranty expiry, vendor EOL date, planned replacement, and reminders. Any of these can be added to a project as a "replacement" BOM.
+
+*(Phase 7 ships 8.3–8.6 except live UPS readings from NUT, which arrive with the agent (Phase 14); runtime is estimated from the battery's Wh and the load on battery-backed outlets. Reminders are lint findings on Overview → Issues and the Lifecycle page; notifications come with alerts in Phase 9. See DECISIONS.md.)*
 
 ---
 

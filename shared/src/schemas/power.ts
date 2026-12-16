@@ -96,6 +96,8 @@ export const zSpareCreate = z.object({
   notes: zNullableStr(2000),
 });
 export const zSpareUpdate = toPatch(zSpareCreate.omit({ siteId: true }));
+/** Count a spare in or out. A delta (not a new total) so quick clicks and two people don't lose a step. */
+export const zSpareAdjust = z.object({ delta: z.number().int().min(-1000).max(1000) });
 
 /** Add replacements for devices to a project's BOM (§8.6). */
 export const zReplacementToProject = z.object({

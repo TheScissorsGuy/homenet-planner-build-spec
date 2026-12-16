@@ -8,6 +8,7 @@ import {
   Binary,
   BookOpen,
   Calculator,
+  CalendarClock,
   Boxes,
   Cable,
   FileClock,
@@ -29,6 +30,7 @@ import {
   Smartphone,
   Users,
   Wrench,
+  Zap,
 } from 'lucide-react';
 import { registries, type PageDef } from '@/lib/registry';
 
@@ -47,6 +49,11 @@ const PartPickerPage = lazy(() => import('./build/PartPickerPage'));
 const CatalogPage = lazy(() => import('./build/CatalogPage'));
 const ProjectsPage = lazy(() => import('./build/projects/ProjectsPage'));
 const FloorPlannerPage = lazy(() => import('./build/floorplan/FloorPlannerPage'));
+const RackBuilderPage = lazy(() => import('./build/racks/RackBuilderPage'));
+const CablingPage = lazy(() => import('./inventory/cabling/CablingPage'));
+const PowerPage = lazy(() => import('./inventory/power/PowerPage'));
+const SparesPage = lazy(() => import('./inventory/spares/SparesPage'));
+const LifecyclePage = lazy(() => import('./inventory/lifecycle/LifecyclePage'));
 
 let done = false;
 
@@ -180,9 +187,10 @@ export function registerBuiltins(): void {
     'racks',
     'Rack Builder',
     {
-      phase: 7,
+      component: RackBuilderPage,
       icon: Server,
       description: 'Front/rear elevations, depth/weight checks, patch panel mapping.',
+      keywords: ['rack', 'elevation', 'U', 'patch panel', 'depth', 'weight', 'BTU'],
     },
     40,
   );
@@ -268,28 +276,48 @@ export function registerBuiltins(): void {
     'inventory',
     'cabling',
     'Cabling',
-    { phase: 7, icon: Cable, description: 'Cable table, patch panels, label printing.' },
+    {
+      component: CablingPage,
+      icon: Cable,
+      description: 'Cable table, patch panels, label printing.',
+      keywords: ['cables', 'labels', 'patch panel', 'runs'],
+    },
     30,
   );
   page(
     'inventory',
     'power',
     'Power & UPS',
-    { phase: 7, description: 'Outlets, UPS load and runtime, energy cost.' },
+    {
+      component: PowerPage,
+      icon: Zap,
+      description: 'Outlets, UPS load and runtime, energy cost.',
+      keywords: ['ups', 'battery', 'runtime', 'outlet', 'pdu', 'energy', 'kwh', 'cost'],
+    },
     40,
   );
   page(
     'inventory',
     'spares',
     'Spares',
-    { phase: 7, description: 'Spare parts with quantities and locations.' },
+    {
+      component: SparesPage,
+      icon: Package,
+      description: 'Spare parts with quantities and locations.',
+      keywords: ['spares', 'stock', 'sfp', 'psu'],
+    },
     50,
   );
   page(
     'inventory',
     'lifecycle',
     'Lifecycle',
-    { phase: 7, description: 'Warranty, EOL and replacement planning.' },
+    {
+      component: LifecyclePage,
+      icon: CalendarClock,
+      description: 'Warranty, EOL and replacement planning.',
+      keywords: ['warranty', 'eol', 'end of life', 'replacement', 'age'],
+    },
     60,
   );
 
@@ -515,13 +543,6 @@ export function registerBuiltins(): void {
 
   // ---- device tabs (live ones are registered in inventory/deviceTabs.tsx) ----
   const T = registries.deviceTabs;
-  T.register({
-    id: 'power',
-    order: 70,
-    label: 'Power',
-    phase: 7,
-    description: 'Outlets, UPS runtime and energy cost.',
-  });
   T.register({
     id: 'security',
     order: 90,

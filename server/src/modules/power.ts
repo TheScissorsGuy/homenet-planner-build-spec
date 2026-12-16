@@ -22,6 +22,7 @@ import {
   zPowerSettings,
   zReplacementToProject,
   zSpareCreate,
+  zSpareAdjust,
   zSpareUpdate,
   zUpsUpsert,
   type DeviceType,
@@ -394,6 +395,13 @@ export async function powerRoutes(app: FastifyInstance): Promise<void> {
       return d;
     },
   });
+  r.post('/spares/:id/adjust', { schema: { tags, params: zIdParams, body: zSpareAdjust } }, async (req) =>
+    mutate(app.db, { actor: req.actor }, (m) => {
+      // Read and write in one transaction; never below zero.
+      const row = m.require<{ qty: number }>('spare', req.params.id);
+      return m.update('spare', req.params.id, { qty: Math.max(0, row.qty + req.body.delta) });
+    }),
+  );
   r.get('/spares/view', { schema: { tags, querystring: siteQuery } }, async (req) =>
     spareViews(app.db, req.query.siteId),
   );

@@ -42,6 +42,13 @@ import type {
   CablingSettings,
   FloorPlan,
   Takeoff,
+  CableRow,
+  LifecycleRow,
+  PatchMap,
+  PowerSettings,
+  PowerSummary,
+  RackElevation,
+  SpareView,
 } from '@homenet/shared';
 import { api } from './api';
 
@@ -93,7 +100,18 @@ export const qk = {
   floorplan: (siteId: string) => ['floorplan', siteId] as const,
   takeoff: (q: object) => ['floorplan', 'takeoff', q] as const,
   cabling: ['floorplan', 'cabling'] as const,
+  // Phase 7 (racks, cabling, power, spares, lifecycle). All under 'ops' so one live key refreshes them.
+  elevation: (rackId: string) => ['ops', 'elevation', rackId] as const,
+  patchMap: (deviceId: string) => ['ops', 'patch-map', deviceId] as const,
+  cableTable: (siteId: string) => ['ops', 'cables', siteId] as const,
+  power: (siteId: string) => ['ops', 'power', siteId] as const,
+  powerSettings: ['ops', 'power-settings'] as const,
+  spares: (siteId: string) => ['ops', 'spares', siteId] as const,
+  lifecycle: (siteId: string) => ['ops', 'lifecycle', siteId] as const,
 };
+
+/** What a rack, cabling, power, spares or lifecycle write should refresh in this tab. */
+export const OPS_KEYS = [['ops'], ['device'], ['devices'], ['links'], ['lint'], ['floorplan'], ['racks']];
 
 /** What a floor plan write should refresh in this tab (lengths feed links, lint and device pages). */
 export const FLOORPLAN_KEYS = [
@@ -312,6 +330,32 @@ export const useTakeoff = (q: { siteId?: string; floorId?: string; includeInstal
   });
 export const useCablingSettings = () =>
   useQuery({ queryKey: qk.cabling, queryFn: () => api.get<CablingSettings>('/settings/cabling') });
+export const useRackElevation = (rackId?: string) =>
+  useQuery({
+    queryKey: qk.elevation(rackId ?? ''),
+    queryFn: () => api.get<RackElevation>(`/racks/${rackId}/elevation`),
+    enabled: !!rackId,
+    placeholderData: (prev) => (prev?.rack.id === rackId ? prev : undefined),
+  });
+export const usePatchMap = (deviceId?: string) =>
+  useQuery({
+    queryKey: qk.patchMap(deviceId ?? ''),
+    queryFn: () => api.get<PatchMap>(`/patch-panels/${deviceId}/map`),
+    enabled: !!deviceId,
+  });
+export const useCableTable = (siteId?: string) =>
+  useQuery(siteQuery<CableRow[]>(qk.cableTable(siteId ?? ''), '/cabling', siteId));
+export const usePower = (siteId?: string) =>
+  useQuery({
+    ...siteQuery<PowerSummary>(qk.power(siteId ?? ''), '/power', siteId),
+    placeholderData: (p) => p,
+  });
+export const usePowerSettings = () =>
+  useQuery({ queryKey: qk.powerSettings, queryFn: () => api.get<PowerSettings>('/settings/power') });
+export const useSpares = (siteId?: string) =>
+  useQuery(siteQuery<SpareView[]>(qk.spares(siteId ?? ''), '/spares/view', siteId));
+export const useLifecycle = (siteId?: string) =>
+  useQuery(siteQuery<LifecycleRow[]>(qk.lifecycle(siteId ?? ''), '/lifecycle', siteId));
 export const useUserDirectory = () =>
   useQuery({
     queryKey: qk.userDirectory,

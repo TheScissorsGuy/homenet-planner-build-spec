@@ -10,7 +10,7 @@
  *   are recomputed in the same transaction (see core/cabling.ts).
  * - Cabling settings, the materials take-off, and pushing the take-off to a project's BOM.
  */
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray, or } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -56,6 +56,7 @@ import {
   type Point,
   type RunEndView,
   type Takeoff,
+  type TakeoffPanelInput,
   type TakeoffRunInput,
   type UnitSystem,
 } from '@homenet/shared';
@@ -289,7 +290,36 @@ export function takeoffFor(
       latestPriceCents: prices.get(i.id)?.priceCents ?? null,
       latestCurrency: prices.get(i.id)?.currency ?? null,
     }));
-  return materialsTakeoff(runs, conduits, plan.cabling, catalog, units(db));
+  return materialsTakeoff(runs, conduits, plan.cabling, catalog, units(db), panelFill(db, runs));
+}
+
+/** Rear-face fill of the patch panels the runs land on. */
+function panelFill(db: Db, runs: TakeoffRunInput[]): TakeoffPanelInput[] {
+  const panelIds = [
+    ...new Set(
+      runs.flatMap((r) => r.ends.filter((e) => e.deviceType === 'patch_panel').map((e) => e.deviceId)),
+    ),
+  ];
+  if (!panelIds.length) return [];
+  const devices = db.select().from(s.devices).where(inArray(s.devices.id, panelIds)).all();
+  const ifaces = db.select().from(s.interfaces).where(inArray(s.interfaces.deviceId, panelIds)).all();
+  const ifaceIds = ifaces.map((i) => i.id);
+  const links = db
+    .select()
+    .from(s.links)
+    .where(or(inArray(s.links.aInterfaceId, ifaceIds), inArray(s.links.bInterfaceId, ifaceIds)))
+    .all();
+  const rear = new Set<string>();
+  for (const l of links) {
+    if (l.aFace !== 'front') rear.add(l.aInterfaceId);
+    if (l.bFace !== 'front') rear.add(l.bInterfaceId);
+  }
+  return devices
+    .map((d) => {
+      const mine = ifaces.filter((i) => i.deviceId === d.id);
+      return { name: d.name, ports: mine.length, rearUsed: mine.filter((i) => rear.has(i.id)).length };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /**

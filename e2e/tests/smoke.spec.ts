@@ -105,10 +105,11 @@ test('phase 2 network: IP plan, policy matrix, faceplate VLANs, issues', async (
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/overview/);
 
-  // The seeded plan has exactly four planted findings (one is a cable run beside a power line), shown on Overview → Issues.
+  // The seeded plan has exactly nine planted findings (four network/cabling, five from Phase 7's racks, power,
+  // spares and lifecycle), shown on Overview → Issues.
   await page.goto('/overview/issues');
   const findings = page.getByTestId('lint-findings').locator(':scope > li');
-  await expect(findings).toHaveCount(4);
+  await expect(findings).toHaveCount(9);
   await expect(findings.filter({ hasText: 'tagged VLANs differ' })).toHaveCount(1);
 
   // IP Plan: pick the Servers subnet and assign its next free address.
@@ -149,13 +150,13 @@ test('phase 2 network: IP plan, policy matrix, faceplate VLANs, issues', async (
   await expect(page.getByRole('dialog')).toBeHidden();
 
   await page.goto('/overview/issues');
-  await expect(findings).toHaveCount(3);
+  await expect(findings).toHaveCount(8);
   await expect(findings.filter({ hasText: 'tagged VLANs differ' })).toHaveCount(0);
   // Suppress one; it drops off the list and shows under "suppressed".
   await findings.filter({ hasText: 'DHCP pool' }).getByRole('button', { name: 'Suppress' }).click();
-  await expect(findings).toHaveCount(2);
+  await expect(findings).toHaveCount(7);
   await page.getByLabel(/Show suppressed/).check();
-  await expect(findings).toHaveCount(3);
+  await expect(findings).toHaveCount(8);
 
   // The device Access tab explains the TV's scheduled internet.
   await page.goto('/inventory/devices');
@@ -501,6 +502,92 @@ test('phase 6 floor planner: draw, place, route a cable, schedule, take-off to B
   expect(file.suggestedFilename()).toBe('floor-plan-ground-floor.svg');
   const text = await (await file.createReadStream()).toArray();
   expect(Buffer.concat(text).toString()).toContain('sw-spare-8p');
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});
+
+test('phase 7 rack, cabling, power, spares, lifecycle', async ({ page, baseURL }) => {
+  test.setTimeout(60_000);
+  const foreign = trackForeignRequests(page, new URL(baseURL!).origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+  page.on('dialog', (d) => void d.accept());
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  // Rack Builder: the seeded closet rack is full; take the vent out and drag the spare switch into its slot.
+  await page.goto('/build/racks');
+  const totals = page.getByTestId('rack-totals');
+  await expect(totals).toContainText('12 / 12 U');
+  const elevation = page.getByTestId('rack-elevation');
+  const vent = elevation.locator('g[data-occupant]').filter({ hasText: /^Vent$/ });
+  const ventBox = (await vent.boundingBox())!;
+  const elevBox = (await elevation.boundingBox())!;
+  await vent.click();
+  await page.getByTestId('rack-inspector').getByRole('button', { name: 'Remove' }).click();
+  await expect(totals).toContainText('11 / 12 U');
+  await page.locator('[data-palette="sw-spare-8p"]').dragTo(elevation, {
+    targetPosition: { x: ventBox.x - elevBox.x + 40, y: ventBox.y - elevBox.y + ventBox.height / 2 },
+  });
+  await expect(totals).toContainText('12 / 12 U');
+  await expect(elevation.locator('g[data-occupant]').filter({ hasText: /^sw-spare-8p/ })).toHaveCount(1);
+
+  // Patch panel mapper: port 01 runs from the office desk through the panel to sw-poe.
+  await elevation
+    .locator('g[data-occupant]')
+    .filter({ hasText: /^pp-01/ })
+    .click();
+  const port01 = page.getByTestId('patch-map').locator('tr[data-port="01"]');
+  await expect(port01).toContainText('R-01');
+  await expect(port01).toContainText('sw-poe');
+  await expect(port01).toContainText('office-desktop');
+
+  // Cabling: the one-ended cable is flagged; relabel a patch cord.
+  await page.goto('/inventory/cabling');
+  const cables = page.getByTestId('cable-table');
+  await expect(cables.locator('tr[data-cable="R-08"]')).toContainText('one end open');
+  const label = cables.locator('tr[data-cable="P-01"]').getByRole('textbox');
+  await label.fill('P-01A');
+  await label.press('Enter');
+  await expect(cables.locator('tr[data-cable="P-01A"]')).toHaveCount(1);
+
+  // Power: ha-green is critical on a surge-only outlet; moving it onto battery clears the warning.
+  await page.goto('/inventory/power');
+  await expect(page.getByTestId('unprotected')).toContainText('ha-green');
+  const ups = page.getByTestId('ups-card');
+  await expect(ups.getByTestId('ups-runtime')).toContainText('min');
+  const loadBefore = await ups.getByTestId('ups-load').innerText();
+  const surge = ups.locator('tr[data-outlet="UPS-8 (surge)"]').getByRole('checkbox');
+  await surge.click(); // controlled by the saved outlet, so it flips once the server answers
+  await expect(surge).toBeChecked();
+  await expect(page.getByTestId('unprotected')).toBeHidden();
+  await expect(ups.getByTestId('ups-load')).not.toHaveText(loadBefore);
+
+  // Spares: the patch cords are low; restock to the minimum.
+  await page.goto('/inventory/spares');
+  const cords = page.getByTestId('spares-table').locator('tr[data-spare="Cat6 patch cord, 1 ft"]');
+  await expect(cords).toContainText('low');
+  for (let i = 0; i < 3; i++) await cords.getByRole('button', { name: /^One more/ }).click();
+  await expect(cords.getByTestId('spare-qty')).toHaveText('6');
+  await expect(cords).not.toContainText('low');
+
+  // Lifecycle: the ISP modem is past EOL; add its replacement to a project BOM (twice is a no-op).
+  await page.goto('/inventory/lifecycle');
+  const modem = page.getByTestId('lifecycle-table').locator('tr[data-device="ISP modem"]');
+  await expect(modem).toContainText('EOL');
+  for (const expected of ['1 added, 0 already on that BOM', '0 added, 1 already on that BOM']) {
+    await modem.getByRole('checkbox').check();
+    await page.getByRole('button', { name: /^Add 1 to a project/ }).click();
+    await page.locator('#replace-project').selectOption({ label: 'Garage cameras' });
+    await page.getByRole('button', { name: 'Add to BOM' }).click();
+    await expect(page.getByRole('status')).toContainText(expected);
+    await page.getByRole('button', { name: 'Done' }).click();
+  }
 
   expect(foreign, 'requests left the app origin').toEqual([]);
   expect(consoleErrors, 'console errors').toEqual([]);

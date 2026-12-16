@@ -444,7 +444,9 @@ export default function SitesPage() {
             </Button>
           </form>
         ) : null}
-        <p className="px-3 pb-3 text-xs text-muted">The visual Rack Builder arrives in Phase 7.</p>
+        <p className="px-3 pb-3 text-xs text-muted">
+          Lay out what goes in each rack in Build → Rack Builder.
+        </p>
       </Section>
     </div>
   );

@@ -174,7 +174,7 @@ function Body(p: Props) {
           <Row label="Room">{plan.rooms.find((x) => x.id === o.roomId)?.name ?? '—'}</Row>
           <Row label="Feeds">{plan.devices.find((d) => d.id === o.deviceId)?.name ?? '—'}</Row>
           <p className="text-xs text-muted">
-            Circuits, UPS and PDU mapping arrive with the Power page (Phase 7).
+            UPS and PDU outlets, and what plugs in where, are on Inventory → Power.
           </p>
           {editable ? <DeleteButton onClick={() => del(`/outlets/${o.id}`)} /> : null}
         </Panel>

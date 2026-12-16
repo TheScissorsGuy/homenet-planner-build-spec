@@ -50,6 +50,26 @@ export const api = {
   patch: <T>(path: string, body: unknown) => request<T>('PATCH', path, body),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
   del: <T = void>(path: string) => request<T>('DELETE', path),
+  /** Upload a file as the raw body (the server takes application/octet-stream; the real type goes in `mime`). */
+  upload: async <T>(path: string, file: File, query: Query): Promise<T> => {
+    const res = await fetch(
+      url(path, { ...query, filename: file.name, mime: file.type || 'application/octet-stream' }),
+      {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/octet-stream' },
+        body: file,
+      },
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = (data as { error?: { code: string; message: string } }).error;
+      if (res.status === 401) onUnauthorized();
+      const msg = res.status === 413 ? 'That file is too large' : (err?.message ?? res.statusText);
+      throw new ApiError(res.status, err?.code ?? 'error', msg);
+    }
+    return data as T;
+  },
 };
 
 /** Human message for an error, including field-level validation details. */

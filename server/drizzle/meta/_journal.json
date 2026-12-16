@@ -29,6 +29,20 @@
       "when": 1797425397515,
       "tag": "0003_catalog_builds",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797428102704,
+      "tag": "0004_projects",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797428103442,
+      "tag": "0005_drop_bom_legacy",
+      "breakpoints": true
     }
   ]
 }

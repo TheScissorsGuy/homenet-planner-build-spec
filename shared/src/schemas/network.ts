@@ -11,7 +11,7 @@ import {
 } from '../enums.js';
 import { normalizeCidr, normalizeIp, parseCidr } from '../ipam.js';
 import { MAP_VIEWS } from '../map.js';
-import { zId, zNullableStr } from './common.js';
+import { zId, zNullableStr, toPatch } from './common.js';
 
 /** An IP address, stored in canonical form (IPv6 compressed and lowercase). */
 export const zIpAddress = z
@@ -57,7 +57,7 @@ const vlanFields = {
   notes: zNullableStr(2000),
 };
 export const zVlanCreate = z.object({ siteId: zId, ...vlanFields });
-export const zVlanUpdate = z.object(vlanFields).partial();
+export const zVlanUpdate = toPatch(z.object(vlanFields));
 export type VlanCreate = z.input<typeof zVlanCreate>;
 
 export const zVlanTemplateApply = z.object({
@@ -76,11 +76,11 @@ const subnetFields = {
   notes: zNullableStr(2000),
 };
 export const zSubnetCreate = z.object({ siteId: zId, ...subnetFields });
-export const zSubnetUpdate = z.object(subnetFields).partial();
+export const zSubnetUpdate = toPatch(z.object(subnetFields));
 export type SubnetCreate = z.input<typeof zSubnetCreate>;
 
 export const zDhcpRangeCreate = z.object({ subnetId: zId, start: zIpAddress, end: zIpAddress });
-export const zDhcpRangeUpdate = zDhcpRangeCreate.omit({ subnetId: true }).partial();
+export const zDhcpRangeUpdate = toPatch(zDhcpRangeCreate.omit({ subnetId: true }));
 
 const ipFields = {
   address: zIpAddress,
@@ -98,7 +98,7 @@ const ipFields = {
     .or(z.literal('').transform(() => null)),
 };
 export const zIpCreate = z.object({ siteId: zId, ...ipFields });
-export const zIpUpdate = z.object(ipFields).partial();
+export const zIpUpdate = toPatch(z.object(ipFields));
 export type IpCreate = z.input<typeof zIpCreate>;
 
 export const zIpListQuery = z.object({
@@ -152,7 +152,7 @@ const exceptionFields = {
   notes: zNullableStr(500),
 };
 export const zPolicyExceptionCreate = z.object({ siteId: zId, ...exceptionFields });
-export const zPolicyExceptionUpdate = z.object(exceptionFields).omit({ deviceId: true }).partial();
+export const zPolicyExceptionUpdate = toPatch(z.object(exceptionFields).omit({ deviceId: true }));
 export type PolicyExceptionCreate = z.input<typeof zPolicyExceptionCreate>;
 
 export const zScheduleWindow = z.object({
@@ -167,7 +167,7 @@ const scheduleFields = {
   enabled: z.boolean().default(true),
 };
 export const zScheduleCreate = z.object({ siteId: zId, ...scheduleFields });
-export const zScheduleUpdate = z.object(scheduleFields).partial();
+export const zScheduleUpdate = toPatch(z.object(scheduleFields));
 
 /** A device's access-profile overrides on top of what its VLAN's policy gives it. */
 export const zAccessOverrides = z.object({

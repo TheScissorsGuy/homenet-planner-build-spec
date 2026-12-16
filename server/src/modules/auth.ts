@@ -2,7 +2,15 @@
 import { asc, eq } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { zIdParams, zLogin, zSetupOwner, zUserCreate, zUserUpdate, type MeResponse } from '@homenet/shared';
+import {
+  zIdParams,
+  zLogin,
+  zSetupOwner,
+  zUserCreate,
+  zUserUpdate,
+  type MeResponse,
+  type UserDirectoryEntry,
+} from '@homenet/shared';
 import * as s from '../db/schema/index.js';
 import {
   SESSION_COOKIE,
@@ -84,6 +92,17 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     reply.clearCookie(SESSION_COOKIE, { path: '/' });
     return { ok: true };
   });
+
+  // Names only, for assignee pickers; any signed-in user may read it.
+  r.get('/users/directory', { schema: { tags: ['Users'] } }, async (): Promise<UserDirectoryEntry[]> =>
+    app.db
+      .select({ id: s.users.id, username: s.users.username, displayName: s.users.displayName })
+      .from(s.users)
+      .where(eq(s.users.disabled, false))
+      .orderBy(asc(s.users.username))
+      .all()
+      .map((u) => ({ id: u.id, name: u.displayName || u.username })),
+  );
 
   // ---- users (owner only) ----
   r.get('/users', { config: { role: 'owner' }, schema: { tags: ['Users'] } }, async () =>

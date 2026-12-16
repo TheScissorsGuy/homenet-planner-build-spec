@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { EXPOSURE_LEVELS, SERVICE_KINDS } from '../enums.js';
-import { zId, zNullableStr, zTags } from './common.js';
+import { zId, zNullableStr, zTags, toPatch } from './common.js';
 
 export const zServicePort = z.object({
   port: z.number().int().min(1).max(65535),
@@ -36,7 +36,7 @@ export const zServiceCreate = z
   });
 export type ServiceCreate = z.input<typeof zServiceCreate>;
 
-export const zServiceUpdate = z.object(serviceFields).partial();
+export const zServiceUpdate = toPatch(z.object(serviceFields));
 
 export const zServiceDep = z.object({
   dependsOnServiceId: zId,

@@ -3,7 +3,7 @@
 A self-hosted, local-first app to **design, build, document, secure and run** a home network.
 Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no outbound calls at runtime.
 
-> **Status: Phase 4 (Catalog & Part Picker) of 17.** Working today: app shell with every workspace, global search, sites, floors,
+> **Status: Phase 5 (Projects) of 17.** Working today: app shell with every workspace, global search, sites, floors,
 > rooms and racks, devices (wizard, ports and cabling, clone, move with impact preview, decommission), services
 > (nested host tree, dependencies, exposure), audit log and history, and local accounts with roles. Phase 2 adds IPAM
 > (subnets, address grids, DHCP pools, next free IP, calculator, carving planner, IPv6 readiness), VLANs with a starter
@@ -15,7 +15,11 @@ Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no ou
 > parts plus homelab models marked "verify specs", JSON packs, price history, side-by-side compare) and the Part
 > Picker: builds with quantities, room/rack/VLAN placement, live totals (cost, power, heat, energy, PoE, ports, rack U,
 > weight, cable, UPS runtime), a 14-rule compatibility engine with one-click fixes, a sizing assistant, upgrade mode
-> (diff against what you own), clone/compare, and Markdown/CSV/print export. Later pages are stubs that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and
+> (diff against what you own), clone/compare, and Markdown/CSV/print export. Phase 5 adds Projects: a status board with
+> spend per year, and per project a BOM with purchase tracking, actual cost and receipts, a budget view, tasks as a
+> checklist or Kanban with dependencies, a timeline (Gantt) of tasks and deliveries, notes and a journal in Markdown
+> with photos, "send build to project", and an install flow that turns received parts into Inventory devices
+> pre-filled from the catalog (leftovers to Spares). Later pages are stubs that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and
 > [DECISIONS.md](DECISIONS.md) for why things are the way they are.
 
 ## Run it
@@ -41,6 +45,7 @@ All config is environment variables, set in `docker-compose.yml` or a `.env` fil
 | `DATA_DIR`             | `/data`            | Database and uploads. `DB_FILE` overrides the database path.                                   |
 | `ALLOW_OUTBOUND_HOSTS` | _(empty)_          | Comma-separated non-LAN hosts the server may contact. Empty means none (see _Privacy_).        |
 | `CATALOG_DIR`          | `<app>/catalog`    | Folder of built-in catalog packs loaded on boot (see [catalog/README.md](catalog/README.md)).  |
+| `UPLOAD_MAX_MB`        | `25`               | Largest attachment (receipt, photo, file) accepted, in MB. Files live in `DATA_DIR/uploads`.   |
 
 ### Accounts and roles
 
@@ -178,6 +183,10 @@ The lint engine (Phase 2) hooks in there, and the timeline scrubber, plan branch
   - `network/map`: the graph per view, and the saved layout (positions, collapsed containers) per site and view
   - `catalog`: catalog items, price history, packs (import, export, remove)
   - `builds`: builds and their lines, clone, report (totals + findings), Markdown/CSV export
+  - `projects`: projects, BOM lines (purchase status, auto dates, CSV), send build to project, the install flow
+    (devices pre-filled from the catalog, leftovers to spares), tasks with dependencies and reorder, journal
+  - `attachments`: uploads (raw body, size-capped, stored by id in `DATA_DIR/uploads`), listing, safe download
+    (inline only for images and PDF), delete
   - `misc`: health, audit, search, overview, settings, saved views
 
 **App (`app/src`)**
@@ -195,7 +204,10 @@ The lint engine (Phase 2) hooks in there, and the timeline scrubber, plan branch
   `exporting.ts` handles downloads, PNG rasterizing and printing; `MapPage.tsx` ties them together.
 - `workspaces/build/`: the Catalog (`CatalogPage.tsx`, item/compare/picker dialogs in `CatalogDialogs.tsx`, the typed
   spec form in `specs.tsx`) and the Part Picker (`PartPickerPage.tsx`, with totals, findings, upgrade diff, sizing and
-  build compare in `BuildPanels.tsx`).
+  build compare in `BuildPanels.tsx`). `workspaces/build/projects/` is Projects: the index board (`ProjectsPage.tsx`),
+  the project page and its tabs (`BomTab.tsx`, `TasksTab.tsx`, `PlanTabs.tsx` for budget, timeline and places,
+  `NotesTab.tsx`) and `SendToProject.tsx`.
+- `components/common/Markdown.tsx`: safe Markdown rendering (GFM, no raw HTML, images only from local attachments).
 
 **Shared (`shared/src`)**: Zod schemas (one definition each for validation, OpenAPI and client types), enums, unit
 conversion, monotonic UUIDv7, the generic `Registry<T>`, and `ipam.ts`: IPv4/IPv6 parsing and math on BigInt (CIDR facts,
@@ -204,7 +216,9 @@ checks and the browser's calculator and carving planner use the same code. `map.
 collapsing and path finding; `map-export.ts` renders a laid-out map as Mermaid, draw.io or standalone SVG. `catalog.ts` defines the catalog
 categories and their typed spec fields (the form, validation and pack format all come from it); `compat.ts` is the
 build totals and the compatibility rule engine (rules register through `compatRules`); `sizing.ts` is the sizing
-assistant; `build.ts` holds the build DTOs and the Markdown/CSV exporters.
+assistant; `build.ts` holds the build DTOs and the Markdown/CSV exporters. `project.ts` holds the project DTOs and
+math: budget summary, spend per year, task dependency graph (cycle check, ordering), the timeline layout, BOM-from-build,
+BOM CSV, and the install helpers (device type and ports from catalog specs, name suggestions).
 
 ### Data model notes
 

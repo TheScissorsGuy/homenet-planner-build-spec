@@ -123,7 +123,7 @@ Each stage feeds the next automatically. Nothing gets typed twice.
 - Clone and compare builds side by side, export them (Markdown/CSV/PDF), and share them through a read-only link
 - Send a build to a project as its BOM in one click
 
-*(Phase 4 ships all of 6.1 and 6.2 except: the price lookup extension (Phase 13, opt-in), actual cost and "send to project as BOM" (Phase 5, Projects), cable totals from the floor planner (Phase 6; builds use cable lengths entered per line until then), real PDF export (Phase 11; print / save as PDF for now) and read-only share links (Phase 17). See DECISIONS.md.)*
+*(Phase 4 ships all of 6.1 and 6.2 except: the price lookup extension (Phase 13, opt-in), ~~actual cost and "send to project as BOM"~~ (done in Phase 5), cable totals from the floor planner (Phase 6; builds use cable lengths entered per line until then), real PDF export (Phase 11; print / save as PDF for now) and read-only share links (Phase 17). See DECISIONS.md.)*
 
 ### 6.3 Projects
 Each project is a full page:
@@ -137,6 +137,8 @@ Each project is a full page:
 - **Install flow:** marking BOM items "installed" turns them into Inventory devices, pre-filled from catalog specs and placed at their assigned room/rack position. Any leftovers go to Spares.
 - **Merge:** finishing a project offers to merge its plan branch into the main plan
 - A project index with a status board, total spend per year, and a filter by status or tag
+
+*(Phase 5 ships all of 6.3 except: merging the plan branch (Phase 10, plan branches; projects work on `main` until then), the embedded floor plan and rack views (Phases 6 and 7; the tab lists the rooms, racks and devices the project touches until then), the migration planner's generated tasks (Phase 10), and the Spares page (Phase 7; spares rows are already created by the install flow). See DECISIONS.md.)*
 
 ### 6.4 Floor Planner (layout and cabling)
 - **Draw the house:** walls (with a material for each, which drives the Wi-Fi simulation), doors, windows, rooms with names and ceiling heights. You can also trace over an uploaded image or PDF. Calibrate scale by marking one known distance.

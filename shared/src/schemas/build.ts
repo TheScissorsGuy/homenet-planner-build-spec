@@ -1,6 +1,6 @@
 /** API contracts for the catalog, builds and the Part Picker (Phase 4). */
 import { z } from 'zod';
-import { zId, zIsoDate, zNullableStr, zTags } from './common.js';
+import { zId, zIsoDate, zNullableStr, zTags, toPatch } from './common.js';
 
 // ---------------------------------------------------------------- catalog
 
@@ -18,7 +18,7 @@ const catalogItemFields = {
   notes: zNullableStr(4000),
 };
 export const zCatalogItemCreate = z.object(catalogItemFields);
-export const zCatalogItemUpdate = z.object(catalogItemFields).partial();
+export const zCatalogItemUpdate = toPatch(z.object(catalogItemFields));
 export const zCatalogQuery = z.object({
   category: z.string().max(40).optional(),
   q: z.string().max(100).optional(),
@@ -35,7 +35,7 @@ export const zCatalogPriceCreate = z.object({
   observedAt: zIsoDate,
   url: zNullableStr(500),
 });
-export const zCatalogPriceUpdate = zCatalogPriceCreate.omit({ itemId: true }).partial();
+export const zCatalogPriceUpdate = toPatch(zCatalogPriceCreate.omit({ itemId: true }));
 export const zItemQuery = z.object({ itemId: zId });
 
 // ---------------------------------------------------------------- builds
@@ -58,7 +58,7 @@ const buildFields = {
   options: zBuildOptions.partial().nullish(),
 };
 export const zBuildCreate = z.object({ siteId: zId, ...buildFields });
-export const zBuildUpdate = z.object(buildFields).partial();
+export const zBuildUpdate = toPatch(z.object(buildFields));
 export const zBuildClone = z.object({ name: z.string().trim().min(1).max(120).optional() });
 
 const buildItemFields = {
@@ -73,6 +73,6 @@ const buildItemFields = {
   notes: zNullableStr(2000),
 };
 export const zBuildItemCreate = z.object({ buildId: zId, catalogItemId: zId, ...buildItemFields });
-export const zBuildItemUpdate = z.object(buildItemFields).partial();
+export const zBuildItemUpdate = toPatch(z.object(buildItemFields));
 export const zBuildQuery = z.object({ buildId: zId });
 export const zBuildCompare = z.object({ ids: z.string().min(1).max(400) });

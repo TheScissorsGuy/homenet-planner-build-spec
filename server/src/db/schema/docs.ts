@@ -29,7 +29,7 @@ export const journalEntries = sqliteTable(
     body: text().notNull(),
     ...timestamps,
   },
-  (t) => [index('journal_device_idx').on(t.deviceId)],
+  (t) => [index('journal_device_idx').on(t.deviceId), index('journal_project_idx').on(t.projectId)],
 );
 
 export const incidents = sqliteTable('incidents', {

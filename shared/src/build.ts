@@ -102,6 +102,8 @@ export interface BuildReport {
   findings: CompatFinding[];
   /** Totals of what's owned today (upgrade builds), to show the change. */
   baseline: BuildTotals | null;
+  /** Projects this build was sent to as a BOM, with the actual cost entered there so far. */
+  projects: Array<{ id: string; name: string; actualCents: number; pricedLines: number; lines: number }>;
 }
 
 // ---------------------------------------------------------------- inventory → compat items

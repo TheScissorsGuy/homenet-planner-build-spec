@@ -39,6 +39,8 @@ import { lintRoutes } from './modules/lint.js';
 import { mapRoutes } from './modules/network/map.js';
 import { catalogRoutes } from './modules/catalog.js';
 import { buildRoutes } from './modules/builds.js';
+import { projectRoutes } from './modules/projects.js';
+import { attachmentRoutes } from './modules/attachments.js';
 import { LintEngine } from './core/lint.js';
 import { registerBuiltinLintRules } from './lint/rules.js';
 
@@ -154,6 +156,8 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
       await api.register(mapRoutes);
       await api.register(catalogRoutes);
       await api.register(buildRoutes);
+      await api.register(projectRoutes);
+      await api.register(attachmentRoutes);
     },
     { prefix: '/api/v1' },
   );

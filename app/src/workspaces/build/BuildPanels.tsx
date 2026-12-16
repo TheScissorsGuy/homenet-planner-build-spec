@@ -58,9 +58,17 @@ function Stat({ label, children, sub }: { label: string; children: ReactNode; su
   );
 }
 
-export function TotalsPanel({ totals: t }: { totals: BuildTotals }) {
+export function TotalsPanel({
+  totals: t,
+  projects = [],
+}: {
+  totals: BuildTotals;
+  projects?: BuildReport['projects'];
+}) {
   const { units, display } = useApp();
   const cur = display?.currency ?? 'USD';
+  const actual = projects.reduce((s, p) => s + p.actualCents, 0);
+  const priced = projects.reduce((s, p) => s + p.pricedLines, 0);
   return (
     <Card>
       <CardHeader title="Totals" />
@@ -71,11 +79,19 @@ export function TotalsPanel({ totals: t }: { totals: BuildTotals }) {
             sub={
               t.unpricedLines
                 ? `${t.unpricedLines} line(s) without a price`
-                : 'Actual cost comes with project BOMs'
+                : 'Send the build to a project to track actual cost'
             }
           >
             {formatMoney(t.costCents, cur)}
           </Stat>
+          {projects.length ? (
+            <Stat
+              label="Actual cost"
+              sub={`${priced} of ${projects.reduce((s, p) => s + p.lines, 0)} BOM line(s) priced in ${projects.map((p) => p.name).join(', ')}`}
+            >
+              {formatMoney(actual, cur)}
+            </Stat>
+          ) : null}
           <Stat label="Energy" sub={`at ${display?.energyPricePerKwh ?? 0.15}/kWh, idle load`}>
             {formatMoney(t.energyMonthlyCents, cur)}/mo
           </Stat>

@@ -304,3 +304,95 @@ test('phase 4 build: catalog item with price, build, totals, compatibility fix, 
   expect(foreign, 'requests left the app origin').toEqual([]);
   expect(consoleErrors, 'console errors').toEqual([]);
 });
+
+test('phase 5 projects: send build, BOM status and cost, receipt, install, tasks, budget, timeline', async ({
+  page,
+  baseURL,
+}) => {
+  const foreign = trackForeignRequests(page, new URL(baseURL!).origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  // Part Picker: send the seeded garage build to a new project.
+  const project = `E2E garage ${Date.now().toString(36)}`;
+  await page.goto('/build/part-picker');
+  await page
+    .getByRole('navigation', { name: 'Builds' })
+    .getByRole('button', { name: /Garage cameras/ })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Garage cameras' })).toBeVisible();
+  await page.getByRole('button', { name: 'Build actions' }).click();
+  await page.getByRole('menuitem', { name: 'Send to a project as BOM' }).click();
+  await page.locator('#sp-project').selectOption('new');
+  await page.locator('#sp-name').fill(project);
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page).toHaveURL(/\/build\/projects\?project=/);
+  await expect(page.getByRole('heading', { name: project })).toBeVisible();
+
+  // BOM: every build line arrives as planned; mark the cameras received with an actual cost.
+  const cam = 'PoE bullet camera, 8 MP';
+  const bom = page.getByRole('table', { name: 'BOM' });
+  await expect(bom.getByRole('row', { name: new RegExp(cam) })).toBeVisible();
+  await page.getByLabel(`Status of ${cam}`).selectOption('received');
+  await expect(page.getByLabel(`Status of ${cam}`)).toHaveValue('received');
+  await page.getByRole('button', { name: `Edit ${cam}` }).click();
+  await page.locator('#bl-act').fill('80');
+  await page.locator('#bl-vendor').fill('E2E Supply');
+  // A receipt goes up as an attachment on the line.
+  await page.getByLabel('Attach a receipt').setInputFiles({
+    name: 'receipt.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Order 123: 4 cameras'),
+  });
+  await expect(page.getByRole('list', { name: 'Attachments' })).toContainText('receipt.txt');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(bom.getByRole('row', { name: new RegExp(cam) })).toContainText('$80.00');
+  await expect(bom.getByRole('row', { name: new RegExp(cam) })).toContainText('E2E Supply');
+
+  // Install 3 cameras into Inventory; the fourth goes to Spares.
+  const camRow = bom.getByRole('row', { name: new RegExp(cam) });
+  await camRow.getByRole('button', { name: 'Install' }).click();
+  await page.locator('#in-qty').fill('3');
+  const names = [1, 2, 3].map((i) => `${project.replace(/\s+/g, '-').toLowerCase()}-cam-${i}`);
+  for (const [i, n] of names.entries()) await page.getByLabel(`Name of device ${i + 1}`).fill(n);
+  await page.getByLabel('Move to Spares').check();
+  await page.getByRole('button', { name: 'Install 3' }).click();
+  await expect(page.getByTestId('install-result')).toContainText('Added 3 device(s) to Inventory.');
+  await expect(page.getByTestId('install-result')).toContainText('1 moved to Spares.');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByLabel(`Status of ${cam}`)).toHaveValue('installed');
+
+  // Tasks: two tasks, the second waiting on the first, then the Kanban board.
+  await page.getByRole('tab', { name: /Tasks/ }).click();
+  await page.getByRole('button', { name: 'Add task' }).click();
+  await page.locator('#tk-title').fill('E2E pull cable');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('button', { name: 'Add task' }).click();
+  await page.locator('#tk-title').fill('E2E mount cameras');
+  await page.locator('#tk-due').fill('2030-01-15');
+  await page.getByRole('dialog').getByLabel('E2E pull cable').check();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  const tasks = page.getByRole('list', { name: 'Tasks' });
+  await expect(tasks).toContainText('waiting on E2E pull cable');
+  await page.getByRole('button', { name: 'Kanban' }).click();
+  await expect(page.getByTestId('task-board')).toContainText('E2E mount cameras');
+
+  // Budget reflects the actual cost; the timeline draws the dated task.
+  await page.getByRole('tab', { name: 'Budget' }).click();
+  await expect(page.getByText('$320.00').first()).toBeVisible();
+  await page.getByRole('tab', { name: 'Timeline' }).click();
+  await expect(page.getByTestId('timeline')).toContainText('E2E mount cameras');
+
+  // The installed camera is a real Inventory device, pre-filled from the catalog.
+  await page.goto(`/inventory/devices?q=${names[0]}`);
+  await expect(page.getByRole('link', { name: names[0] })).toBeVisible();
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});

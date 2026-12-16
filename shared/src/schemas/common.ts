@@ -19,5 +19,15 @@ export const zErrorBody = z.object({
 });
 export type ErrorBody = z.infer<typeof zErrorBody>;
 
-/** Make every key optional for PATCH bodies while keeping validation rules. */
-export const toPatch = <T extends z.ZodRawShape>(schema: z.ZodObject<T>) => schema.partial();
+/**
+ * Make every key optional for PATCH bodies while keeping validation rules.
+ * Zod 4's `.partial()` keeps `.default()`s, so a key the client leaves out would be filled with
+ * its create-time default and overwrite the stored value (e.g. `tags: []`). Defaults are
+ * stripped first so an omitted key means "unchanged".
+ */
+export const toPatch = <T extends z.ZodRawShape>(schema: z.ZodObject<T>) => {
+  const shape = Object.fromEntries(
+    Object.entries(schema.shape).map(([k, f]) => [k, f instanceof z.ZodDefault ? f.unwrap() : f]),
+  ) as z.ZodRawShape;
+  return schema.extend(shape).partial() as unknown as ReturnType<z.ZodObject<T>['partial']>;
+};

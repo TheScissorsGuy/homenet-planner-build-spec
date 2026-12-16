@@ -45,6 +45,7 @@ const VlansPage = lazy(() => import('./network/VlansPage'));
 const MapPage = lazy(() => import('./network/map/MapPage'));
 const PartPickerPage = lazy(() => import('./build/PartPickerPage'));
 const CatalogPage = lazy(() => import('./build/CatalogPage'));
+const ProjectsPage = lazy(() => import('./build/projects/ProjectsPage'));
 
 let done = false;
 
@@ -154,9 +155,10 @@ export function registerBuiltins(): void {
     'projects',
     'Projects',
     {
-      phase: 5,
+      component: ProjectsPage,
       icon: Wrench,
       description: 'Goals, BOMs, budgets, tasks and the install flow into Inventory.',
+      keywords: ['bom', 'budget', 'tasks', 'kanban', 'gantt', 'install', 'purchase', 'receipt'],
     },
     20,
   );
@@ -458,6 +460,14 @@ export function registerBuiltins(): void {
     icon: Boxes,
     keywords: ['buy', 'shopping', 'upgrade', 'compatibility'],
     run: (c) => c.navigate('/build/part-picker'),
+  });
+  C.register({
+    id: 'cmd.project.new',
+    group: 'Actions',
+    label: 'New project',
+    icon: Wrench,
+    keywords: ['bom', 'budget', 'tasks', 'install'],
+    run: (c) => c.navigate('/build/projects?project=new'),
   });
   C.register({
     id: 'cmd.catalog.new',

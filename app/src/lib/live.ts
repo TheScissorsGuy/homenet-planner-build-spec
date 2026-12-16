@@ -16,7 +16,7 @@ const KEYS_BY_ENTITY: Record<string, string[]> = {
   rack: ['racks', 'device', 'map', 'build-report'],
   device: ['devices', 'device', 'services', ...NET, 'build-report'],
   interface: ['device', ...NET, 'build-report'],
-  link: ['device', ...NET],
+  link: ['device', 'links', ...NET],
   ip_assignment: ['device', ...NET],
   outlet: ['device'],
   iot_details: ['device', 'access', 'map', 'build-report'],
@@ -34,8 +34,16 @@ const KEYS_BY_ENTITY: Record<string, string[]> = {
   catalog_item: ['catalog', ...BUILD],
   catalog_price: ['catalog', ...BUILD],
   catalog_pack: ['catalog'],
-  build: BUILD,
+  build: [...BUILD, 'project'],
   build_item: BUILD,
+  project: ['projects', 'project'],
+  bom_line: ['projects', 'project', 'build-report'],
+  project_task: ['projects', 'project'],
+  task_dep: ['project'],
+  project_build: ['project'],
+  journal_entry: ['project'],
+  attachment: ['project', 'attachments'],
+  spare: ['project'],
 };
 const ALWAYS = ['audit', 'overview'];
 

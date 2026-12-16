@@ -168,5 +168,34 @@ export function buildReport(db: Db, buildId: string): BuildReport {
     options,
   };
   const { totals, findings } = checkBuild(ctx);
-  return { build, lines, owned, totals, findings, baseline };
+  return { build, lines, owned, totals, findings, baseline, projects: sentTo(db, build.id) };
+}
+
+/** Projects this build was sent to, with what has actually been spent on its lines there. */
+function sentTo(db: Db, buildId: string): BuildReport['projects'] {
+  const rows = db
+    .select({
+      id: s.projects.id,
+      name: s.projects.name,
+      qty: s.bomLines.qty,
+      actual: s.bomLines.actualCostCents,
+      status: s.bomLines.status,
+    })
+    .from(s.bomLines)
+    .innerJoin(s.projects, eq(s.projects.id, s.bomLines.projectId))
+    .where(eq(s.bomLines.buildId, buildId))
+    .all();
+  const out = new Map<string, BuildReport['projects'][number]>();
+  for (const r of rows) {
+    const p = out.get(r.id) ?? { id: r.id, name: r.name, actualCents: 0, pricedLines: 0, lines: 0 };
+    if (r.status !== 'returned') {
+      p.lines += 1;
+      if (r.actual != null) {
+        p.actualCents += r.actual * r.qty;
+        p.pricedLines += 1;
+      }
+    }
+    out.set(r.id, p);
+  }
+  return [...out.values()];
 }

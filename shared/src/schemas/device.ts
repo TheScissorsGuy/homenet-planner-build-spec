@@ -10,7 +10,7 @@ import {
   LINK_STATUSES,
   PORT_FACES,
 } from '../enums.js';
-import { zId, zIsoDate, zMac, zNullableStr, zTags } from './common.js';
+import { zId, zIsoDate, zMac, zNullableStr, zTags, toPatch } from './common.js';
 
 export const zInterfaceInput = z.object({
   name: z.string().trim().min(1).max(40),
@@ -27,7 +27,7 @@ export const zInterfaceInput = z.object({
 export type InterfaceInput = z.infer<typeof zInterfaceInput>;
 
 export const zInterfaceCreate = zInterfaceInput.extend({ deviceId: zId });
-export const zInterfaceUpdate = zInterfaceInput.partial();
+export const zInterfaceUpdate = toPatch(zInterfaceInput);
 
 const deviceFields = {
   name: z.string().trim().min(1).max(80),
@@ -78,7 +78,7 @@ export const zDeviceCreate = z.object({
 });
 export type DeviceCreate = z.input<typeof zDeviceCreate>;
 
-export const zDeviceUpdate = z.object(deviceFields).partial();
+export const zDeviceUpdate = toPatch(z.object(deviceFields));
 export type DeviceUpdate = z.input<typeof zDeviceUpdate>;
 
 export const zDeviceBulk = z.object({
@@ -144,4 +144,4 @@ export const zLinkCreate = z.object({
   status: z.enum(LINK_STATUSES).default('installed'),
   notes: zNullableStr(2000),
 });
-export const zLinkUpdate = zLinkCreate.omit({ siteId: true }).partial();
+export const zLinkUpdate = toPatch(zLinkCreate.omit({ siteId: true }));

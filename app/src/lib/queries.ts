@@ -34,6 +34,11 @@ import type {
   CatalogListItem,
   CatalogPackRow,
   CatalogPrice,
+  Attachment,
+  ProjectDetail,
+  ProjectListItem,
+  UserDirectoryEntry,
+  Link,
 } from '@homenet/shared';
 import { api } from './api';
 
@@ -74,7 +79,17 @@ export const qk = {
   packs: ['catalog', 'packs'] as const,
   builds: (siteId: string) => ['builds', siteId] as const,
   buildReport: (id: string) => ['build-report', id] as const,
+  // Phase 5 (projects)
+  projects: (siteId: string) => ['projects', siteId] as const,
+  projectSpend: (siteId: string) => ['projects', 'spend', siteId] as const,
+  project: (id: string) => ['project', id] as const,
+  attachments: (ownerType: string, ownerId: string) => ['attachments', ownerType, ownerId] as const,
+  userDirectory: ['users', 'directory'] as const,
+  links: (siteId: string) => ['links', siteId] as const,
 };
+
+/** What a project, BOM, task, journal or attachment write should refresh in this tab. */
+export const PROJECT_KEYS = [['projects'], ['project'], ['attachments'], ['build-report']];
 
 /** What a catalog or build write should refresh in this tab. */
 export const BUILD_KEYS = [['catalog'], ['builds'], ['build-report']];
@@ -233,6 +248,38 @@ export const useBuildReport = (id?: string) =>
     queryFn: () => api.get<BuildReport>(`/builds/${id}/report`),
     enabled: !!id,
     placeholderData: (prev) => (prev?.build.id === id ? prev : undefined),
+  });
+
+export const useProjects = (siteId?: string) =>
+  useQuery(siteQuery<ProjectListItem[]>(qk.projects(siteId ?? ''), '/projects', siteId));
+export const useProjectSpend = (siteId?: string) =>
+  useQuery(
+    siteQuery<Array<{ year: number; actualCents: number }>>(
+      qk.projectSpend(siteId ?? ''),
+      '/projects/spend',
+      siteId,
+    ),
+  );
+export const useProject = (id?: string) =>
+  useQuery({
+    queryKey: qk.project(id ?? ''),
+    queryFn: () => api.get<ProjectDetail>(`/projects/${id}`),
+    enabled: !!id,
+    placeholderData: (prev) => (prev?.project.id === id ? prev : undefined),
+  });
+export const useAttachments = (ownerType: string, ownerId?: string) =>
+  useQuery({
+    queryKey: qk.attachments(ownerType, ownerId ?? ''),
+    queryFn: () => api.get<Attachment[]>('/attachments', { ownerType, ownerId }),
+    enabled: !!ownerId,
+  });
+export const useLinks = (siteId?: string) =>
+  useQuery(siteQuery<Link[]>(qk.links(siteId ?? ''), '/links', siteId));
+export const useUserDirectory = () =>
+  useQuery({
+    queryKey: qk.userDirectory,
+    queryFn: () => api.get<UserDirectoryEntry[]>('/users/directory'),
+    staleTime: 60_000,
   });
 
 export const useDevice = (id: string) =>

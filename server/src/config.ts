@@ -7,6 +7,8 @@ export interface Config {
   dataDir: string;
   dbFile: string;
   uploadsDir: string;
+  /** Largest upload accepted, in bytes (UPLOAD_MAX_MB, default 25). */
+  uploadMaxBytes: number;
   migrationsDir: string;
   staticDir: string | null;
   /** Folder of built-in catalog packs (*.json), loaded on every boot. */
@@ -31,6 +33,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     dataDir,
     dbFile: env.DB_FILE ?? path.join(dataDir, 'homenet.db'),
     uploadsDir: path.join(dataDir, 'uploads'),
+    uploadMaxBytes: Math.max(1, Number(env.UPLOAD_MAX_MB ?? 25) || 25) * 1024 * 1024,
     // In dev this file is src/config.ts; in the bundle it's dist/index.js. Both sit one level below server/.
     migrationsDir: env.MIGRATIONS_DIR ?? path.resolve(here, '..', 'drizzle'),
     // Same depth from src/ (dev), dist/ (local build) and /app/server/dist (image): the repo's catalog/.

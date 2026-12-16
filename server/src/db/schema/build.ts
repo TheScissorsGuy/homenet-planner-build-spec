@@ -95,13 +95,21 @@ export const bomLines = sqliteTable(
     actualCostCents: integer(),
     vendor: text(),
     orderNo: text(),
+    url: text(),
     /** planned | ordered | shipped | received | installed | returned */
     status: text().notNull().default('planned'),
     roomId: text(),
     rackId: text(),
-    /** Set by the install flow when this line became an inventory device. */
-    deviceId: text(),
-    receiptAttachmentId: text(),
+    /** The build this line was sent from, if any. */
+    buildId: text().references(() => builds.id, { onDelete: 'set null' }),
+    orderedAt: text(),
+    expectedAt: text(),
+    receivedAt: text(),
+    /** Install flow: units turned into devices (or used) and units moved to Spares. Receipts are attachments. */
+    installedQty: integer().notNull().default(0),
+    sparesQty: integer().notNull().default(0),
+    installedDeviceIds: json<string[]>().notNull().default([]),
+    notes: text(),
     ...timestamps,
   },
   (t) => [index('bom_lines_project_idx').on(t.projectId)],

@@ -32,6 +32,14 @@ function deviceSite(tx: DbTx, deviceId: unknown): string | null {
   return d?.siteId ?? null;
 }
 
+function projectSite(tx: DbTx, projectId: unknown): string | null {
+  if (typeof projectId !== 'string') return null;
+  return (
+    tx.select({ siteId: s.projects.siteId }).from(s.projects).where(eq(s.projects.id, projectId)).get()
+      ?.siteId ?? null
+  );
+}
+
 export const ENTITIES = {
   site: {
     table: s.sites,
@@ -194,6 +202,44 @@ export const ENTITIES = {
         .where(eq(s.builds.id, str(r.buildId)))
         .get()?.siteId ?? null,
     url: (r) => `/build/part-picker?build=${str(r.buildId)}`,
+  },
+  project: {
+    table: s.projects,
+    label: (r) => str(r.name),
+    search: (r) => ({ title: str(r.name), body: join('Project', r.status, r.goal, r.tags, r.notes) }),
+    url: (r) => `/build/projects?project=${str(r.id)}`,
+  },
+  bom_line: {
+    table: s.bomLines,
+    label: (r) => str(r.description) || `BOM line ${str(r.id).slice(-6)}`,
+    siteOf: (r, tx) => projectSite(tx, r.projectId),
+    url: (r) => `/build/projects?project=${str(r.projectId)}&tab=bom`,
+  },
+  project_task: {
+    table: s.projectTasks,
+    label: (r) => str(r.title),
+    siteOf: (r, tx) => projectSite(tx, r.projectId),
+    search: (r) => ({ title: str(r.title), body: join('Task', r.status, r.notes) }),
+    url: (r) => `/build/projects?project=${str(r.projectId)}&tab=tasks`,
+  },
+  journal_entry: {
+    table: s.journalEntries,
+    label: (r) => `Journal ${str(r.date)}`,
+    search: (r) => ({ title: `Journal ${str(r.date)}`, body: str(r.body).slice(0, 2000) }),
+    url: (r) =>
+      r.projectId
+        ? `/build/projects?project=${str(r.projectId)}&tab=notes`
+        : `/inventory/devices/${str(r.deviceId)}`,
+  },
+  attachment: { table: s.attachments, label: (r) => str(r.filename) },
+  spare: {
+    table: s.spares,
+    label: (r) => str(r.description),
+    search: (r) => ({
+      title: str(r.description),
+      body: join('Spare', `qty ${str(r.qty)}`, r.location, r.notes),
+    }),
+    url: () => `/inventory/spares`,
   },
   user: { table: s.users, label: (r) => str(r.username), siteOf: () => null },
   saved_view: { table: s.savedViews, label: (r) => str(r.name), siteOf: () => null },

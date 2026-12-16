@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ROOM_KINDS } from '../enums.js';
-import { zId, zNullableStr } from './common.js';
+import { zId, zNullableStr, toPatch } from './common.js';
 
 export const zSiteCreate = z.object({
   name: z.string().trim().min(1).max(80),
@@ -8,7 +8,7 @@ export const zSiteCreate = z.object({
   timezone: zNullableStr(60),
   notes: zNullableStr(5000),
 });
-export const zSiteUpdate = zSiteCreate.partial();
+export const zSiteUpdate = toPatch(zSiteCreate);
 export type SiteCreate = z.infer<typeof zSiteCreate>;
 
 export const zFloorCreate = z.object({
@@ -19,7 +19,7 @@ export const zFloorCreate = z.object({
   ceilingHeightMm: z.number().int().positive().default(2440),
   notes: zNullableStr(5000),
 });
-export const zFloorUpdate = zFloorCreate.omit({ siteId: true }).partial();
+export const zFloorUpdate = toPatch(zFloorCreate.omit({ siteId: true }));
 
 export const zRoomCreate = z.object({
   siteId: zId,
@@ -29,7 +29,7 @@ export const zRoomCreate = z.object({
   ceilingHeightMm: z.number().int().positive().nullish(),
   notes: zNullableStr(5000),
 });
-export const zRoomUpdate = zRoomCreate.omit({ siteId: true }).partial();
+export const zRoomUpdate = toPatch(zRoomCreate.omit({ siteId: true }));
 
 export const zRackCreate = z.object({
   siteId: zId,
@@ -40,4 +40,4 @@ export const zRackCreate = z.object({
   maxWeightG: z.number().int().positive().nullish(),
   notes: zNullableStr(5000),
 });
-export const zRackUpdate = zRackCreate.omit({ siteId: true }).partial();
+export const zRackUpdate = toPatch(zRackCreate.omit({ siteId: true }));

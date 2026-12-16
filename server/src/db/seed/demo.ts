@@ -14,6 +14,7 @@ import {
   type InterfaceInput,
   type VlanRole,
 } from '@homenet/shared';
+import { desc, eq } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { mutate, type Mutator } from '../../core/mutate.js';
 import { putSetting } from '../../modules/misc.js';
@@ -836,7 +837,8 @@ export function seedDemo(db: Db): void {
     dep(dockerVm, dhcp, 'optional');
     dep(wireguard, unbound, 'optional');
 
-    seedDemoBuilds(m, { siteId, rackId: rack.id, coreId: core.device.id, vlans: V });
+    const builds = seedDemoBuilds(m, { siteId, rackId: rack.id, coreId: core.device.id, vlans: V });
+    if (builds) seedDemoProjects(m, { siteId, garageBuildId: builds.garageId, g: builds.g, rooms: R });
     seedNote(m);
   });
 }
@@ -848,7 +850,7 @@ export function seedDemo(db: Db): void {
 function seedDemoBuilds(
   m: Mutator,
   ctx: { siteId: string; rackId: string; coreId: string; vlans: Record<number, string> },
-): void {
+): { garageId: string; g: (key: string) => string | undefined } | null {
   const items = new Map(
     m.tx
       .select({ id: s.catalogItems.id, packId: s.catalogItems.packId, key: s.catalogItems.packItemKey })
@@ -857,7 +859,7 @@ function seedDemoBuilds(
       .map((r) => [`${r.packId}/${r.key}`, r.id]),
   );
   const g = (key: string) => items.get(`core.generic/${key}`);
-  if (!g('switch-8-poe')) return;
+  if (!g('switch-8-poe')) return null;
   const line = (buildId: string, key: string | undefined, extra: Record<string, unknown> = {}) => {
     if (key) m.create('build_item', { buildId, catalogItemId: key, qty: 1, ...extra });
   };
@@ -887,6 +889,185 @@ function seedDemoBuilds(
   line(tenGig.id, g('nic-10g-sfp'));
   line(tenGig.id, g('dac-1m'), { qty: 2 });
   line(tenGig.id, g('ups-1500-rack'), { rackId: ctx.rackId });
+  return { garageId: garage.id, g };
+}
+
+/**
+ * Two projects: the garage cameras build in flight (some parts ordered or received, tasks with
+ * dependencies, a journal entry), and last year's finished Wi-Fi refresh, so spend per year has history.
+ * Dates are relative to today so the timeline always has something current.
+ */
+function seedDemoProjects(
+  m: Mutator,
+  ctx: {
+    siteId: string;
+    garageBuildId: string;
+    g: (key: string) => string | undefined;
+    rooms: Record<'garage' | 'closet', string>;
+  },
+): void {
+  const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const price = (itemId: string | undefined) =>
+    itemId
+      ? (m.tx
+          .select({ c: s.catalogPrices.priceCents })
+          .from(s.catalogPrices)
+          .where(eq(s.catalogPrices.itemId, itemId))
+          .orderBy(desc(s.catalogPrices.observedAt))
+          .get()?.c ?? null)
+      : null;
+
+  const garage = m.create<{ id: string; name: string }>('project', {
+    siteId: ctx.siteId,
+    name: 'Garage cameras',
+    goal: 'Cover the garage and driveway with four PoE cameras recording to a local NVR, on the isolated camera VLAN.',
+    status: 'ordered',
+    startDate: day(-10),
+    dueDate: day(14),
+    budgetCents: 120_000,
+    tags: ['cameras', 'security'],
+    branchId: null,
+    notes:
+      '## Plan\n\n- Cameras on **VLAN 50**, no internet.\n- NVR in the closet, recordings kept 30 days.\n- Cable through the attic, one drop per camera.',
+  });
+  m.tx.insert(s.projectBuilds).values({ projectId: garage.id, buildId: ctx.garageBuildId }).run();
+  const bom = (key: string, extra: Record<string, unknown>) => {
+    const id = ctx.g(key);
+    if (!id) return null;
+    return m.create<{ id: string }>('bom_line', {
+      projectId: garage.id,
+      catalogItemId: id,
+      buildId: ctx.garageBuildId,
+      qty: 1,
+      estCostCents: price(id),
+      status: 'planned',
+      ...extra,
+    });
+  };
+  const shop = 'Local Network Supply';
+  bom('switch-8-poe', {
+    status: 'received',
+    vendor: shop,
+    orderNo: 'LNS-20418',
+    actualCostCents: 15_999,
+    orderedAt: day(-8),
+    receivedAt: day(-5),
+    roomId: ctx.rooms.closet,
+  });
+  bom('cam-poe-4k', {
+    qty: 4,
+    status: 'received',
+    vendor: shop,
+    orderNo: 'LNS-20418',
+    actualCostCents: 8_499,
+    orderedAt: day(-8),
+    receivedAt: day(-5),
+    roomId: ctx.rooms.garage,
+  });
+  bom('nvr-8ch', {
+    status: 'shipped',
+    vendor: 'CamStore',
+    orderNo: 'CS-7731',
+    actualCostCents: 21_900,
+    orderedAt: day(-6),
+    expectedAt: day(2),
+    roomId: ctx.rooms.closet,
+  });
+  bom('hdd-8tb-nas', { qty: 2, notes: 'One for recordings, one spare' });
+  bom('cat6-bulk-305', {
+    status: 'received',
+    vendor: shop,
+    actualCostCents: 11_500,
+    orderedAt: day(-8),
+    receivedAt: day(-5),
+    notes: 'Run from the closet to the garage',
+  });
+  bom('wifi-plug-cloud', { notes: 'Floodlight plug' });
+  m.create('bom_line', {
+    projectId: garage.id,
+    description: 'Velcro ties and cable clips',
+    qty: 1,
+    estCostCents: 1_500,
+    status: 'planned',
+  });
+
+  const task = (title: string, extra: Record<string, unknown>, deps: string[] = []) => {
+    const t = m.create<{ id: string }>('project_task', { projectId: garage.id, title, links: [], ...extra });
+    for (const d of deps) m.tx.insert(s.taskDeps).values({ taskId: t.id, dependsOnTaskId: d }).run();
+    return t.id;
+  };
+  const pull = task('Pull Cat6 from the closet to the garage', {
+    status: 'done',
+    sort: 0,
+    startDate: day(-4),
+    dueDate: day(-2),
+    links: [{ entityType: 'room', entityId: ctx.rooms.garage }],
+  });
+  const mount = task(
+    'Mount and aim the four cameras',
+    { status: 'doing', sort: 1, startDate: day(-1), dueDate: day(3) },
+    [pull],
+  );
+  const nvr = task('Set up the NVR and recording schedule', { sort: 2, startDate: day(3), dueDate: day(5) }, [
+    mount,
+  ]);
+  task(
+    'Check cameras on VLAN 50 cannot reach the internet',
+    {
+      sort: 3,
+      dueDate: day(6),
+      rollback:
+        'If a camera needs a firmware update, allow it to the vendor host for an hour, then remove the exception.',
+    },
+    [nvr],
+  );
+  task('Label both ends of each run', { sort: 4 });
+  m.create('journal_entry', {
+    siteId: ctx.siteId,
+    projectId: garage.id,
+    deviceId: null,
+    date: day(-2),
+    body: 'Pulled four runs through the attic. The run to the driveway corner is about **24 m**; left a 1 m service loop at each end.',
+  });
+
+  // Last year's finished project, so spend per year has two years.
+  const lastYear = new Date().getUTCFullYear() - 1;
+  const wifi = m.create<{ id: string }>('project', {
+    siteId: ctx.siteId,
+    name: 'Wi-Fi refresh',
+    goal: 'Replace the ISP router Wi-Fi with ceiling-mounted access points.',
+    status: 'done',
+    startDate: `${lastYear}-04-01`,
+    dueDate: `${lastYear}-04-20`,
+    budgetCents: 60_000,
+    tags: ['wifi'],
+    branchId: null,
+    notes: null,
+  });
+  const apId = ctx.g('ap-wifi6');
+  m.create('bom_line', {
+    projectId: wifi.id,
+    catalogItemId: apId ?? null,
+    description: apId ? null : 'Wi-Fi 6 access point',
+    qty: 2,
+    estCostCents: price(apId) ?? 12_900,
+    actualCostCents: 11_900,
+    vendor: 'Local Network Supply',
+    status: 'installed',
+    installedQty: 2,
+    orderedAt: `${lastYear}-04-02`,
+    receivedAt: `${lastYear}-04-05`,
+  });
+  m.create('bom_line', {
+    projectId: wifi.id,
+    description: 'Ceiling mounts and patch cords',
+    qty: 1,
+    estCostCents: 4_000,
+    actualCostCents: 3_650,
+    status: 'installed',
+    installedQty: 1,
+    orderedAt: `${lastYear}-04-02`,
+  });
 }
 
 /** Leave a breadcrumb in the audit log explaining where the data came from. */

@@ -14,6 +14,7 @@ import {
   Pencil,
   Plus,
   Printer,
+  Send,
   Settings2,
   Trash2,
   Wand2,
@@ -46,6 +47,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/compo
 import { Badge, Card, CardHeader, Spinner } from '@/components/ui/misc';
 import { EmptyState, ErrorBox, Field, PageHeader } from '@/components/common/common';
 import { CatalogPicker, ItemBadges, useCatalogMutation } from './CatalogDialogs';
+import { SendToProjectDialog } from './projects/SendToProject';
 import { CompareBuildsDialog, FindingsPanel, SizingDialog, TotalsPanel, UpgradePanel } from './BuildPanels';
 import { specSummary } from './specs';
 
@@ -134,6 +136,7 @@ type Panel =
   | { kind: 'settings' }
   | { kind: 'sizing' }
   | { kind: 'delete' }
+  | { kind: 'send' }
   | null;
 
 function BuildEditor({ buildId }: { buildId: string }) {
@@ -208,6 +211,9 @@ function BuildEditor({ buildId }: { buildId: string }) {
                 <>
                   <MenuItem onSelect={() => setPanel({ kind: 'settings' })}>
                     <Settings2 /> Name, notes & checks
+                  </MenuItem>
+                  <MenuItem onSelect={() => setPanel({ kind: 'send' })}>
+                    <Send /> Send to a project as BOM
                   </MenuItem>
                   <MenuItem
                     onSelect={() =>
@@ -341,7 +347,7 @@ function BuildEditor({ buildId }: { buildId: string }) {
         </div>
         <div className="space-y-4 print:mt-4 print:break-inside-avoid">
           <FindingsPanel report={r} onFix={onFix} onFocus={setFocus} />
-          <TotalsPanel totals={r.totals} />
+          <TotalsPanel totals={r.totals} projects={r.projects} />
           {b.kind === 'upgrade' ? <UpgradePanel report={r} /> : null}
         </div>
       </div>
@@ -374,6 +380,7 @@ function BuildEditor({ buildId }: { buildId: string }) {
           onFind={(category) => setPanel({ kind: 'pick', category })}
         />
       ) : null}
+      {panel?.kind === 'send' ? <SendToProjectDialog build={b} onClose={() => setPanel(null)} /> : null}
       {panel?.kind === 'delete' ? (
         <DeleteBuildDialog
           build={b}

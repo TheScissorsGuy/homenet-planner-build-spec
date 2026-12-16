@@ -7,6 +7,8 @@ import { eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import type { DbTx } from './mutate.js';
 import * as s from '../db/schema/index.js';
+import { todayIso, zPowerSettings, type PowerSettings } from '@homenet/shared';
+import { getSetting } from '../modules/misc.js';
 
 export type DeviceRow = typeof s.devices.$inferSelect;
 export type InterfaceRow = typeof s.interfaces.$inferSelect;
@@ -29,6 +31,14 @@ export type RouteRow = typeof s.cableRoutes.$inferSelect;
 export type ConduitRow = typeof s.conduits.$inferSelect;
 export type RiserRow = typeof s.risers.$inferSelect;
 export type PlanPathRow = typeof s.planPaths.$inferSelect;
+export type RackItemRow = typeof s.rackItems.$inferSelect;
+export type SpareRow = typeof s.spares.$inferSelect;
+export type UpsRow = typeof s.upses.$inferSelect;
+/** The catalog fields the snapshot needs for devices that reference an item. */
+export type CatalogRef = Pick<
+  typeof s.catalogItems.$inferSelect,
+  'id' | 'category' | 'name' | 'vendor' | 'model' | 'specs'
+>;
 
 export interface SiteSnapshot {
   siteId: string;
@@ -53,6 +63,14 @@ export interface SiteSnapshot {
   conduits: ConduitRow[];
   risers: RiserRow[];
   planPaths: PlanPathRow[];
+  rackItems: RackItemRow[];
+  spares: SpareRow[];
+  upses: UpsRow[];
+  /** Catalog items referenced by the site's devices, rack items and spares. */
+  catalog: Map<string, CatalogRef>;
+  power: PowerSettings;
+  /** Today's date (YYYY-MM-DD), fixed for one snapshot so lifecycle rules are consistent. */
+  today: string;
 
   device: Map<string, DeviceRow>;
   iface: Map<string, InterfaceRow>;
@@ -124,7 +142,41 @@ export function loadSnapshot(db: Db | DbTx, siteId: string): SiteSnapshot {
     conduits: db.select().from(s.conduits).where(eq(s.conduits.siteId, siteId)).all(),
     risers: db.select().from(s.risers).where(eq(s.risers.siteId, siteId)).all(),
     planPaths: db.select().from(s.planPaths).where(eq(s.planPaths.siteId, siteId)).all(),
+    ...phase7Rows(db, siteId, devices),
   });
+}
+
+function phase7Rows(db: Db | DbTx, siteId: string, devices: DeviceRow[]) {
+  const rackItems = db.select().from(s.rackItems).where(eq(s.rackItems.siteId, siteId)).all();
+  const spares = db.select().from(s.spares).where(eq(s.spares.siteId, siteId)).all();
+  const upses = db.select().from(s.upses).where(eq(s.upses.siteId, siteId)).all();
+  const ids = [
+    ...new Set(
+      [...devices, ...rackItems, ...spares].map((r) => r.catalogItemId).filter((x): x is string => !!x),
+    ),
+  ];
+  const catalog = ids.length
+    ? db
+        .select({
+          id: s.catalogItems.id,
+          category: s.catalogItems.category,
+          name: s.catalogItems.name,
+          vendor: s.catalogItems.vendor,
+          model: s.catalogItems.model,
+          specs: s.catalogItems.specs,
+        })
+        .from(s.catalogItems)
+        .where(inArray(s.catalogItems.id, ids))
+        .all()
+    : [];
+  return {
+    rackItems,
+    spares,
+    upses,
+    catalogRows: catalog,
+    power: zPowerSettings.parse(getSetting(db as Db, 'global', 'power') ?? {}),
+    today: todayIso(),
+  };
 }
 
 type SnapshotRows = Pick<
@@ -148,7 +200,12 @@ type SnapshotRows = Pick<
   | 'rooms'
   | 'floors'
 > &
-  Partial<Pick<SiteSnapshot, 'routes' | 'conduits' | 'risers' | 'planPaths'>>;
+  Partial<
+    Pick<
+      SiteSnapshot,
+      'routes' | 'conduits' | 'risers' | 'planPaths' | 'rackItems' | 'spares' | 'upses' | 'power' | 'today'
+    >
+  > & { catalogRows?: CatalogRef[] };
 
 /** Index raw rows. Exported so tests can build a snapshot without a database. */
 export function buildSnapshot(rows: SnapshotRows): SiteSnapshot {
@@ -161,9 +218,16 @@ export function buildSnapshot(rows: SnapshotRows): SiteSnapshot {
     }
   }
   const routes = rows.routes ?? [];
+  const { catalogRows, ...rest } = rows;
   return {
-    ...rows,
+    ...rest,
     routes,
+    rackItems: rows.rackItems ?? [],
+    spares: rows.spares ?? [],
+    upses: rows.upses ?? [],
+    catalog: new Map((catalogRows ?? []).map((c) => [c.id, c])),
+    power: rows.power ?? zPowerSettings.parse({}),
+    today: rows.today ?? todayIso(),
     conduits: rows.conduits ?? [],
     risers: rows.risers ?? [],
     planPaths: rows.planPaths ?? [],

@@ -78,6 +78,9 @@ export interface Device extends Timestamps {
   rackU: number | null;
   rackUnits: number | null;
   rackFace: 'front' | 'rear' | null;
+  depthMm: number | null;
+  weightG: number | null;
+  critical: boolean;
   powerIdleW: number | null;
   powerMaxW: number | null;
   poeClass: number | null;
@@ -88,6 +91,7 @@ export interface Device extends Timestamps {
   purchasePriceCents: number | null;
   warrantyUntil: string | null;
   eolDate: string | null;
+  replaceOn: string | null;
   tags: string[];
   photo: string | null;
   credentialRef: string | null;
@@ -165,6 +169,7 @@ export interface Outlet extends Timestamps {
   sourceId: string | null;
   label: string;
   deviceId: string | null;
+  battery: boolean;
   roomId: string | null;
 }
 

@@ -33,16 +33,27 @@ function demo() {
 }
 
 describe('lint on the demo seed', () => {
-  it('finds exactly the four planted problems', () => {
+  it('finds exactly the nine planted problems', () => {
     const { lint } = demo();
     const r = lint();
     expect(r.findings.map((f) => f.ruleId).sort()).toEqual([
       'cable.near-power',
+      'cable.one-ended',
       'iot.cloud-no-internet',
       'ip.static-in-pool',
+      'lifecycle.eol',
+      'lifecycle.warranty',
+      'power.no-ups',
+      'spares.low',
       'trunk.mismatch',
     ]);
-    expect(r.counts).toMatchObject({ error: 1, warning: 3, info: 0 });
+    expect(r.counts).toMatchObject({ error: 1, warning: 6, info: 2 });
+    expect(r.findings.find((f) => f.ruleId === 'power.no-ups')!.message).toBe(
+      'ha-green is on UPS-8 (surge), a surge-only outlet',
+    );
+    expect(r.findings.find((f) => f.ruleId === 'cable.one-ended')!.message).toBe(
+      'Cable R-08 stops at pp-01 08',
+    );
     expect(r.findings.find((f) => f.ruleId === 'cable.near-power')!.message).toContain('R-01');
     expect(r.rules.length).toBeGreaterThanOrEqual(25);
     const trunk = r.findings.find((f) => f.ruleId === 'trunk.mismatch')!;

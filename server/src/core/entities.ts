@@ -164,6 +164,13 @@ export const ENTITIES = {
     url: () => `/network/vlans?tab=schedules`,
   },
   outlet: { table: s.outlets, label: (r) => str(r.label), url: () => `/inventory/power` },
+  ups: { table: s.upses, label: () => 'UPS details', url: () => `/inventory/power` },
+  pdu: { table: s.pdus, label: () => 'PDU details', url: () => `/inventory/power` },
+  rack_item: {
+    table: s.rackItems,
+    label: (r) => str(r.label) || `${str(r.kind).replace('_', ' ')} (U${str(r.rackU)})`,
+    url: () => `/build/racks`,
+  },
   catalog_item: {
     table: s.catalogItems,
     label: (r) => str(r.name),

@@ -137,6 +137,8 @@ export const zOutletCreate = z.object({
   sourceId: zId.nullish(),
   deviceId: zId.nullish(),
   roomId: zId.nullish(),
+  /** UPS outlets: false for surge-only outlets that don't run on battery. */
+  battery: z.boolean().default(true),
 });
 export const zOutletUpdate = toPatch(zOutletCreate.omit({ siteId: true }));
 

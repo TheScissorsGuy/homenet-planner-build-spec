@@ -35,6 +35,11 @@ export const devices = sqliteTable(
     rackU: integer(),
     rackUnits: integer(),
     rackFace: text(),
+    /** Mounted depth (mm) and weight (g); null = take them from the catalog item. */
+    depthMm: integer(),
+    weightG: integer(),
+    /** Must stay up in a power cut (flagged when not on a UPS battery outlet). */
+    critical: integer({ mode: 'boolean' }).notNull().default(false),
     powerIdleW: real(),
     powerMaxW: real(),
     poeClass: integer(),
@@ -45,6 +50,7 @@ export const devices = sqliteTable(
     purchasePriceCents: integer(),
     warrantyUntil: text(),
     eolDate: text(),
+    replaceOn: text(),
     tags: tags(),
     photo: text(),
     credentialRef: text(),

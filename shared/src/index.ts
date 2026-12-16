@@ -22,3 +22,8 @@ export * from './schemas/project.js';
 export * from './project.js';
 export * from './schemas/floorplan.js';
 export * from './floorplan.js';
+export * from './rack.js';
+export * from './power.js';
+export * from './lifecycle.js';
+export * from './schemas/power.js';
+export * from './types-rack.js';

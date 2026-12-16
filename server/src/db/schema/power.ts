@@ -1,6 +1,7 @@
 import { index, integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { devices } from './inventory.js';
-import { rooms, sites } from './place.js';
+import { racks, rooms, sites } from './place.js';
+import { catalogItems } from './catalog.js';
 import { pk, timestamps } from './_helpers.js';
 
 export const upses = sqliteTable('ups', {
@@ -40,6 +41,8 @@ export const outlets = sqliteTable(
     sourceId: text(),
     label: text().notNull(),
     deviceId: text().references(() => devices.id, { onDelete: 'set null' }),
+    /** UPS outlets: false for surge-only outlets that don't run on battery. */
+    battery: integer({ mode: 'boolean' }).notNull().default(true),
     roomId: text().references(() => rooms.id, { onDelete: 'set null' }),
     /** Position on the room's floor plan (mm). */
     posX: real(),
@@ -47,4 +50,29 @@ export const outlets = sqliteTable(
     ...timestamps,
   },
   (t) => [index('outlets_device_idx').on(t.deviceId)],
+);
+
+/** A rack accessory that takes space but isn't a device: blank, shelf, cable manager, fan tray. */
+export const rackItems = sqliteTable(
+  'rack_items',
+  {
+    id: pk(),
+    siteId: text()
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    rackId: text()
+      .notNull()
+      .references(() => racks.id, { onDelete: 'cascade' }),
+    kind: text().notNull().default('blank'),
+    label: text(),
+    catalogItemId: text().references(() => catalogItems.id, { onDelete: 'set null' }),
+    rackU: integer().notNull(),
+    rackUnits: integer().notNull().default(1),
+    rackFace: text().notNull().default('front'),
+    depthMm: integer(),
+    weightG: integer(),
+    notes: text(),
+    ...timestamps,
+  },
+  (t) => [index('rack_items_rack_idx').on(t.rackId)],
 );

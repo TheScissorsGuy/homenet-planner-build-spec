@@ -297,13 +297,17 @@ export function takeoffFor(
  * lines that are still planned and untouched, adds new ones, and removes planned ones that dropped out.
  * Lines already ordered or installed are never changed.
  */
+/** takeoffKey prefix of BOM lines added from Lifecycle as replacements (see modules/power.ts). */
+export const REPLACE_KEY = 'replace:';
+
 function pushTakeoff(m: Mutator, projectId: string, t: Takeoff) {
   const existing = m.tx
     .select()
     .from(s.bomLines)
     .where(eq(s.bomLines.projectId, projectId))
     .all()
-    .filter((l) => l.takeoffKey);
+    // Replacement lines from Lifecycle reuse the key column with a "replace:" prefix; leave them be.
+    .filter((l) => l.takeoffKey && !l.takeoffKey.startsWith(REPLACE_KEY));
   const untouched = (l: (typeof existing)[number]) =>
     l.status === 'planned' && l.installedQty === 0 && l.sparesQty === 0;
   let added = 0;

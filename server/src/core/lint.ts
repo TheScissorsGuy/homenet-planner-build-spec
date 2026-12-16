@@ -73,6 +73,10 @@ export function refUrl(
       return '/build/racks';
     case 'link':
       return '/inventory/cabling';
+    case 'rack_item':
+      return '/build/racks';
+    case 'spare':
+      return '/inventory/spares';
     default:
       return null;
   }

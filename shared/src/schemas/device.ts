@@ -56,6 +56,11 @@ const deviceFields = {
   rackU: z.number().int().min(1).max(60).nullish(),
   rackUnits: z.number().int().min(1).max(20).nullish(),
   rackFace: z.enum(RACK_FACES).nullish(),
+  /** Mounted depth (mm) and weight (g); null falls back to the catalog item's specs. */
+  depthMm: z.number().int().min(1).max(2_000).nullish(),
+  weightG: z.number().int().min(0).max(500_000).nullish(),
+  /** Must stay up in a power cut: flagged when it isn't on a UPS battery outlet. */
+  critical: z.boolean().default(false),
   powerIdleW: z.number().nonnegative().nullish(),
   powerMaxW: z.number().nonnegative().nullish(),
   poeClass: z.number().int().min(0).max(8).nullish(),
@@ -65,6 +70,8 @@ const deviceFields = {
   purchasePriceCents: z.number().int().nonnegative().nullish(),
   warrantyUntil: zIsoDate.nullish(),
   eolDate: zIsoDate.nullish(),
+  /** When we plan to replace it (lifecycle reminders). */
+  replaceOn: zIsoDate.nullish(),
   tags: zTags,
   photo: zNullableStr(300),
   /** A pointer to where a credential lives, e.g. "Vaultwarden: Switch-Core". Never the secret. */

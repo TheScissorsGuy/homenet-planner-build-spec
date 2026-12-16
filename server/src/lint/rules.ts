@@ -29,6 +29,9 @@ import {
   type CableType,
   type ConduitKind,
   type LintRef,
+  lifecycleStatus,
+  spareState,
+  type RackIssueCode,
   type VlanRole,
 } from '@homenet/shared';
 import { floorLevels, runFacts } from '../core/cabling.js';
@@ -39,6 +42,7 @@ import type {
   InterfaceRow,
   IpRowDb,
   LinkRow,
+  RackItemRow,
   RackRow,
   SiteSnapshot,
   SubnetRow,
@@ -46,6 +50,15 @@ import type {
 } from '../core/snapshot.js';
 import { allChannels, hasVlanConfig, isPassive, trace } from '../core/topology.js';
 import { poeDemandW } from '../modules/network/ports.js';
+import {
+  CORE_POWER_TYPES,
+  isRun,
+  needsUps,
+  openEnd,
+  protectedBy,
+  rackAnalysisFor,
+  upsSummaries,
+} from '../core/rackpower.js';
 
 // ---------------------------------------------------------------- refs
 
@@ -65,6 +78,7 @@ const R = {
   }),
   rack: (r: RackRow): LintRef => ({ type: 'rack', id: r.id, label: r.name }),
   link: (l: LinkRow): LintRef => ({ type: 'link', id: l.id, label: l.label ?? 'cable' }),
+  rackItem: (i: RackItemRow): LintRef => ({ type: 'rack_item', id: i.id, label: i.label ?? i.kind }),
 };
 
 /** Most problems are best shown on the device; IPs without one fall back to the subnet. */
@@ -707,45 +721,59 @@ const WIRED_TYPES = new Set([
 
 // ---------------------------------------------------------------- racks
 
+/** A rack issue as a finding: point at the device (or the rack, for accessories and weight). */
+function rackFindings(snap: SiteSnapshot, codes: RackIssueCode[]): LintFindingInput[] {
+  return snap.racks.flatMap((rack) =>
+    rackAnalysisFor(snap, rack)
+      .issues.filter((i) => codes.includes(i.code))
+      .map((i): LintFindingInput => {
+        const refs = i.ids.map((id) => {
+          const d = snap.device.get(id);
+          if (d) return R.device(d);
+          const item = snap.rackItems.find((x) => x.id === id);
+          return item ? R.rackItem(item) : R.rack(rack);
+        });
+        return {
+          severity: i.severity,
+          message: i.message,
+          entity: refs[0]!.type === 'rack_item' ? R.rack(rack) : refs[0]!,
+          related: [...refs.slice(1), R.rack(rack)].filter(
+            (x, n, all) => all.findIndex((y) => y.id === x.id) === n,
+          ),
+          keyParts: [i.code, ...i.ids],
+          fixHint:
+            i.code === 'weight'
+              ? 'Move heavy gear out, or check the rack and wall mount rating.'
+              : i.code === 'overlap' || i.code === 'overflow'
+                ? 'Move it to a free U in the Rack Builder.'
+                : undefined,
+        };
+      }),
+  );
+}
+
 const rackRules: Rule[] = [
   {
     id: 'rack.fit',
     category: 'rack',
     title: 'Rack overlap or overflow',
-    description: "Devices share rack units, or a device sits outside the rack's height.",
-    run: (snap) => {
-      const out: LintFindingInput[] = [];
-      for (const rack of snap.racks) {
-        const items = snap.devices.filter((d) => live(d) && d.rackId === rack.id && d.rackU != null);
-        for (const d of items) {
-          const top = d.rackU! + (d.rackUnits ?? 1) - 1;
-          if (d.rackU! < 1 || top > rack.uHeight)
-            out.push({
-              severity: 'error',
-              message: `${d.name} (U${d.rackU}–U${top}) doesn't fit in ${rack.name} (${rack.uHeight}U)`,
-              entity: R.device(d),
-              related: [R.rack(rack)],
-              keyParts: ['overflow'],
-            });
-        }
-        items.forEach((a, i) =>
-          items.slice(i + 1).forEach((b) => {
-            if ((a.rackFace ?? 'front') !== (b.rackFace ?? 'front')) return;
-            const aTop = a.rackU! + (a.rackUnits ?? 1) - 1;
-            const bTop = b.rackU! + (b.rackUnits ?? 1) - 1;
-            if (a.rackU! <= bTop && b.rackU! <= aTop)
-              out.push({
-                severity: 'error',
-                message: `${a.name} and ${b.name} overlap in ${rack.name}`,
-                entity: R.device(a),
-                related: [R.device(b), R.rack(rack)],
-                keyParts: [b.id],
-              });
-          }),
-        );
-      }
-      return out;
-    },
+    description: "Things share rack units on the same face, or sit outside the rack's height.",
+    run: (snap) => rackFindings(snap, ['overflow', 'overlap']),
+  },
+  {
+    id: 'rack.depth',
+    category: 'rack',
+    title: 'Too deep for the rack',
+    description:
+      'Gear is deeper than the rack, or front- and rear-mounted gear at the same height meet in the middle.',
+    run: (snap) => rackFindings(snap, ['depth', 'depth-clash']),
+  },
+  {
+    id: 'rack.weight',
+    category: 'rack',
+    title: 'Rack over its weight rating',
+    description: "What's in the rack weighs more than the rack (or its wall mount) is rated for.",
+    run: (snap) => rackFindings(snap, ['weight']),
   },
 ];
 
@@ -801,20 +829,56 @@ const placementRules: Rule[] = [
   {
     id: 'power.no-ups',
     category: 'power',
-    title: 'Core device not on a UPS',
-    description: 'Internet and core network gear without battery backup drops everything in a power blip.',
+    title: 'Critical device not on a UPS',
+    description:
+      'Core network gear, and anything marked critical, should be on a UPS battery outlet (directly, through a PDU, or via a PoE switch that is).',
+    run: (snap) => {
+      const ups = protectedBy(snap);
+      return snap.devices
+        .filter((d) => needsUps(d) && !ups(d.id))
+        .map((d): LintFindingInput => {
+          const outlet = snap.outletsByDevice.get(d.id)?.[0];
+          const surge = outlet?.sourceType === 'ups' && !outlet.battery;
+          return {
+            severity: 'warning',
+            message: surge
+              ? `${d.name} is on ${outlet.label}, a surge-only outlet`
+              : d.critical && !CORE_POWER_TYPES.has(d.type)
+                ? `${d.name} is marked critical but isn't on a UPS`
+                : `${d.name} isn't plugged into a UPS`,
+            entity: R.device(d),
+            fixHint: surge ? 'Move it to a battery outlet.' : undefined,
+          };
+        });
+    },
+  },
+  {
+    id: 'power.ups-overload',
+    category: 'power',
+    title: 'UPS overloaded',
+    description: 'The peak draw of everything on a UPS is more than its watt rating.',
     run: (snap) =>
-      snap.devices
-        .filter((d) => d.status === 'active' && CORE_TYPES.has(d.type))
-        .filter(
-          (d) =>
-            poeDemandW(d) == null &&
-            !(snap.outletsByDevice.get(d.id) ?? []).some((o) => o.sourceType === 'ups'),
-        )
-        .map((d) => ({
+      upsSummaries(snap)
+        .filter((u) => u.report.overloaded)
+        .map((u) => ({
+          severity: 'error',
+          message: `${u.name} peak load ${u.report.loadMaxW} W is over its ${u.capacity.watts} W rating`,
+          entity: R.device(snap.device.get(u.deviceId)!),
+        })),
+  },
+  {
+    id: 'power.ups-runtime',
+    category: 'power',
+    title: 'UPS runtime below target',
+    description: 'At typical load the battery runs out before the runtime target (an estimate).',
+    run: (snap) =>
+      upsSummaries(snap)
+        .filter((u) => u.report.belowTarget)
+        .map((u) => ({
           severity: 'warning',
-          message: `${d.name} isn't plugged into a UPS`,
-          entity: R.device(d),
+          message: `${u.name} runs about ${u.report.runtimeIdleMin} min at ${u.report.loadIdleW} W, short of ${u.capacity.runtimeTargetMin} min`,
+          entity: R.device(snap.device.get(u.deviceId)!),
+          fixHint: 'Move non-critical loads to surge outlets, or add battery.',
         })),
   },
   {
@@ -987,8 +1051,89 @@ function linkName(snap: SiteSnapshot, l: LinkRow): string {
   return l.label ? `Cable ${l.label}` : `${end(l.aInterfaceId)} ↔ ${end(l.bInterfaceId)}`;
 }
 
-const CORE_TYPES = new Set(['modem', 'ont', 'router', 'firewall', 'switch', 'nas', 'hypervisor', 'server']);
 const COPPER = new Set(['cat5e', 'cat6', 'cat6a', 'cat8']);
+
+// ---------------------------------------------------------------- cabling, spares, lifecycle
+
+const opsRules: Rule[] = [
+  {
+    id: 'cable.unlabeled',
+    category: 'cabling',
+    title: 'Cable run without a label',
+    description: 'In-wall runs need a label at both ends so they can be traced later.',
+    run: (snap) =>
+      snap.links
+        .filter((l) => l.status !== 'removed' && isRun(l) && !l.label?.trim())
+        .map((l) => ({
+          severity: 'info',
+          message: `${linkName(snap, l)} has no label`,
+          entity: R.link(l),
+          fixHint: 'Label it in Inventory → Cabling (and print the labels).',
+        })),
+  },
+  {
+    id: 'cable.one-ended',
+    category: 'cabling',
+    title: 'Cable connected at one end',
+    description: 'A cable lands on a patch panel or wall jack with nothing on the other side of that port.',
+    run: (snap) =>
+      snap.links.flatMap((l): LintFindingInput[] => {
+        // Planned cables aren't pulled yet; only an installed cable can be left dangling.
+        if (l.status !== 'installed') return [];
+        const open = openEnd(snap, l);
+        return open
+          ? [{ severity: 'info', message: `${linkName(snap, l)} stops at ${open}`, entity: R.link(l) }]
+          : [];
+      }),
+  },
+  {
+    id: 'spares.low',
+    category: 'inventory',
+    title: 'Low spares',
+    description: 'Fewer spares on hand than the minimum you set.',
+    run: (snap) =>
+      snap.spares.flatMap((x): LintFindingInput[] => {
+        const state = spareState(x.qty, x.minQty);
+        if (state === 'ok') return [];
+        return [
+          {
+            severity: 'warning',
+            message:
+              state === 'out'
+                ? `No spare ${x.description} left (want ${x.minQty})`
+                : `Only ${x.qty} spare ${x.description} (want ${x.minQty})`,
+            entity: { type: 'spare', id: x.id, label: x.description },
+          },
+        ];
+      }),
+  },
+  ...(['warranty', 'eol', 'replace'] as const).map((kind): Rule => ({
+    id: `lifecycle.${kind}`,
+    category: 'lifecycle',
+    title: { warranty: 'Warranty ending', eol: 'End of vendor support', replace: 'Planned replacement due' }[
+      kind
+    ],
+    description: {
+      warranty: 'A warranty ends within the reminder window.',
+      eol: 'A device is out of vendor support (no more firmware or security fixes), or soon will be.',
+      replace: 'A planned replacement date is coming up or has passed.',
+    }[kind],
+    run: (snap) =>
+      snap.devices
+        .filter((d) => d.status === 'active' || d.status === 'planned')
+        .flatMap((d) =>
+          lifecycleStatus(d, snap.today, snap.power.reminderDays)
+            .reminders.filter((r) => r.kind === kind)
+            .map((r): LintFindingInput => ({
+              severity: kind === 'eol' && r.state === 'past' ? 'warning' : 'info',
+              message: `${d.name}: ${r.message}`,
+              entity: R.device(d),
+              keyParts: [r.date],
+              fixHint: 'Add a replacement to a project from Inventory → Lifecycle.',
+            })),
+        ),
+  })),
+];
 
 export const BUILTIN_RULES: Rule[] = [
   ...ipRules,
@@ -999,6 +1144,7 @@ export const BUILTIN_RULES: Rule[] = [
   ...rackRules,
   ...placementRules,
   ...floorPlanRules,
+  ...opsRules,
 ];
 
 let registered = false;

@@ -24,6 +24,9 @@ export const floors = sqliteTable(
     ceilingHeightMm: integer().notNull().default(2440),
     /** Uploaded trace image (path in the data volume) and calibration, used by the floor planner. */
     planImage: text(),
+    /** Where the trace image's top-left corner sits on the plan (mm). */
+    planImageXMm: real(),
+    planImageYMm: real(),
     scalePxPerM: real(),
     notes: text(),
     ...timestamps,

@@ -241,6 +241,26 @@ export const ENTITIES = {
     }),
     url: () => `/inventory/spares`,
   },
+  wall: { table: s.walls, label: (r) => `${str(r.material)} wall`, url: () => `/build/floor-planner` },
+  opening: { table: s.openings, label: (r) => str(r.kind), url: () => `/build/floor-planner` },
+  riser: {
+    table: s.risers,
+    label: (r) => str(r.name),
+    search: (r) => ({ title: str(r.name), body: join('Riser', r.kind, r.notes) }),
+    url: () => `/build/floor-planner`,
+  },
+  plan_path: {
+    table: s.planPaths,
+    label: (r) => str(r.name) || (r.kind === 'power' ? 'power line' : 'ceiling path'),
+    url: () => `/build/floor-planner`,
+  },
+  conduit: {
+    table: s.conduits,
+    label: (r) => str(r.name),
+    search: (r) => ({ title: str(r.name), body: join('Conduit', r.kind, r.notes) }),
+    url: () => `/build/floor-planner`,
+  },
+  cable_route: { table: s.cableRoutes, label: () => 'cable route', url: () => `/build/floor-planner` },
   user: { table: s.users, label: (r) => str(r.username), siteOf: () => null },
   saved_view: { table: s.savedViews, label: (r) => str(r.name), siteOf: () => null },
 } satisfies Record<string, EntityDef>;

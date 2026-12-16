@@ -25,6 +25,7 @@ import type { Mutator } from '../../core/mutate.js';
 import { assertInSite } from '../place.js';
 import { computeDecommissionImpact, computeMoveImpact, type ImpactInput, type MoveTarget } from './impact.js';
 import { normalizePortVlans } from '../network/ports.js';
+import { deleteLink, recomputeRuns } from '../../core/cabling.js';
 
 type Reader = Db | Mutator['tx'];
 
@@ -273,8 +274,13 @@ export function updateDevice(m: Mutator, id: string, patch: z.output<typeof zDev
   const current = m.require<Device>('device', id);
   checkRefs(m, current.siteId, patch);
   const roomFromRack = rackRoom(m, patch.rackId);
-  return m.update<Device>('device', id, roomFromRack ? { ...patch, roomId: roomFromRack } : patch);
+  const updated = m.update<Device>('device', id, roomFromRack ? { ...patch, roomId: roomFromRack } : patch);
+  if (PLACEMENT_KEYS.some((k) => k in patch)) recomputeRuns(m, current.siteId);
+  return updated;
 }
+
+/** Fields that move a device on the floor plan (and so can change its cables' lengths). */
+const PLACEMENT_KEYS = ['roomId', 'posX', 'posY', 'rackId', 'rackU', 'mountHeightMm'] as const;
 
 export function cloneDevice(m: Mutator, id: string, name: string, includeInterfaces: boolean): Device {
   const src = m.require<Device>('device', id);
@@ -328,7 +334,7 @@ export function moveDevice(m: Mutator, id: string, input: z.output<typeof zDevic
         if (o.roomId && o.roomId !== destRoom) m.update('outlet', o.id, { deviceId: null });
     }
   }
-  return m.update<Device>('device', id, {
+  const moved = m.update<Device>('device', id, {
     roomId: destRoom,
     rackId: input.rackId ?? null,
     rackU: input.rackId ? (input.rackU ?? null) : null,
@@ -336,6 +342,8 @@ export function moveDevice(m: Mutator, id: string, input: z.output<typeof zDevic
     posX: input.posX ?? (destRoom === device.roomId ? device.posX : null),
     posY: input.posY ?? (destRoom === device.roomId ? device.posY : null),
   });
+  recomputeRuns(m, device.siteId);
+  return moved;
 }
 
 /** Delete services children-first so each deletion is audited and no FK is left dangling. */
@@ -360,7 +368,7 @@ function deleteServices(m: Mutator, services: Service[]): void {
 }
 
 function unlinkAll(m: Mutator, id: string): void {
-  for (const c of deviceConnections(m.tx, id)) m.delete('link', c.link.id);
+  for (const c of deviceConnections(m.tx, id)) deleteLink(m, c.link.id);
 }
 
 export function decommissionDevice(m: Mutator, id: string, o: z.output<typeof zDeviceDecommission>): Device {
@@ -441,9 +449,15 @@ export function bulkUpdate(
     if (patch.removeTags?.length) tags = tags.filter((t) => !patch.removeTags!.includes(t));
     const upd: Record<string, unknown> = { tags };
     if (patch.status) upd.status = patch.status;
-    if (patch.roomId !== undefined) upd.roomId = patch.roomId;
+    if (patch.roomId !== undefined && patch.roomId !== d.roomId) {
+      // A position only means something inside its room, as in the move flow.
+      Object.assign(upd, { roomId: patch.roomId, posX: null, posY: null });
+    }
     m.update('device', id, upd);
     n++;
+  }
+  if (patch.roomId !== undefined && ids.length) {
+    recomputeRuns(m, m.require<Device>('device', ids[0]!).siteId);
   }
   return n;
 }

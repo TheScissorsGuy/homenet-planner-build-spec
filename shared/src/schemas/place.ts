@@ -17,6 +17,11 @@ export const zFloorCreate = z.object({
   level: z.number().int().min(-5).max(100).default(0),
   elevationMm: z.number().int().default(0),
   ceilingHeightMm: z.number().int().positive().default(2440),
+  /** Trace image (an attachment id) and where it sits: its top-left corner in mm, and its scale. */
+  planImage: zId.nullish(),
+  planImageXMm: z.number().nullish(),
+  planImageYMm: z.number().nullish(),
+  scalePxPerM: z.number().positive().max(100_000).nullish(),
   notes: zNullableStr(5000),
 });
 export const zFloorUpdate = toPatch(zFloorCreate.omit({ siteId: true }));
@@ -27,6 +32,12 @@ export const zRoomCreate = z.object({
   name: z.string().trim().min(1).max(80),
   kind: z.enum(ROOM_KINDS).default('room'),
   ceilingHeightMm: z.number().int().positive().nullish(),
+  /** Outline on the floor plan (mm), at least a triangle. */
+  polygon: z
+    .array(z.tuple([z.number(), z.number()]))
+    .min(3)
+    .max(200)
+    .nullish(),
   notes: zNullableStr(5000),
 });
 export const zRoomUpdate = toPatch(zRoomCreate.omit({ siteId: true }));

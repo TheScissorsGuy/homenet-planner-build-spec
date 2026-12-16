@@ -20,3 +20,5 @@ export * from './schemas/build.js';
 export * from './build.js';
 export * from './schemas/project.js';
 export * from './project.js';
+export * from './schemas/floorplan.js';
+export * from './floorplan.js';

@@ -109,6 +109,8 @@ export const bomLines = sqliteTable(
     installedQty: integer().notNull().default(0),
     sparesQty: integer().notNull().default(0),
     installedDeviceIds: json<string[]>().notNull().default([]),
+    /** Set on lines pushed from the floor plan's materials take-off, so pushing again updates them. */
+    takeoffKey: text(),
     notes: text(),
     ...timestamps,
   },

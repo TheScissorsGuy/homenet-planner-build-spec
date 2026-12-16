@@ -28,6 +28,8 @@ export interface CrudOptions<C extends z.ZodType, U extends z.ZodType, Q extends
   beforeUpdate?: (m: Mutator, id: string, data: z.infer<U>) => Row;
   /** Clean up dependents (with audit) before the row is deleted. */
   beforeDelete?: (m: Mutator, id: string) => void;
+  /** Keep derived data in step after a write, in the same transaction (row = the deleted row on delete). */
+  afterWrite?: (m: Mutator, row: Row, op: 'create' | 'update' | 'delete') => void;
 }
 
 export function registerCrud<C extends z.ZodType, U extends z.ZodType, Q extends z.ZodType>(
@@ -56,7 +58,9 @@ export function registerCrud<C extends z.ZodType, U extends z.ZodType, Q extends
   r.post(`${o.path}`, { schema: { tags: [o.tag], body: o.create } }, async (req, reply) => {
     const row = mutate(app.db, { actor: req.actor }, (m) => {
       const data = o.beforeCreate ? o.beforeCreate(m, req.body as z.infer<C>) : (req.body as Row);
-      return m.create(o.entity, data);
+      const row = m.create<Row>(o.entity, data);
+      o.afterWrite?.(m, row, 'create');
+      return row;
     });
     return reply.code(201).send(row);
   });
@@ -66,7 +70,9 @@ export function registerCrud<C extends z.ZodType, U extends z.ZodType, Q extends
       const data = o.beforeUpdate
         ? o.beforeUpdate(m, req.params.id, req.body as z.infer<U>)
         : (req.body as Row);
-      return m.update(o.entity, req.params.id, data);
+      const row = m.update<Row>(o.entity, req.params.id, data);
+      o.afterWrite?.(m, row, 'update');
+      return row;
     }),
   );
 
@@ -76,7 +82,9 @@ export function registerCrud<C extends z.ZodType, U extends z.ZodType, Q extends
     async (req, reply) => {
       mutate(app.db, { actor: req.actor }, (m) => {
         o.beforeDelete?.(m, req.params.id);
+        const row = o.afterWrite ? m.require<Row>(o.entity, req.params.id) : null;
         m.delete(o.entity, req.params.id);
+        if (row) o.afterWrite!(m, row, 'delete');
       });
       return reply.code(204).send();
     },

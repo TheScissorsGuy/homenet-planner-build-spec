@@ -6,6 +6,7 @@ import { z } from 'zod';
 import {
   zAuditQuery,
   zDisplaySettings,
+  toPatch,
   zId,
   zIdParams,
   zSavedViewCreate,
@@ -145,7 +146,7 @@ export async function miscRoutes(app: FastifyInstance): Promise<void> {
   );
   r.put(
     '/settings/display',
-    { config: { role: 'owner' }, schema: { tags: ['Settings'], body: zDisplaySettings.partial() } },
+    { config: { role: 'owner' }, schema: { tags: ['Settings'], body: toPatch(zDisplaySettings) } },
     async (req) => {
       const next = zDisplaySettings.parse({
         ...(getSetting<object>(app.db, 'global', 'display') ?? {}),

@@ -8,3 +8,4 @@ export * from './security.js';
 export * from './docs.js';
 export * from './ops.js';
 export * from './system.js';
+export * from './floorplan.js';

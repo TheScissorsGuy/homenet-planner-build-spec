@@ -20,9 +20,18 @@ import {
   rangeContains,
   rangeSize,
   rangesOverlap,
+  CABLE_REACH_MM,
+  POWER_GAP_MM,
+  POWER_MIN_OVERLAP_MM,
+  conduitFill,
+  innerArea,
+  zCablingSettings,
+  type CableType,
+  type ConduitKind,
   type LintRef,
   type VlanRole,
 } from '@homenet/shared';
+import { floorLevels, runFacts } from '../core/cabling.js';
 import { effectiveAccess, deviceVlans } from '../core/access.js';
 import { serverRegistries, type LintFindingInput, type LintRule } from '../core/registry.js';
 import type {
@@ -880,6 +889,104 @@ const placementRules: Rule[] = [
         }),
   },
 ];
+// ---------------------------------------------------------------- floor plan (Phase 6)
+
+const floorPlanRules: Rule[] = [
+  {
+    id: 'cable.reach',
+    category: 'cabling',
+    title: 'Cable longer than its reach',
+    description:
+      'Fiber, DAC and AOC each have a practical reach: OM3 300 m and OM4 400 m at 10G, single-mode 10 km, passive DAC 7 m, AOC 100 m. Copper is checked end to end by "Copper channel too long".',
+    run: (snap) =>
+      snap.links.flatMap((l): LintFindingInput[] => {
+        const reach = CABLE_REACH_MM[l.cableType as CableType];
+        const len = l.actualLengthMm ?? l.computedLengthMm;
+        if (COPPER.has(l.cableType) || !reach || len == null || len <= reach) return [];
+        return [
+          {
+            severity: 'error',
+            message: `${linkName(snap, l)} is ${Math.round(len / 100) / 10} m; ${l.cableType} reaches ${reach / 1000} m`,
+            entity: R.link(l),
+          },
+        ];
+      }),
+  },
+  {
+    id: 'cable.near-power',
+    category: 'cabling',
+    title: 'Data cable alongside power',
+    description: `A run that follows a power line closely (within ${POWER_GAP_MM} mm and roughly parallel for ${POWER_MIN_OVERLAP_MM / 1000} m or more) can pick up interference. Keep them apart, or cross at right angles.`,
+    run: (snap) => {
+      if (!snap.planPaths.some((p) => p.kind === 'power')) return [];
+      const settings = zCablingSettings.parse({});
+      const levels = floorLevels(snap);
+      return snap.links.flatMap((l): LintFindingInput[] => {
+        if (!l.routeId) return [];
+        const f = runFacts(snap, l, settings, levels);
+        if (f.powerOverlapMm < POWER_MIN_OVERLAP_MM) return [];
+        return [
+          {
+            severity: 'warning',
+            message: `${linkName(snap, l)} runs alongside a power line for ${Math.round(f.powerOverlapMm / 100) / 10} m`,
+            entity: R.link(l),
+          },
+        ];
+      });
+    },
+  },
+  {
+    id: 'conduit.fill',
+    category: 'cabling',
+    title: 'Conduit or riser overfilled',
+    description:
+      'Cable fill against the NEC chapter 9 limits: one cable 53 %, two 31 %, three or more 40 % (raceways 40 %, trays 50 %). Overfilled pipes are hard to pull and trap heat.',
+    run: (snap) => {
+      const through = new Map<string, CableType[]>();
+      for (const l of snap.links) {
+        const route = l.routeId ? snap.route.get(l.routeId) : undefined;
+        for (const id of route?.conduitIds ?? [])
+          through.set(id, [...(through.get(id) ?? []), l.cableType as CableType]);
+      }
+      const containers = [
+        ...snap.conduits.map((c) => ({
+          id: c.id,
+          name: c.name,
+          kind: c.kind as ConduitKind | 'riser',
+          area: innerArea(c),
+          type: 'conduit',
+        })),
+        ...snap.risers.map((r) => ({
+          id: r.id,
+          name: r.name,
+          kind: 'riser' as const,
+          area: innerArea(r),
+          type: 'riser',
+        })),
+      ];
+      return containers.flatMap((c): LintFindingInput[] => {
+        const fill = conduitFill(c.area, c.kind, through.get(c.id) ?? []);
+        if (!fill?.over) return [];
+        return [
+          {
+            severity: fill.pct > 100 ? 'error' : 'warning',
+            message: `${c.name} is ${fill.pct}% full with ${through.get(c.id)!.length} cable(s) (limit ${fill.limitPct}%)`,
+            entity: { type: c.type, id: c.id, label: c.name },
+          },
+        ];
+      });
+    },
+  },
+];
+
+function linkName(snap: SiteSnapshot, l: LinkRow): string {
+  const end = (id: string) => {
+    const i = snap.iface.get(id);
+    return `${snap.device.get(i?.deviceId ?? '')?.name ?? '?'} ${i?.name ?? '?'}`;
+  };
+  return l.label ? `Cable ${l.label}` : `${end(l.aInterfaceId)} ↔ ${end(l.bInterfaceId)}`;
+}
+
 const CORE_TYPES = new Set(['modem', 'ont', 'router', 'firewall', 'switch', 'nas', 'hypervisor', 'server']);
 const COPPER = new Set(['cat5e', 'cat6', 'cat6a', 'cat8']);
 
@@ -891,6 +998,7 @@ export const BUILTIN_RULES: Rule[] = [
   ...inventoryRules,
   ...rackRules,
   ...placementRules,
+  ...floorPlanRules,
 ];
 
 let registered = false;

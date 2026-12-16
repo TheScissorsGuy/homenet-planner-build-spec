@@ -50,6 +50,8 @@ const deviceFields = {
   roomId: zId.nullish(),
   posX: z.number().nullish(),
   posY: z.number().nullish(),
+  /** Jack or mount height above the floor (mm); null = typical for the type. Drives cable drops. */
+  mountHeightMm: z.number().int().min(0).max(20_000).nullish(),
   rackId: zId.nullish(),
   rackU: z.number().int().min(1).max(60).nullish(),
   rackUnits: z.number().int().min(1).max(20).nullish(),

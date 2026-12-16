@@ -41,6 +41,9 @@ export const outlets = sqliteTable(
     label: text().notNull(),
     deviceId: text().references(() => devices.id, { onDelete: 'set null' }),
     roomId: text().references(() => rooms.id, { onDelete: 'set null' }),
+    /** Position on the room's floor plan (mm). */
+    posX: real(),
+    posY: real(),
     ...timestamps,
   },
   (t) => [index('outlets_device_idx').on(t.deviceId)],

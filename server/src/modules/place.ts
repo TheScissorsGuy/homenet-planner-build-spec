@@ -18,6 +18,11 @@ import { countRows } from '../db/count.js';
 import { registerCrud } from '../core/crud.js';
 import { badRequest, conflict } from '../core/errors.js';
 import type { Mutator } from '../core/mutate.js';
+import { recomputeRuns } from '../core/cabling.js';
+import { deleteAttachments, removeFiles } from './attachments.js';
+
+/** Heights and positions feed cable lengths: recompute the site's runs after these change. */
+const recompute = (m: Mutator, row: Record<string, unknown>) => recomputeRuns(m, String(row.siteId));
 
 /** Ensure a referenced row exists and belongs to the expected site. */
 export function assertInSite(
@@ -60,6 +65,14 @@ export async function placeRoutes(app: FastifyInstance): Promise<void> {
       m.require('site', d.siteId);
       return d;
     },
+    afterWrite: (m, row, op) => {
+      if (op === 'update') recompute(m, row);
+    },
+    beforeDelete: (m, id) => {
+      // Trace images belong to the floor. The CRUD factory has no after-commit hook, so the files go
+      // now (best effort); a floor delete can't fail past this point.
+      removeFiles(app.config.uploadsDir, deleteAttachments(m, 'floor', [id]));
+    },
   });
 
   registerCrud(app, {
@@ -79,6 +92,9 @@ export async function placeRoutes(app: FastifyInstance): Promise<void> {
     beforeUpdate: (m, id, d) => {
       if (d.floorId) assertInSite(m, 'floor', d.floorId, m.require<{ siteId: string }>('room', id).siteId);
       return d;
+    },
+    afterWrite: (m, row, op) => {
+      if (op !== 'create') recompute(m, row);
     },
   });
 
@@ -103,6 +119,9 @@ export async function placeRoutes(app: FastifyInstance): Promise<void> {
       // Un-rack devices explicitly so the change shows up in each device's history.
       const racked = m.tx.select({ id: s.devices.id }).from(s.devices).where(eq(s.devices.rackId, id)).all();
       for (const d of racked) m.update('device', d.id, { rackId: null, rackU: null });
+    },
+    afterWrite: (m, row, op) => {
+      if (op !== 'create') recompute(m, row);
     },
   });
 }

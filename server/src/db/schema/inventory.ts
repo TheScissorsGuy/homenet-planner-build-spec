@@ -29,6 +29,8 @@ export const devices = sqliteTable(
     roomId: text().references(() => rooms.id, { onDelete: 'set null' }),
     posX: real(),
     posY: real(),
+    /** Jack or mount height above the floor (mm); null = typical for the type. */
+    mountHeightMm: integer(),
     rackId: text().references(() => racks.id, { onDelete: 'set null' }),
     rackU: integer(),
     rackUnits: integer(),
@@ -88,6 +90,8 @@ export const conduits = sqliteTable('conduits', {
   name: text().notNull(),
   kind: text().notNull().default('conduit'),
   innerDiameterMm: real(),
+  /** Usable area for raceways and trays (round conduit uses the diameter). */
+  innerAreaMm2: real(),
   path: json<Array<[number, number]>>().notNull().default([]),
   notes: text(),
   ...timestamps,
@@ -102,7 +106,11 @@ export const cableRoutes = sqliteTable('cable_routes', {
   segments: json<Array<{ floorId: string; points: Array<[number, number]>; verticalMm?: number }>>()
     .notNull()
     .default([]),
+  /** Height above each floor where the horizontal run lies; null = at the ceiling. */
+  runHeightMm: integer(),
   slackMm: integer().notNull().default(0),
+  terminationMm: integer().notNull().default(0),
+  /** Conduits and risers the run passes through (computed when the route is saved). */
   conduitIds: json<string[]>().notNull().default([]),
   ...timestamps,
 });

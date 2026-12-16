@@ -47,6 +47,7 @@ import { badRequest, conflict, notFound } from '../core/errors.js';
 import { mutate, type Mutator } from '../core/mutate.js';
 import { buildReport } from '../core/build-report.js';
 import { createDevice } from './devices/service.js';
+import { NOT_IN_A_ROOM, roomAt } from '../core/cabling.js';
 import { deleteAttachments, listAttachments, removeFiles } from './attachments.js';
 
 type Reader = Pick<Db, 'select'>;
@@ -197,7 +198,7 @@ export function projectDetail(db: Reader, id: string): ProjectDetail {
 function checkSite(
   m: Mutator,
   siteId: string,
-  refs: Array<[string | null | undefined, 'room' | 'rack' | 'device' | 'link']>,
+  refs: Array<[string | null | undefined, 'room' | 'rack' | 'device' | 'link' | 'floor']>,
 ) {
   for (const [id, type] of refs) {
     if (id && m.require<{ siteId: string }>(type, id).siteId !== siteId)
@@ -337,8 +338,18 @@ export function installLine(m: Mutator, lineId: string, input: z.output<typeof z
   if (input.qty > left) throw badRequest(`Only ${left} left to install on this line`);
   const item = line.catalogItemId ? m.require<CatalogItem>('catalog_item', line.catalogItemId) : null;
   const template = item ? deviceFromCatalog(item) : null;
-  const roomId = input.roomId !== undefined ? input.roomId : line.roomId;
+  let roomId = input.roomId !== undefined ? input.roomId : line.roomId;
   const rackId = input.rackId !== undefined ? input.rackId : line.rackId;
+  // Dropped on the floor plan: the point decides the room.
+  let pos: [number, number] | null = null;
+  if (input.floorId && input.posX != null && input.posY != null) {
+    if (input.qty !== 1) throw badRequest('Place one unit at a time on the plan');
+    checkSite(m, project.siteId, [[input.floorId, 'floor']]);
+    pos = [input.posX, input.posY];
+    const room = roomAt(m.tx, project.siteId, input.floorId, pos);
+    if (!room) throw badRequest(NOT_IN_A_ROOM);
+    roomId = room.id;
+  }
   checkSite(m, project.siteId, [
     [roomId, 'room'],
     [rackId, 'rack'],
@@ -368,6 +379,8 @@ export function installLine(m: Mutator, lineId: string, input: z.output<typeof z
           roomId,
           rackId,
           rackU: input.qty === 1 ? (input.rackU ?? null) : null,
+          posX: pos?.[0] ?? null,
+          posY: pos?.[1] ?? null,
           purchaseDate: line.orderedAt ?? line.receivedAt ?? today(),
           purchasePriceCents: line.actualCostCents ?? line.estCostCents,
           notes: `Installed from project “${project.name}”.`,

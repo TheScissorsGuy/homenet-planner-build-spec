@@ -96,6 +96,10 @@ export const zBomInstall = z.object({
   rackId: zId.nullish(),
   /** Only when installing a single unit. */
   rackU: z.number().int().min(1).max(60).nullish(),
+  /** Floor-plan position (mm) for a single unit dropped on the plan; the room is found from it. */
+  floorId: zId.nullish(),
+  posX: z.number().nullish(),
+  posY: z.number().nullish(),
   /** What happens to units left over after this install. */
   leftovers: z.enum(['spares', 'keep']).default('keep'),
   sparesLocation: zNullableStr(120),
@@ -129,7 +133,7 @@ export const zJournalCreate = z.object({
 });
 export const zJournalUpdate = toPatch(zJournalCreate.omit({ projectId: true }));
 
-export const ATTACHMENT_OWNERS = ['project', 'bom_line', 'journal_entry'] as const;
+export const ATTACHMENT_OWNERS = ['project', 'bom_line', 'journal_entry', 'floor'] as const;
 export type AttachmentOwner = (typeof ATTACHMENT_OWNERS)[number];
 export const zAttachmentQuery = z.object({ ownerType: z.enum(ATTACHMENT_OWNERS), ownerId: zId });
 export const zAttachmentUpload = zAttachmentQuery.extend({

@@ -5,6 +5,7 @@
  */
 import { eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
+import type { DbTx } from './mutate.js';
 import * as s from '../db/schema/index.js';
 
 export type DeviceRow = typeof s.devices.$inferSelect;
@@ -24,6 +25,10 @@ export type ScheduleRow = typeof s.schedules.$inferSelect;
 export type AccessProfileRow = typeof s.accessProfiles.$inferSelect;
 export type RoomRow = typeof s.rooms.$inferSelect;
 export type FloorRow = typeof s.floors.$inferSelect;
+export type RouteRow = typeof s.cableRoutes.$inferSelect;
+export type ConduitRow = typeof s.conduits.$inferSelect;
+export type RiserRow = typeof s.risers.$inferSelect;
+export type PlanPathRow = typeof s.planPaths.$inferSelect;
 
 export interface SiteSnapshot {
   siteId: string;
@@ -44,6 +49,10 @@ export interface SiteSnapshot {
   profiles: AccessProfileRow[];
   rooms: RoomRow[];
   floors: FloorRow[];
+  routes: RouteRow[];
+  conduits: ConduitRow[];
+  risers: RiserRow[];
+  planPaths: PlanPathRow[];
 
   device: Map<string, DeviceRow>;
   iface: Map<string, InterfaceRow>;
@@ -52,6 +61,7 @@ export interface SiteSnapshot {
   rack: Map<string, RackRow>;
   room: Map<string, RoomRow>;
   floor: Map<string, FloorRow>;
+  route: Map<string, RouteRow>;
   ifacesByDevice: Map<string, InterfaceRow[]>;
   linksByIface: Map<string, LinkRow[]>;
   rangesBySubnet: Map<string, DhcpRangeRow[]>;
@@ -74,7 +84,7 @@ const groupBy = <T, K>(rows: T[], key: (r: T) => K | null | undefined): Map<K, T
   return m;
 };
 
-export function loadSnapshot(db: Db, siteId: string): SiteSnapshot {
+export function loadSnapshot(db: Db | DbTx, siteId: string): SiteSnapshot {
   const devices = db.select().from(s.devices).where(eq(s.devices.siteId, siteId)).all();
   const deviceIds = devices.map((d) => d.id);
   const interfaces = deviceIds.length
@@ -110,6 +120,10 @@ export function loadSnapshot(db: Db, siteId: string): SiteSnapshot {
     profiles,
     rooms: db.select().from(s.rooms).where(eq(s.rooms.siteId, siteId)).all(),
     floors: db.select().from(s.floors).where(eq(s.floors.siteId, siteId)).all(),
+    routes: db.select().from(s.cableRoutes).where(eq(s.cableRoutes.siteId, siteId)).all(),
+    conduits: db.select().from(s.conduits).where(eq(s.conduits.siteId, siteId)).all(),
+    risers: db.select().from(s.risers).where(eq(s.risers.siteId, siteId)).all(),
+    planPaths: db.select().from(s.planPaths).where(eq(s.planPaths.siteId, siteId)).all(),
   });
 }
 
@@ -133,7 +147,8 @@ type SnapshotRows = Pick<
   | 'profiles'
   | 'rooms'
   | 'floors'
->;
+> &
+  Partial<Pick<SiteSnapshot, 'routes' | 'conduits' | 'risers' | 'planPaths'>>;
 
 /** Index raw rows. Exported so tests can build a snapshot without a database. */
 export function buildSnapshot(rows: SnapshotRows): SiteSnapshot {
@@ -145,8 +160,14 @@ export function buildSnapshot(rows: SnapshotRows): SiteSnapshot {
       else linksByIface.set(id, [l]);
     }
   }
+  const routes = rows.routes ?? [];
   return {
     ...rows,
+    routes,
+    conduits: rows.conduits ?? [],
+    risers: rows.risers ?? [],
+    planPaths: rows.planPaths ?? [],
+    route: new Map(routes.map((r) => [r.id, r])),
     device: new Map(rows.devices.map((d) => [d.id, d])),
     iface: new Map(rows.interfaces.map((i) => [i.id, i])),
     vlan: new Map(rows.vlans.map((v) => [v.id, v])),

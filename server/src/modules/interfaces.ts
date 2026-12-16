@@ -16,6 +16,7 @@ import { registerCrud } from '../core/crud.js';
 import { badRequest, conflict } from '../core/errors.js';
 import type { Mutator } from '../core/mutate.js';
 import { normalizePortVlans } from './network/ports.js';
+import { deleteLink } from '../core/cabling.js';
 
 function ifaceSite(m: Mutator, interfaceId: string): string {
   const iface = m.require<{ deviceId: string }>('interface', interfaceId);
@@ -44,6 +45,25 @@ function assertFree(m: Mutator, interfaceId: string, face: string | null | undef
   if (used.length) {
     throw conflict(`${device.name} ${iface.name}${face ? ` (${face})` : ''} already has a cable`);
   }
+}
+
+/** Checks for a new cable: two different ports, both in the site, each with room for it. */
+export function checkNewLink(
+  m: Mutator,
+  d: {
+    siteId: string;
+    aInterfaceId: string;
+    bInterfaceId: string;
+    aFace?: string | null;
+    bFace?: string | null;
+  },
+): void {
+  if (d.aInterfaceId === d.bInterfaceId) throw badRequest('A cable needs two different ports');
+  if (ifaceSite(m, d.aInterfaceId) !== d.siteId || ifaceSite(m, d.bInterfaceId) !== d.siteId) {
+    throw badRequest('Both ports must belong to devices in this site');
+  }
+  assertFree(m, d.aInterfaceId, d.aFace);
+  assertFree(m, d.bInterfaceId, d.bFace);
 }
 
 export async function interfaceRoutes(app: FastifyInstance): Promise<void> {
@@ -79,7 +99,7 @@ export async function interfaceRoutes(app: FastifyInstance): Promise<void> {
         .from(s.links)
         .where(or(eq(s.links.aInterfaceId, id), eq(s.links.bInterfaceId, id)))
         .all();
-      for (const l of links) m.delete('link', l.id);
+      for (const l of links) deleteLink(m, l.id);
     },
   });
 
@@ -98,13 +118,14 @@ export async function interfaceRoutes(app: FastifyInstance): Promise<void> {
       );
     },
     beforeCreate: (m, d) => {
-      if (d.aInterfaceId === d.bInterfaceId) throw badRequest('A cable needs two different ports');
-      if (ifaceSite(m, d.aInterfaceId) !== d.siteId || ifaceSite(m, d.bInterfaceId) !== d.siteId) {
-        throw badRequest('Both ports must belong to devices in this site');
-      }
-      assertFree(m, d.aInterfaceId, d.aFace);
-      assertFree(m, d.bInterfaceId, d.bFace);
+      checkNewLink(m, d);
       return d;
+    },
+    afterWrite: (m, row, op) => {
+      // A cable's route belongs to it alone.
+      if (op === 'delete' && typeof row.routeId === 'string' && m.get('cable_route', row.routeId)) {
+        m.delete('cable_route', row.routeId);
+      }
     },
     beforeUpdate: (m, id, d) => {
       if (

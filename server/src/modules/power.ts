@@ -339,6 +339,7 @@ export async function powerRoutes(app: FastifyInstance): Promise<void> {
         tou: { ...cur.tou, ...(req.body.tou ?? {}) },
       });
       putSetting(app.db, 'global', 'power', next);
+      app.lint.refreshAll();
       return next;
     },
   );

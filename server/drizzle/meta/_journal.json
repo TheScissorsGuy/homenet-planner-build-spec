@@ -57,6 +57,20 @@
       "when": 1797458371034,
       "tag": "0007_rack_power",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797460905123,
+      "tag": "0008_wifi",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797460905805,
+      "tag": "0009_wifi_drop",
+      "breakpoints": true
     }
   ]
 }

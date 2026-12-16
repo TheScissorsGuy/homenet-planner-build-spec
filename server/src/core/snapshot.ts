@@ -7,7 +7,13 @@ import { eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import type { DbTx } from './mutate.js';
 import * as s from '../db/schema/index.js';
-import { todayIso, zPowerSettings, type PowerSettings } from '@homenet/shared';
+import {
+  todayIso,
+  zPowerSettings,
+  zWifiSettings,
+  type PowerSettings,
+  type WifiSettings,
+} from '@homenet/shared';
 import { getSetting } from '../modules/misc.js';
 
 export type DeviceRow = typeof s.devices.$inferSelect;
@@ -34,6 +40,10 @@ export type PlanPathRow = typeof s.planPaths.$inferSelect;
 export type RackItemRow = typeof s.rackItems.$inferSelect;
 export type SpareRow = typeof s.spares.$inferSelect;
 export type UpsRow = typeof s.upses.$inferSelect;
+export type WallRow = typeof s.walls.$inferSelect;
+export type OpeningRow = typeof s.openings.$inferSelect;
+export type SsidRow = typeof s.ssids.$inferSelect;
+export type RadioRow = typeof s.wifiRadios.$inferSelect;
 /** The catalog fields the snapshot needs for devices that reference an item. */
 export type CatalogRef = Pick<
   typeof s.catalogItems.$inferSelect,
@@ -71,6 +81,11 @@ export interface SiteSnapshot {
   power: PowerSettings;
   /** Today's date (YYYY-MM-DD), fixed for one snapshot so lifecycle rules are consistent. */
   today: string;
+  walls: WallRow[];
+  openings: OpeningRow[];
+  ssids: SsidRow[];
+  radios: RadioRow[];
+  wifi: WifiSettings;
 
   device: Map<string, DeviceRow>;
   iface: Map<string, InterfaceRow>;
@@ -143,6 +158,11 @@ export function loadSnapshot(db: Db | DbTx, siteId: string): SiteSnapshot {
     risers: db.select().from(s.risers).where(eq(s.risers.siteId, siteId)).all(),
     planPaths: db.select().from(s.planPaths).where(eq(s.planPaths.siteId, siteId)).all(),
     ...phase7Rows(db, siteId, devices),
+    walls: db.select().from(s.walls).where(eq(s.walls.siteId, siteId)).all(),
+    openings: db.select().from(s.openings).where(eq(s.openings.siteId, siteId)).all(),
+    ssids: db.select().from(s.ssids).where(eq(s.ssids.siteId, siteId)).all(),
+    radios: db.select().from(s.wifiRadios).where(eq(s.wifiRadios.siteId, siteId)).all(),
+    wifi: zWifiSettings.parse(getSetting(db as Db, 'global', 'wifi') ?? {}),
   });
 }
 
@@ -203,7 +223,20 @@ type SnapshotRows = Pick<
   Partial<
     Pick<
       SiteSnapshot,
-      'routes' | 'conduits' | 'risers' | 'planPaths' | 'rackItems' | 'spares' | 'upses' | 'power' | 'today'
+      | 'routes'
+      | 'conduits'
+      | 'risers'
+      | 'planPaths'
+      | 'rackItems'
+      | 'spares'
+      | 'upses'
+      | 'power'
+      | 'today'
+      | 'walls'
+      | 'openings'
+      | 'ssids'
+      | 'radios'
+      | 'wifi'
     >
   > & { catalogRows?: CatalogRef[] };
 
@@ -228,6 +261,11 @@ export function buildSnapshot(rows: SnapshotRows): SiteSnapshot {
     catalog: new Map((catalogRows ?? []).map((c) => [c.id, c])),
     power: rows.power ?? zPowerSettings.parse({}),
     today: rows.today ?? todayIso(),
+    walls: rows.walls ?? [],
+    openings: rows.openings ?? [],
+    ssids: rows.ssids ?? [],
+    radios: rows.radios ?? [],
+    wifi: rows.wifi ?? zWifiSettings.parse({}),
     conduits: rows.conduits ?? [],
     risers: rows.risers ?? [],
     planPaths: rows.planPaths ?? [],

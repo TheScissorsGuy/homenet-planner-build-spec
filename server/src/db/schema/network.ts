@@ -1,4 +1,4 @@
-import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { devices, interfaces, services } from './inventory.js';
 import { sites } from './place.js';
 import { json, pk, timestamps } from './_helpers.js';
@@ -81,21 +81,33 @@ export const ssids = sqliteTable('ssids', {
   vlanId: text().references(() => vlans.id, { onDelete: 'set null' }),
   clientIsolation: integer({ mode: 'boolean' }).notNull().default(false),
   hidden: integer({ mode: 'boolean' }).notNull().default(false),
+  /** APs that broadcast it (kept on the row so audit and branches see it; reads skip deleted APs). */
+  apIds: json<string[]>().notNull().default([]),
   notes: text(),
   ...timestamps,
 });
 
-export const ssidAps = sqliteTable(
-  'ssid_aps',
+/** One radio of an access point (one per band): channel, width and power for the Wi-Fi plan. */
+export const wifiRadios = sqliteTable(
+  'wifi_radios',
   {
-    ssidId: text()
+    id: pk(),
+    siteId: text()
       .notNull()
-      .references(() => ssids.id, { onDelete: 'cascade' }),
+      .references(() => sites.id, { onDelete: 'cascade' }),
     deviceId: text()
       .notNull()
       .references(() => devices.id, { onDelete: 'cascade' }),
+    band: text().notNull(),
+    enabled: integer({ mode: 'boolean' }).notNull().default(true),
+    /** Null = automatic. */
+    channel: integer(),
+    widthMhz: integer().notNull().default(20),
+    /** EIRP in dBm; null = the band default. */
+    txPowerDbm: integer(),
+    ...timestamps,
   },
-  (t) => [primaryKey({ columns: [t.ssidId, t.deviceId] })],
+  (t) => [uniqueIndex('wifi_radios_device_band').on(t.deviceId, t.band)],
 );
 
 /** One cell of the VLAN × VLAN matrix. */

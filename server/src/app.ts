@@ -44,6 +44,7 @@ import { attachmentRoutes } from './modules/attachments.js';
 import { floorPlanRoutes } from './modules/floorplan.js';
 import { rackRoutes } from './modules/racks.js';
 import { powerRoutes } from './modules/power.js';
+import { wifiRoutes } from './modules/wifi.js';
 import { LintEngine } from './core/lint.js';
 import { registerBuiltinLintRules } from './lint/rules.js';
 
@@ -164,6 +165,7 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
       await api.register(floorPlanRoutes);
       await api.register(rackRoutes);
       await api.register(powerRoutes);
+      await api.register(wifiRoutes);
     },
     { prefix: '/api/v1' },
   );

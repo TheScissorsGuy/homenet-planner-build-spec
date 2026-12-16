@@ -33,7 +33,7 @@ function demo() {
 }
 
 describe('lint on the demo seed', () => {
-  it('finds exactly the nine planted problems', () => {
+  it('finds exactly the eleven planted problems', () => {
     const { lint } = demo();
     const r = lint();
     expect(r.findings.map((f) => f.ruleId).sort()).toEqual([
@@ -46,8 +46,16 @@ describe('lint on the demo seed', () => {
       'power.no-ups',
       'spares.low',
       'trunk.mismatch',
+      'wifi.channel-overlap',
+      'wifi.ssid-vlan-missing',
     ]);
-    expect(r.counts).toMatchObject({ error: 1, warning: 6, info: 2 });
+    expect(r.counts).toMatchObject({ error: 1, warning: 8, info: 2 });
+    expect(r.findings.find((f) => f.ruleId === 'wifi.channel-overlap')!.message).toMatch(
+      /^ap-living and ap-upstairs share 5 GHz channel 36, and hear each other at -\d+ dBm$/,
+    );
+    expect(r.findings.find((f) => f.ruleId === 'wifi.ssid-vlan-missing')!.message).toBe(
+      "ap-upstairs broadcasts Guest but its uplink doesn't carry VLAN 60",
+    );
     expect(r.findings.find((f) => f.ruleId === 'power.no-ups')!.message).toBe(
       'ha-green is on UPS-8 (surge), a surge-only outlet',
     );
@@ -65,7 +73,9 @@ describe('lint on the demo seed', () => {
     const t = demo();
     const ap = t.port('ap-upstairs', 'eth0');
     t.edit((m) => m.update('interface', ap.id, { taggedVlanIds: [...ap.taggedVlanIds, t.vlan(60).id] }));
+    // One cause, two findings: the trunk mismatch and the Guest SSID's missing VLAN.
     expect(t.ids()).not.toContain('trunk.mismatch');
+    expect(t.ids()).not.toContain('wifi.ssid-vlan-missing');
   });
 
   it('keeps finding keys stable across runs', () => {

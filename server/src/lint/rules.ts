@@ -6,6 +6,7 @@
  * inconsistent; info = worth a look.
  */
 import {
+  channelConflicts,
   POE_RANK,
   SENSITIVE_VLAN_ROLES,
   UNTRUSTED_VLAN_ROLES,
@@ -50,6 +51,7 @@ import type {
 } from '../core/snapshot.js';
 import { allChannels, hasVlanConfig, isPassive, trace } from '../core/topology.js';
 import { poeDemandW } from '../modules/network/ports.js';
+import { vlanMissingOn, wifiScene } from '../core/wifi.js';
 import {
   CORE_POWER_TYPES,
   isRun,
@@ -1135,6 +1137,87 @@ const opsRules: Rule[] = [
   })),
 ];
 
+// ---------------------------------------------------------------- Wi-Fi (§7.4)
+
+const wifiRules: Rule[] = [
+  {
+    id: 'wifi.channel-overlap',
+    category: 'wifi',
+    title: 'APs on overlapping channels',
+    description:
+      'Two APs that can hear each other use the same or overlapping channels, so they share (or garble) airtime.',
+    run: (snap) => {
+      const name = (id: string) => snap.device.get(id)?.name ?? '?';
+      return channelConflicts(wifiScene(snap), snap.wifi.hearDbm).map((c): LintFindingInput => {
+        const a = snap.device.get(c.a)!;
+        const ra = snap.radios.find((r) => r.deviceId === c.a && r.band === c.band);
+        const rb = snap.radios.find((r) => r.deviceId === c.b && r.band === c.band);
+        const what =
+          c.kind === 'co'
+            ? `share ${c.band} GHz channel ${ra?.channel ?? '?'}`
+            : `overlap by ${c.overlapMhz} MHz on ${c.band} GHz (channels ${ra?.channel ?? '?'} and ${rb?.channel ?? '?'})`;
+        return {
+          severity: 'warning',
+          message: `${name(c.a)} and ${name(c.b)} ${what}, and hear each other at ${c.dbm} dBm`,
+          entity: R.device(a),
+          related: [R.device(snap.device.get(c.b)!)],
+          keyParts: [c.b, c.band],
+          fixHint: 'Network → Wi-Fi → Plan channels suggests channels that keep them apart.',
+        };
+      });
+    },
+  },
+  {
+    id: 'wifi.ssid-vlan-missing',
+    category: 'wifi',
+    title: "SSID's VLAN not on the AP's uplink",
+    description:
+      "An AP broadcasts an SSID but its switch port doesn't carry the SSID's VLAN, so clients get no address.",
+    run: (snap) =>
+      snap.ssids.flatMap((x) => {
+        const v = x.vlanId ? snap.vlan.get(x.vlanId) : undefined;
+        return vlanMissingOn(snap, x).map((d): LintFindingInput => ({
+          severity: 'warning',
+          message: `${d.name} broadcasts ${x.name} but its uplink doesn't carry VLAN ${v?.vid ?? '?'}`,
+          entity: R.device(d),
+          related: [{ type: 'ssid', id: x.id, label: x.name }],
+          keyParts: [x.id],
+          fixHint: `Tag VLAN ${v?.vid ?? ''} on ${d.name}'s port (Network → VLANs & Policy → Ports).`,
+        }));
+      }),
+  },
+  {
+    id: 'wifi.open-network',
+    category: 'wifi',
+    title: 'Open Wi-Fi network',
+    description: 'An SSID with no encryption: anyone nearby can read the traffic.',
+    run: (snap) =>
+      snap.ssids
+        .filter((x) => x.security === 'open')
+        .map((x) => ({
+          severity: 'warning' as const,
+          message: `${x.name} has no encryption`,
+          entity: { type: 'ssid', id: x.id, label: x.name },
+          fixHint: 'Use Enhanced Open (OWE) for a password-free network, or WPA3.',
+        })),
+  },
+  {
+    id: 'wifi.ssid-no-vlan',
+    category: 'wifi',
+    title: 'SSID without a VLAN',
+    description:
+      'An SSID that lands on the default network; guests and IoT usually belong on their own VLAN.',
+    run: (snap) =>
+      snap.ssids
+        .filter((x) => !x.vlanId)
+        .map((x) => ({
+          severity: 'info' as const,
+          message: `${x.name} has no VLAN`,
+          entity: { type: 'ssid', id: x.id, label: x.name },
+        })),
+  },
+];
+
 export const BUILTIN_RULES: Rule[] = [
   ...ipRules,
   ...subnetRules,
@@ -1145,6 +1228,7 @@ export const BUILTIN_RULES: Rule[] = [
   ...placementRules,
   ...floorPlanRules,
   ...opsRules,
+  ...wifiRules,
 ];
 
 let registered = false;

@@ -163,6 +163,17 @@ export const ENTITIES = {
     search: (r) => ({ title: str(r.name), body: 'Schedule' }),
     url: () => `/network/vlans?tab=schedules`,
   },
+  ssid: {
+    table: s.ssids,
+    label: (r) => str(r.name),
+    search: (r) => ({ title: str(r.name), body: join('Wi-Fi network (SSID)', r.security, r.notes) }),
+    url: () => `/network/wifi`,
+  },
+  wifi_radio: {
+    table: s.wifiRadios,
+    label: (r) => `${str(r.band)} GHz radio`,
+    url: (r) => `/network/wifi?ap=${str(r.deviceId)}`,
+  },
   outlet: { table: s.outlets, label: (r) => str(r.label), url: () => `/inventory/power` },
   ups: { table: s.upses, label: () => 'UPS details', url: () => `/inventory/power` },
   pdu: { table: s.pdus, label: () => 'PDU details', url: () => `/inventory/power` },

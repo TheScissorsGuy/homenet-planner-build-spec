@@ -77,6 +77,8 @@ export function refUrl(
       return '/build/racks';
     case 'spare':
       return '/inventory/spares';
+    case 'ssid':
+      return '/network/wifi';
     default:
       return null;
   }
@@ -186,6 +188,12 @@ export class LintEngine {
     const r = this.report(siteId);
     this.publish(r);
     return r;
+  }
+
+  /** A global setting the rules read changed (power, Wi-Fi): every site's report is stale. */
+  refreshAll(): void {
+    this.cache.clear();
+    for (const { id } of this.db.select({ id: s.sites.id }).from(s.sites).all()) this.refresh(id);
   }
 
   close(): void {

@@ -13,3 +13,8 @@ export * from './schemas/network.js';
 export * from './ipam.js';
 export * from './map.js';
 export * from './map-export.js';
+export * from './catalog.js';
+export * from './compat.js';
+export * from './sizing.js';
+export * from './schemas/build.js';
+export * from './build.js';

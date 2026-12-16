@@ -836,8 +836,57 @@ export function seedDemo(db: Db): void {
     dep(dockerVm, dhcp, 'optional');
     dep(wireguard, unbound, 'optional');
 
+    seedDemoBuilds(m, { siteId, rackId: rack.id, coreId: core.device.id, vlans: V });
     seedNote(m);
   });
+}
+
+/**
+ * Two Part Picker builds made from the built-in packs (skipped when the packs aren't loaded, e.g.
+ * in tests). The design build carries deliberate compatibility findings so the panel has content.
+ */
+function seedDemoBuilds(
+  m: Mutator,
+  ctx: { siteId: string; rackId: string; coreId: string; vlans: Record<number, string> },
+): void {
+  const items = new Map(
+    m.tx
+      .select({ id: s.catalogItems.id, packId: s.catalogItems.packId, key: s.catalogItems.packItemKey })
+      .from(s.catalogItems)
+      .all()
+      .map((r) => [`${r.packId}/${r.key}`, r.id]),
+  );
+  const g = (key: string) => items.get(`core.generic/${key}`);
+  if (!g('switch-8-poe')) return;
+  const line = (buildId: string, key: string | undefined, extra: Record<string, unknown> = {}) => {
+    if (key) m.create('build_item', { buildId, catalogItemId: key, qty: 1, ...extra });
+  };
+
+  const garage = m.create<{ id: string }>('build', {
+    siteId: ctx.siteId,
+    name: 'Garage cameras',
+    kind: 'design',
+    notes: 'Four more cameras and a recorder for the garage and yard.',
+    options: { upsRuntimeTargetMin: 10 },
+  });
+  line(garage.id, g('switch-8-poe'));
+  line(garage.id, g('cam-poe-4k'), { qty: 4, vlanId: ctx.vlans[50] });
+  line(garage.id, g('nvr-8ch'), { vlanId: ctx.vlans[50] });
+  line(garage.id, g('hdd-8tb-nas'), { qty: 2, notes: 'One for recordings, one spare' });
+  line(garage.id, g('cat6-bulk-305'), { lengthMm: 70_000, notes: 'Run from the closet to the garage' });
+  line(garage.id, g('wifi-plug-cloud'), { vlanId: ctx.vlans[41], notes: 'Floodlight plug' });
+
+  const tenGig = m.create<{ id: string }>('build', {
+    siteId: ctx.siteId,
+    name: '10G core upgrade',
+    kind: 'upgrade',
+    notes: 'Replace the core switch with an SFP+ aggregation switch and add a UPS for the rack.',
+    options: { upsRuntimeTargetMin: 15 },
+  });
+  line(tenGig.id, g('switch-agg-sfp'), { rackId: ctx.rackId, replacesDeviceId: ctx.coreId });
+  line(tenGig.id, g('nic-10g-sfp'));
+  line(tenGig.id, g('dac-1m'), { qty: 2 });
+  line(tenGig.id, g('ups-1500-rack'), { rackId: ctx.rackId });
 }
 
 /** Leave a breadcrumb in the audit log explaining where the data came from. */

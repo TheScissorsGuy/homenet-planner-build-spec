@@ -123,6 +123,8 @@ Each stage feeds the next automatically. Nothing gets typed twice.
 - Clone and compare builds side by side, export them (Markdown/CSV/PDF), and share them through a read-only link
 - Send a build to a project as its BOM in one click
 
+*(Phase 4 ships all of 6.1 and 6.2 except: the price lookup extension (Phase 13, opt-in), actual cost and "send to project as BOM" (Phase 5, Projects), cable totals from the floor planner (Phase 6; builds use cable lengths entered per line until then), real PDF export (Phase 11; print / save as PDF for now) and read-only share links (Phase 17). See DECISIONS.md.)*
+
 ### 6.3 Projects
 Each project is a full page:
 - **Header:** goal, status (Idea → Planning → Ordered → In progress → Done), dates, tags, linked plan branch
@@ -234,7 +236,7 @@ Each project is a full page:
 ## 10. Cross-cutting features
 
 ### 10.1 Linting / validation engine
-A modular rules engine that runs on save. Results appear on the Overview, inline next to the problem, and in the build compatibility panel. It includes every check mentioned in this spec (IP conflicts, VLAN/trunk consistency, PoE, rack, IoT placement, cloud-dependency vs VLAN, orphaned objects, missing UPS, duplicate MAC/hostname, naming conventions, cable limits, expiring certificates). Extensions can add rules. *(Phase 2 ships the network, inventory, PoE, rack, IoT, power, cable and policy rules; naming conventions arrive with Core Services in Phase 12, certificate expiry with Security in Phase 9, and the build compatibility panel with the Part Picker in Phase 4.)*
+A modular rules engine that runs on save. Results appear on the Overview, inline next to the problem, and in the build compatibility panel. It includes every check mentioned in this spec (IP conflicts, VLAN/trunk consistency, PoE, rack, IoT placement, cloud-dependency vs VLAN, orphaned objects, missing UPS, duplicate MAC/hostname, naming conventions, cable limits, expiring certificates). Extensions can add rules. *(Phase 2 ships the network, inventory, PoE, rack, IoT, power, cable and policy rules; naming conventions arrive with Core Services in Phase 12, certificate expiry with Security in Phase 9, and the build compatibility panel with the Part Picker in Phase 4, which runs its own compatibility rule registry over a build rather than the plan.)*
 
 ### 10.2 Plan branches & migration planner
 - Git-style branches of the whole plan: create, edit, **diff** against main (devices, IPs, VLANs, links, rules) and **merge** (resolving conflicts if needed). Projects can own a branch.

@@ -5,7 +5,7 @@
  */
 import { eq } from 'drizzle-orm';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
-import { DEVICE_TYPE_LABELS, type DeviceType } from '@homenet/shared';
+import { DEVICE_TYPE_LABELS, categoryLabel, type DeviceType } from '@homenet/shared';
 import * as s from '../db/schema/index.js';
 import type { DbTx } from './mutate.js';
 
@@ -156,6 +156,45 @@ export const ENTITIES = {
     url: () => `/network/vlans?tab=schedules`,
   },
   outlet: { table: s.outlets, label: (r) => str(r.label), url: () => `/inventory/power` },
+  catalog_item: {
+    table: s.catalogItems,
+    label: (r) => str(r.name),
+    siteOf: () => null,
+    search: (r) => ({
+      title: str(r.name),
+      body: join('Catalog', categoryLabel(str(r.category)), r.vendor, r.model, r.tags, r.notes),
+    }),
+    url: (r) => `/build/catalog?item=${str(r.id)}`,
+  },
+  catalog_price: {
+    table: s.catalogPrices,
+    label: (r) => `${str(r.store)} ${str(r.observedAt)}`,
+    siteOf: () => null,
+    url: (r) => `/build/catalog?item=${str(r.itemId)}`,
+  },
+  catalog_pack: {
+    table: s.catalogPacks,
+    label: (r) => str(r.name),
+    siteOf: () => null,
+    url: () => `/build/catalog`,
+  },
+  build: {
+    table: s.builds,
+    label: (r) => str(r.name),
+    search: (r) => ({ title: str(r.name), body: join('Build', r.kind, r.notes) }),
+    url: (r) => `/build/part-picker?build=${str(r.id)}`,
+  },
+  build_item: {
+    table: s.buildItems,
+    label: (r) => `build line ${str(r.id).slice(-6)}`,
+    siteOf: (r, tx) =>
+      tx
+        .select({ siteId: s.builds.siteId })
+        .from(s.builds)
+        .where(eq(s.builds.id, str(r.buildId)))
+        .get()?.siteId ?? null,
+    url: (r) => `/build/part-picker?build=${str(r.buildId)}`,
+  },
   user: { table: s.users, label: (r) => str(r.username), siteOf: () => null },
   saved_view: { table: s.savedViews, label: (r) => str(r.name), siteOf: () => null },
 } satisfies Record<string, EntityDef>;

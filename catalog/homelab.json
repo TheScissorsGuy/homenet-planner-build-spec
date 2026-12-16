@@ -1,0 +1,466 @@
+{
+  "format": "homenet-catalog-pack",
+  "formatVersion": 1,
+  "pack": {
+    "id": "core.homelab",
+    "name": "Popular homelab models",
+    "version": "1",
+    "description": "Common homelab gear. Specs are marked \"verify\" and have no prices: check before you buy."
+  },
+  "items": [
+    {
+      "key": "ui-ucg-ultra",
+      "category": "router",
+      "name": "Ubiquiti UniFi Cloud Gateway Ultra",
+      "vendor": "Ubiquiti",
+      "model": "UniFi Cloud Gateway Ultra",
+      "verifySpecs": true,
+      "specs": {
+        "ports": [
+          {
+            "count": 1,
+            "speedMbps": 2500,
+            "media": "rj45",
+            "poe": "none",
+            "role": "wan"
+          },
+          {
+            "count": 4,
+            "speedMbps": 1000,
+            "media": "rj45",
+            "poe": "none"
+          }
+        ],
+        "powerMaxW": 10
+      },
+      "tags": [],
+      "notes": "Specs from public datasheets as remembered when this pack was written; check the vendor page before buying."
+    },
+    {
+      "key": "protectli-vp2420",
+      "category": "router",
+      "name": "Protectli Vault VP2420",
+      "vendor": "Protectli",
+      "model": "Vault VP2420",
+      "verifySpecs": true,
+      "specs": {
+        "ports": [
+          {
+            "count": 1,
+            "speedMbps": 2500,
+            "media": "rj45",
+            "poe": "none",
+            "role": "wan"
+          },
+          {
+            "count": 3,
+            "speedMbps": 2500,
+            "media": "rj45",
+            "poe": "none"
+          }
+        ],
+        "fanless": true,
+        "powerIdleW": 8,
+        "powerMaxW": 15
+      },
+      "tags": [],
+      "notes": "Specs from public datasheets as remembered when this pack was written; check the vendor page before buying."
+    },
+    {
+      "key": "mikrotik-crs305",
+      "category": "switch",
+      "name": "MikroTik CRS305-1G-4S+IN",
+      "vendor": "MikroTik",
+      "model": "CRS305-1G-4S+IN",
+      "verifySpecs": true,
+      "specs": {
+        "ports": [
+          {
+            "count": 4,
+            "speedMbps": 10000,
+            "media": "sfp_plus",
+            "poe": "none"
+          },
+          {
+            "count": 1,
+            "speedMbps": 1000,
+            "media": "rj45",
+            "poe": "none"
+          }
+        ],
+        "managed": true,
+        "layer": "l3",
+        "fanless": true,
+        "powerMaxW": 18
+      },
+      "tags": [],
+      "notes": "Specs from public datasheets as remembered when this pack was written; check the vendor page before buying."
+    },
+    {
+      "key": "mikrotik-crs310",
+      "category": "switch",
+      "name": "MikroTik CRS310-8G+2S+IN",
+      "vendor": "MikroTik",
+      "model": "CRS310-8G+2S+IN",
+      "verifySpecs": true,
+      "specs": {
+        "ports": [
+          {
+            "count": 8,
+            "speedMbps": 2500,
+            "media": "rj45",
+            "poe": "none"
+          },
+          {
+            "count": 2,
+            "speedMbps": 10000,
+            "media": "sfp_plus",
+            "poe": "none"
+          }
+        ],
+        "managed": true,
+        "layer": "l3",
+        "fanless": true,
+        "powerMaxW": 23
+      },
+      "tags": [],
+      "notes": "Specs from public datasheets as remembered when this pack was written; check the vendor page before buying."
+    },
+    {
+      "key": "tplink-sg3428mp",
+      "category": "switch",
+      "name": "TP-Link TL-SG3428MP",
+      "vendor": "TP-Link",
+      "model": "TL-SG3428MP",
+      "verifySpecs": true,
+      "specs": {
+        "ports": [
+          {
+            "count": 24,
+            "speedMbps": 1000,
+            "media": "rj45",
+            "poe": "at"
+          },
+          {
+            "count": 4,
+            "speedMbps": 1000,
+            "media": "sfp",
+            "poe": "none"
+          }
+        ],
+        "poeBudgetW": 384,
+        "managed": true,
+        "layer": "l2",
+        "uHeight": 1,
+        "rackWidth": "19in",
+        "depthMm": 300,
+        "powerMaxW": 450
+      },
+      "tags": [],
+      "notes": "Specs from public datasheets as remembered when this pack was written; check the vendor page before buying."
+    },
+    {
+      "key": "ui-usw-lite-8-poe",
+      "category": "switch",
+      "name": "Ubiquiti USW-Lite-8-PoE",
+      "vendor": "Ubiquiti",
+      "model": "USW-Lite-8-PoE",
+      "verifySpecs": true,
+      "specs": {
+        "ports": [
+          {
+            "count": 4,
+            "speedMbps": 1000,
+            "media": "rj45",
+            "poe": "at"
+          },
+          {
+            "count": 4,
+            "speedMbps": 1000,
+            "media": "rj45",
+            "poe": "none"
+          }
+        ],
+        "poeBudgetW": 52,
+        "managed": true,
+        "layer": "l2",
+        "fanless": true,
+        "powerMaxW": 60
+      },
+      "tags": [],
+      "notes": "Specs from public datasheets as remembered when this pack was written; check the vendor page before buying."
+    },
+    {
+      "key": "ui-u6-plus",
+      "category": "access_point",
+      "name": "Ubiquiti U6+",
+      "vendor": "Ubiquiti",
+      "model": "U6+",
+      "verifySpecs": true,
+      "specs": {
+        "wifiStandard": "wifi6",
+        "bands": ["2.4", "5"],
+        "mount": "ceiling",
+        "ports": [
+          {
+            "count": 1,
+            "speedMbps": 1000,
+            "media": "rj45",
+            "poe": "none"
+          }
+        ],
+        "poeIn": "af",
+        "poeInW": 9
+      },
+      "tags": [],
+      "notes": "Specs from public datasheets as remembered when this pack was written; check the vendor page before buying."
+    },
+    {
+      "key": "ui-u7-pro",
+      "category": "access_point",
+      "name": "Ubiquiti U7 Pro",
+      "vendor": "Ubiquiti",
+      "model": "U7 Pro",
+      "verifySpecs": true,
+      "specs": {
+        "wifiStandard": "wifi7",
+        "bands": ["2.4", "5", "6"],
+        "mount": "ceiling",
+        "ports": [
+          {
+            "count": 1,
+            "speedMbps": 2500,
+            "media": "rj45",
+            "poe": "none"
+          }
+        ],
+        "poeIn": "at",
+        "poeInW": 21
+      },
+      "tags": [],
+      "notes": "Specs from public datasheets as remembered when this pack was written; check the vendor page before buying."
+    },
+    {
+      "key": "tplink-eap670",
+      "category": "access_point",
+      "name": "TP-Link EAP670",
+      "vendor": "TP-Link",
+      "model": "EAP670",
+      "verifySpecs": true,
+      "specs": {
+        "wifiStandard": "wifi6",
+        "bands": ["2.4", "5"],
+        "mount": "ceiling",
+        "ports": [
+          {
+            "count": 1,
+            "speedMbps": 2500,
+            "media": "rj45",
+            "poe": "none"
+          }
+        ],
+        "poeIn": "at",
+        "poeInW": 22
+      },
+      "tags": [],
+      "notes": "Specs from public datasheets as remembered when this pack was written; check the vendor page before buying."
+    },
+    {
+      "key": "synology-ds923",
+      "category": "server",
+      "name": "Synology DS923+",
+      "vendor": "Synology",
+      "model": "DS923+",
+      "verifySpecs": true,
+      "specs": {
+        "bays35": 4,
+        "m2Slots": 2,
+        "ramGb": 4,
+        "ports": [
+          {
+            "count": 2,
+            "speedMbps": 1000,
+            "media": "rj45",
+            "poe": "none"
+          }
+        ],
+        "powerIdleW": 15,
+        "powerMaxW": 40
+      },
+      "tags": [],
+      "notes": "Specs from public datasheets as remembered when this pack was written; check the vendor page before buying."
+    },
+    {
+      "key": "rpi5-8gb",
+      "category": "sbc",
+      "name": "Raspberry Pi 5 (8 GB)",
+      "vendor": "Raspberry Pi",
+      "model": "5 (8 GB)",
+      "verifySpecs": true,
+      "specs": {
+        "ramGb": 8,
+        "ports": [
+          {
+            "count": 1,
+            "speedMbps": 1000,
+            "media": "rj45",
+            "poe": "none"
+          }
+        ],
+        "powerIdleW": 3,
+        "powerMaxW": 12
+      },
+      "tags": [],
+      "notes": "Specs from public datasheets as remembered when this pack was written; check the vendor page before buying."
+    },
+    {
+      "key": "beelink-eq12",
+      "category": "mini_pc",
+      "name": "Beelink EQ12",
+      "vendor": "Beelink",
+      "model": "EQ12",
+      "verifySpecs": true,
+      "specs": {
+        "ramGb": 16,
+        "m2Slots": 1,
+        "ports": [
+          {
+            "count": 2,
+            "speedMbps": 2500,
+            "media": "rj45",
+            "poe": "none"
+          }
+        ],
+        "powerIdleW": 7,
+        "powerMaxW": 25
+      },
+      "tags": [],
+      "notes": "Specs from public datasheets as remembered when this pack was written; check the vendor page before buying."
+    },
+    {
+      "key": "wd-red-plus-8tb",
+      "category": "drive",
+      "name": "WD Red Plus 8 TB",
+      "vendor": "WD",
+      "model": "Red Plus 8 TB",
+      "verifySpecs": true,
+      "specs": {
+        "formFactor": "3.5",
+        "driveInterface": "sata",
+        "capacityGb": 8000,
+        "powerIdleW": 5,
+        "powerMaxW": 7
+      },
+      "tags": [],
+      "notes": "Specs from public datasheets as remembered when this pack was written; check the vendor page before buying."
+    },
+    {
+      "key": "samsung-990pro-2tb",
+      "category": "drive",
+      "name": "Samsung 990 PRO 2 TB",
+      "vendor": "Samsung",
+      "model": "990 PRO 2 TB",
+      "verifySpecs": true,
+      "specs": {
+        "formFactor": "m2_2280",
+        "driveInterface": "nvme",
+        "capacityGb": 2000,
+        "powerMaxW": 8
+      },
+      "tags": [],
+      "notes": "Specs from public datasheets as remembered when this pack was written; check the vendor page before buying."
+    },
+    {
+      "key": "ha-connect-zbt1",
+      "category": "iot_hub",
+      "name": "Home Assistant Connect ZBT-1",
+      "vendor": "Home Assistant",
+      "model": "Connect ZBT-1",
+      "verifySpecs": true,
+      "specs": {
+        "protocols": ["zigbee", "thread"],
+        "hubRoles": ["coordinator", "border_router"],
+        "powerMaxW": 1
+      },
+      "tags": [],
+      "notes": "Specs from public datasheets as remembered when this pack was written; check the vendor page before buying."
+    },
+    {
+      "key": "zooz-zst39",
+      "category": "iot_hub",
+      "name": "Zooz ZST39 800 LR",
+      "vendor": "Zooz",
+      "model": "ZST39 800 LR",
+      "verifySpecs": true,
+      "specs": {
+        "protocols": ["zwave"],
+        "hubRoles": ["controller"],
+        "powerMaxW": 1
+      },
+      "tags": [],
+      "notes": "Specs from public datasheets as remembered when this pack was written; check the vendor page before buying."
+    },
+    {
+      "key": "cyberpower-cp1500",
+      "category": "ups",
+      "name": "CyberPower CP1500PFCLCD",
+      "vendor": "CyberPower",
+      "model": "CP1500PFCLCD",
+      "verifySpecs": true,
+      "specs": {
+        "va": 1500,
+        "capacityW": 1000,
+        "outletsBattery": 6,
+        "outletsSurge": 6,
+        "topology": "line_interactive",
+        "nut": true
+      },
+      "tags": [],
+      "notes": "Specs from public datasheets as remembered when this pack was written; check the vendor page before buying."
+    },
+    {
+      "key": "apc-br1500",
+      "category": "ups",
+      "name": "APC Back-UPS Pro BR1500MS2",
+      "vendor": "APC",
+      "model": "Back-UPS Pro BR1500MS2",
+      "verifySpecs": true,
+      "specs": {
+        "va": 1500,
+        "capacityW": 900,
+        "outletsBattery": 5,
+        "outletsSurge": 5,
+        "topology": "line_interactive",
+        "nut": true
+      },
+      "tags": [],
+      "notes": "Specs from public datasheets as remembered when this pack was written; check the vendor page before buying."
+    },
+    {
+      "key": "reolink-rlc810a",
+      "category": "camera",
+      "name": "Reolink RLC-810A",
+      "vendor": "Reolink",
+      "model": "RLC-810A",
+      "verifySpecs": true,
+      "specs": {
+        "cameraKind": "camera",
+        "resolutionMp": 8,
+        "outdoor": true,
+        "ports": [
+          {
+            "count": 1,
+            "speedMbps": 100,
+            "media": "rj45",
+            "poe": "none"
+          }
+        ],
+        "poeIn": "af",
+        "poeInW": 7,
+        "cloud": "optional"
+      },
+      "tags": [],
+      "notes": "Specs from public datasheets as remembered when this pack was written; check the vendor page before buying."
+    }
+  ]
+}

@@ -43,6 +43,8 @@ const IssuesPage = lazy(() => import('./overview/IssuesPage'));
 const IpPlanPage = lazy(() => import('./network/IpPlanPage'));
 const VlansPage = lazy(() => import('./network/VlansPage'));
 const MapPage = lazy(() => import('./network/map/MapPage'));
+const PartPickerPage = lazy(() => import('./build/PartPickerPage'));
+const CatalogPage = lazy(() => import('./build/CatalogPage'));
 
 let done = false;
 
@@ -139,7 +141,12 @@ export function registerBuiltins(): void {
     'build',
     'part-picker',
     'Part Picker',
-    { phase: 4, icon: Boxes, description: 'Build lists with live totals and a compatibility engine.' },
+    {
+      component: PartPickerPage,
+      icon: Boxes,
+      description: 'Build lists with live totals and a compatibility engine.',
+      keywords: ['build', 'bom', 'shopping', 'compatibility', 'upgrade'],
+    },
     10,
   );
   page(
@@ -176,9 +183,10 @@ export function registerBuiltins(): void {
     'catalog',
     'Catalog',
     {
-      phase: 4,
+      component: CatalogPage,
       icon: Package,
       description: 'Your local component catalog with typed specs and price history.',
+      keywords: ['parts', 'products', 'prices', 'packs'],
     },
     50,
   );
@@ -442,6 +450,22 @@ export function registerBuiltins(): void {
     icon: Network,
     keywords: ['topology', 'diagram'],
     run: (c) => c.navigate('/network/map'),
+  });
+  C.register({
+    id: 'cmd.build.new',
+    group: 'Actions',
+    label: 'Plan a build (Part Picker)',
+    icon: Boxes,
+    keywords: ['buy', 'shopping', 'upgrade', 'compatibility'],
+    run: (c) => c.navigate('/build/part-picker'),
+  });
+  C.register({
+    id: 'cmd.catalog.new',
+    group: 'Actions',
+    label: 'Add a catalog item',
+    icon: Package,
+    keywords: ['part', 'product', 'price'],
+    run: (c) => c.navigate('/build/catalog?item=new'),
   });
   C.register({
     id: 'cmd.issues',

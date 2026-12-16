@@ -64,7 +64,9 @@ export function CommandPalette({
 
   const go = (to: string) => {
     onOpenChange(false);
-    void navigate({ to });
+    // Targets may carry a query string (e.g. /build/part-picker?build=…); pass it as search params.
+    const u = new URL(to, location.origin);
+    void navigate({ to: u.pathname, search: Object.fromEntries(u.searchParams) as never });
   };
   const ctx: CommandContext = {
     navigate: go,

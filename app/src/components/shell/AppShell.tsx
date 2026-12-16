@@ -37,10 +37,10 @@ export function AppShell() {
   }
 
   return (
-    <div className="flex h-full">
+    <div className="flex h-full print:block print:h-auto">
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-30 flex w-60 shrink-0 flex-col border-r border-border bg-panel transition-transform md:static md:translate-x-0',
+          'fixed inset-y-0 left-0 z-30 flex w-60 shrink-0 flex-col border-r border-border bg-panel transition-transform md:static md:translate-x-0 print:hidden',
           nav ? 'translate-x-0' : '-translate-x-full',
         )}
       >
@@ -56,8 +56,10 @@ export function AppShell() {
         <div className="fixed inset-0 z-20 bg-black/40 md:hidden" onClick={() => setNav(false)} />
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar onOpenPalette={() => setPalette(true)} onToggleNav={() => setNav((v) => !v)} />
-        <main className="min-h-0 flex-1 overflow-y-auto">
+        <div className="contents print:hidden">
+          <TopBar onOpenPalette={() => setPalette(true)} onToggleNav={() => setNav((v) => !v)} />
+        </div>
+        <main className="min-h-0 flex-1 overflow-y-auto print:overflow-visible">
           <div className="mx-auto max-w-[1400px] p-4 md:p-6">
             <Outlet />
           </div>

@@ -9,6 +9,8 @@ export interface Config {
   uploadsDir: string;
   migrationsDir: string;
   staticDir: string | null;
+  /** Folder of built-in catalog packs (*.json), loaded on every boot. */
+  catalogDir: string;
   authDisabled: boolean;
   seedDemo: boolean;
   cookieSecure: boolean;
@@ -31,6 +33,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     uploadsDir: path.join(dataDir, 'uploads'),
     // In dev this file is src/config.ts; in the bundle it's dist/index.js. Both sit one level below server/.
     migrationsDir: env.MIGRATIONS_DIR ?? path.resolve(here, '..', 'drizzle'),
+    // Same depth from src/ (dev), dist/ (local build) and /app/server/dist (image): the repo's catalog/.
+    catalogDir: env.CATALOG_DIR ? path.resolve(env.CATALOG_DIR) : path.resolve(here, '..', '..', 'catalog'),
     staticDir: env.STATIC_DIR ? path.resolve(env.STATIC_DIR) : null,
     authDisabled: bool(env.AUTH_DISABLED, false),
     seedDemo: bool(env.SEED_DEMO, true),

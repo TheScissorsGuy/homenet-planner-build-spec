@@ -1,0 +1,1517 @@
+{
+  "format": "homenet-catalog-pack",
+  "formatVersion": 1,
+  "pack": {
+    "id": "core.generic",
+    "name": "Generic parts",
+    "version": "1",
+    "description": "Vendor-neutral parts with typical prices, enough to plan a whole build."
+  },
+  "items": [
+    {
+      "key": "modem-docsis31",
+      "category": "modem",
+      "name": "Cable modem (DOCSIS 3.1)",
+      "isGeneric": true,
+      "specs": {
+        "wanType": "docsis31",
+        "ports": [
+          {
+            "count": 1,
+            "speedMbps": 2500,
+            "media": "rj45",
+            "poe": "none"
+          }
+        ],
+        "powerIdleW": 10,
+        "powerMaxW": 15
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 17000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "ont-xgspon",
+      "category": "modem",
+      "name": "Fiber ONT (XGS-PON, ISP supplied)",
+      "isGeneric": true,
+      "specs": {
+        "wanType": "xgspon",
+        "ports": [
+          {
+            "count": 1,
+            "speedMbps": 10000,
+            "media": "rj45",
+            "poe": "none"
+          }
+        ],
+        "powerIdleW": 6,
+        "powerMaxW": 10
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 0,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "router-mini-4x25",
+      "category": "router",
+      "name": "Fanless firewall box, 4\u00d7 2.5G",
+      "isGeneric": true,
+      "specs": {
+        "ports": [
+          {
+            "count": 1,
+            "speedMbps": 2500,
+            "media": "rj45",
+            "poe": "none",
+            "role": "wan"
+          },
+          {
+            "count": 3,
+            "speedMbps": 2500,
+            "media": "rj45",
+            "poe": "none"
+          }
+        ],
+        "throughputMbps": 2500,
+        "vpnMbps": 900,
+        "fanless": true,
+        "powerIdleW": 8,
+        "powerMaxW": 18
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 28000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "router-1u-sfp",
+      "category": "router",
+      "name": "1U firewall, 2\u00d7 SFP+ + 6\u00d7 1G",
+      "isGeneric": true,
+      "specs": {
+        "ports": [
+          {
+            "count": 1,
+            "speedMbps": 10000,
+            "media": "sfp_plus",
+            "poe": "none",
+            "role": "wan"
+          },
+          {
+            "count": 1,
+            "speedMbps": 10000,
+            "media": "sfp_plus",
+            "poe": "none"
+          },
+          {
+            "count": 6,
+            "speedMbps": 1000,
+            "media": "rj45",
+            "poe": "none"
+          }
+        ],
+        "uHeight": 1,
+        "rackWidth": "19in",
+        "depthMm": 300,
+        "weightG": 3500,
+        "throughputMbps": 9000,
+        "powerIdleW": 22,
+        "powerMaxW": 40
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 60000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "switch-8-1g",
+      "category": "switch",
+      "name": "Unmanaged 8-port 1G switch",
+      "isGeneric": true,
+      "specs": {
+        "ports": [
+          {
+            "count": 8,
+            "speedMbps": 1000,
+            "media": "rj45",
+            "poe": "none"
+          }
+        ],
+        "managed": false,
+        "fanless": true,
+        "powerIdleW": 3,
+        "powerMaxW": 5
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 2500,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "switch-8-poe",
+      "category": "switch",
+      "name": "Managed 8-port 1G PoE+ switch (120 W)",
+      "isGeneric": true,
+      "specs": {
+        "ports": [
+          {
+            "count": 8,
+            "speedMbps": 1000,
+            "media": "rj45",
+            "poe": "at"
+          },
+          {
+            "count": 2,
+            "speedMbps": 1000,
+            "media": "sfp",
+            "poe": "none"
+          }
+        ],
+        "poeBudgetW": 120,
+        "managed": true,
+        "layer": "l2",
+        "fanless": true,
+        "powerIdleW": 8,
+        "powerMaxW": 140
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 15000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "switch-24-poe",
+      "category": "switch",
+      "name": "Managed 24-port 1G PoE+ switch (370 W), 4\u00d7 SFP+",
+      "isGeneric": true,
+      "specs": {
+        "ports": [
+          {
+            "count": 24,
+            "speedMbps": 1000,
+            "media": "rj45",
+            "poe": "at"
+          },
+          {
+            "count": 4,
+            "speedMbps": 10000,
+            "media": "sfp_plus",
+            "poe": "none"
+          }
+        ],
+        "poeBudgetW": 370,
+        "managed": true,
+        "layer": "l2",
+        "uHeight": 1,
+        "rackWidth": "19in",
+        "depthMm": 330,
+        "weightG": 4200,
+        "powerIdleW": 25,
+        "powerMaxW": 420
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 45000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "switch-8-25-poe",
+      "category": "switch",
+      "name": "Managed 8-port 2.5G PoE+ switch, 2\u00d7 SFP+",
+      "isGeneric": true,
+      "specs": {
+        "ports": [
+          {
+            "count": 8,
+            "speedMbps": 2500,
+            "media": "rj45",
+            "poe": "at"
+          },
+          {
+            "count": 2,
+            "speedMbps": 10000,
+            "media": "sfp_plus",
+            "poe": "none"
+          }
+        ],
+        "poeBudgetW": 120,
+        "managed": true,
+        "layer": "l2",
+        "powerIdleW": 12,
+        "powerMaxW": 150
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 30000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "switch-agg-sfp",
+      "category": "switch",
+      "name": "Aggregation switch, 8\u00d7 SFP+",
+      "isGeneric": true,
+      "specs": {
+        "ports": [
+          {
+            "count": 8,
+            "speedMbps": 10000,
+            "media": "sfp_plus",
+            "poe": "none"
+          },
+          {
+            "count": 1,
+            "speedMbps": 1000,
+            "media": "rj45",
+            "poe": "none"
+          }
+        ],
+        "managed": true,
+        "layer": "l3",
+        "uHeight": 1,
+        "rackWidth": "19in",
+        "depthMm": 200,
+        "weightG": 2000,
+        "powerIdleW": 15,
+        "powerMaxW": 30
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 30000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "ap-wifi6",
+      "category": "access_point",
+      "name": "Wi-Fi 6 ceiling AP (802.3af)",
+      "isGeneric": true,
+      "specs": {
+        "wifiStandard": "wifi6",
+        "bands": ["2.4", "5"],
+        "mount": "ceiling",
+        "ports": [
+          {
+            "count": 1,
+            "speedMbps": 1000,
+            "media": "rj45",
+            "poe": "none"
+          }
+        ],
+        "poeIn": "af",
+        "poeInW": 12
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 13000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "ap-wifi7",
+      "category": "access_point",
+      "name": "Wi-Fi 7 ceiling AP (802.3at, 2.5G)",
+      "isGeneric": true,
+      "specs": {
+        "wifiStandard": "wifi7",
+        "bands": ["2.4", "5", "6"],
+        "mount": "ceiling",
+        "ports": [
+          {
+            "count": 1,
+            "speedMbps": 2500,
+            "media": "rj45",
+            "poe": "none"
+          }
+        ],
+        "poeIn": "at",
+        "poeInW": 22
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 19000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "nas-4bay",
+      "category": "server",
+      "name": "4-bay NAS, 2\u00d7 M.2",
+      "isGeneric": true,
+      "specs": {
+        "bays35": 4,
+        "m2Slots": 2,
+        "ramGb": 8,
+        "ports": [
+          {
+            "count": 2,
+            "speedMbps": 1000,
+            "media": "rj45",
+            "poe": "none"
+          }
+        ],
+        "powerIdleW": 20,
+        "powerMaxW": 45,
+        "weightG": 2300
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 55000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "server-2u",
+      "category": "server",
+      "name": "2U storage server, 8 bays",
+      "isGeneric": true,
+      "specs": {
+        "bays35": 8,
+        "m2Slots": 2,
+        "ramGb": 64,
+        "ports": [
+          {
+            "count": 2,
+            "speedMbps": 1000,
+            "media": "rj45",
+            "poe": "none"
+          },
+          {
+            "count": 2,
+            "speedMbps": 10000,
+            "media": "sfp_plus",
+            "poe": "none"
+          }
+        ],
+        "uHeight": 2,
+        "rackWidth": "19in",
+        "depthMm": 650,
+        "weightG": 18000,
+        "powerIdleW": 90,
+        "powerMaxW": 250
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 120000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "sbc-4gb",
+      "category": "sbc",
+      "name": "Single-board computer, 4 GB",
+      "isGeneric": true,
+      "specs": {
+        "ramGb": 4,
+        "ports": [
+          {
+            "count": 1,
+            "speedMbps": 1000,
+            "media": "rj45",
+            "poe": "none"
+          }
+        ],
+        "powerIdleW": 3,
+        "powerMaxW": 10
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 6000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "minipc-n100",
+      "category": "mini_pc",
+      "name": "Mini PC, low-power quad core, 2\u00d7 2.5G",
+      "isGeneric": true,
+      "specs": {
+        "ramGb": 16,
+        "m2Slots": 1,
+        "ports": [
+          {
+            "count": 2,
+            "speedMbps": 2500,
+            "media": "rj45",
+            "poe": "none"
+          }
+        ],
+        "powerIdleW": 7,
+        "powerMaxW": 25
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 20000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "hdd-8tb-nas",
+      "category": "drive",
+      "name": "8 TB NAS hard drive (3.5\")",
+      "isGeneric": true,
+      "specs": {
+        "formFactor": "3.5",
+        "driveInterface": "sata",
+        "capacityGb": 8000,
+        "powerIdleW": 5,
+        "powerMaxW": 8
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 17000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "ssd-2tb-nvme",
+      "category": "drive",
+      "name": "2 TB NVMe SSD (M.2 2280)",
+      "isGeneric": true,
+      "specs": {
+        "formFactor": "m2_2280",
+        "driveInterface": "nvme",
+        "capacityGb": 2000,
+        "powerIdleW": 1,
+        "powerMaxW": 6
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 13000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "ssd-1tb-sata",
+      "category": "drive",
+      "name": "1 TB SATA SSD (2.5\")",
+      "isGeneric": true,
+      "specs": {
+        "formFactor": "2.5",
+        "driveInterface": "sata",
+        "capacityGb": 1000,
+        "powerIdleW": 1,
+        "powerMaxW": 3
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 7000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "nic-10g-sfp",
+      "category": "nic",
+      "name": "10G SFP+ PCIe NIC (dual port)",
+      "isGeneric": true,
+      "specs": {
+        "formFactor": "pcie_lp",
+        "ports": [
+          {
+            "count": 2,
+            "speedMbps": 10000,
+            "media": "sfp_plus",
+            "poe": "none"
+          }
+        ],
+        "powerMaxW": 10
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 9000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "nic-25g-rj45",
+      "category": "nic",
+      "name": "2.5G RJ45 PCIe NIC",
+      "isGeneric": true,
+      "specs": {
+        "formFactor": "pcie_lp",
+        "ports": [
+          {
+            "count": 1,
+            "speedMbps": 2500,
+            "media": "rj45",
+            "poe": "none"
+          }
+        ],
+        "powerMaxW": 3
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 2500,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "sfp-sr",
+      "category": "transceiver",
+      "name": "10G SFP+ SR (multimode, LC)",
+      "isGeneric": true,
+      "specs": {
+        "formFactor": "sfp_plus",
+        "speedMbps": 10000,
+        "fiberMode": "mm",
+        "connector": "lc",
+        "reachMm": 300000
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 2000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "sfp-lr",
+      "category": "transceiver",
+      "name": "10G SFP+ LR (single-mode, LC)",
+      "isGeneric": true,
+      "specs": {
+        "formFactor": "sfp_plus",
+        "speedMbps": 10000,
+        "fiberMode": "sm",
+        "connector": "lc",
+        "reachMm": 10000000
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 3500,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "sfp-10gbaset",
+      "category": "transceiver",
+      "name": "10GBASE-T SFP+ module (RJ45, 30 m)",
+      "isGeneric": true,
+      "specs": {
+        "formFactor": "sfp_plus",
+        "speedMbps": 10000,
+        "fiberMode": "copper",
+        "connector": "rj45",
+        "reachMm": 30000,
+        "powerMaxW": 2.5
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 4500,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "sfp-1g-sx",
+      "category": "transceiver",
+      "name": "1G SFP SX (multimode, LC)",
+      "isGeneric": true,
+      "specs": {
+        "formFactor": "sfp",
+        "speedMbps": 1000,
+        "fiberMode": "mm",
+        "connector": "lc",
+        "reachMm": 550000
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 1200,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "dac-1m",
+      "category": "dac",
+      "name": "10G SFP+ passive DAC, 1 m",
+      "isGeneric": true,
+      "specs": {
+        "formFactor": "sfp_plus",
+        "dacKind": "passive_dac",
+        "lengthMm": 1000,
+        "speedMbps": 10000
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 1500,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "dac-3m",
+      "category": "dac",
+      "name": "10G SFP+ passive DAC, 3 m",
+      "isGeneric": true,
+      "specs": {
+        "formFactor": "sfp_plus",
+        "dacKind": "passive_dac",
+        "lengthMm": 3000,
+        "speedMbps": 10000
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 2000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "aoc-10m",
+      "category": "dac",
+      "name": "10G SFP+ AOC, 10 m",
+      "isGeneric": true,
+      "specs": {
+        "formFactor": "sfp_plus",
+        "dacKind": "aoc",
+        "lengthMm": 10000,
+        "speedMbps": 10000
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 4000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "cat6-bulk-305",
+      "category": "cable",
+      "name": "Cat6 bulk cable, 305 m box (CMR)",
+      "isGeneric": true,
+      "specs": {
+        "cableKind": "bulk",
+        "cableType": "cat6",
+        "lengthMm": 305000,
+        "jacket": "cmr",
+        "connector": "none"
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 16000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "cat6a-bulk-305",
+      "category": "cable",
+      "name": "Cat6a bulk cable, 305 m box (CMR, shielded)",
+      "isGeneric": true,
+      "specs": {
+        "cableKind": "bulk",
+        "cableType": "cat6a",
+        "lengthMm": 305000,
+        "jacket": "cmr",
+        "shielded": true,
+        "connector": "none"
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 32000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "cat6-patch-1m",
+      "category": "cable",
+      "name": "Cat6 patch cable, 1 m",
+      "isGeneric": true,
+      "specs": {
+        "cableKind": "patch",
+        "cableType": "cat6",
+        "lengthMm": 1000,
+        "connector": "rj45"
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 400,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "cat6-patch-3m",
+      "category": "cable",
+      "name": "Cat6 patch cable, 3 m",
+      "isGeneric": true,
+      "specs": {
+        "cableKind": "patch",
+        "cableType": "cat6",
+        "lengthMm": 3000,
+        "connector": "rj45"
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 600,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "om4-lc-5m",
+      "category": "cable",
+      "name": "OM4 fiber patch, LC-LC, 5 m",
+      "isGeneric": true,
+      "specs": {
+        "cableKind": "patch",
+        "cableType": "fiber_om4",
+        "lengthMm": 5000,
+        "connector": "lc"
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 1500,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "keystone-cat6",
+      "category": "passive",
+      "name": "Cat6 keystone jack",
+      "isGeneric": true,
+      "specs": {
+        "passiveKind": "keystone",
+        "cableType": "cat6",
+        "portCount": 1
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 300,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "wallplate-2",
+      "category": "passive",
+      "name": "Wall plate, 2 ports",
+      "isGeneric": true,
+      "specs": {
+        "passiveKind": "wall_plate",
+        "portCount": 2
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 300,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "patchpanel-24",
+      "category": "passive",
+      "name": "24-port keystone patch panel (1U)",
+      "isGeneric": true,
+      "specs": {
+        "passiveKind": "patch_panel",
+        "portCount": 24,
+        "uHeight": 1,
+        "rackWidth": "19in",
+        "depthMm": 50,
+        "weightG": 900
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 3000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "conduit-1in",
+      "category": "conduit",
+      "name": "1\" flexible conduit (per 30 m)",
+      "isGeneric": true,
+      "specs": {
+        "conduitKind": "conduit",
+        "diameterMm": 25,
+        "lengthMm": 30000
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 4000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "raceway-surface",
+      "category": "conduit",
+      "name": "Surface raceway (per 2 m)",
+      "isGeneric": true,
+      "specs": {
+        "conduitKind": "raceway",
+        "lengthMm": 2000
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 800,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "rack-12u-wall",
+      "category": "rack",
+      "name": "12U wall-mount cabinet, 450 mm deep",
+      "isGeneric": true,
+      "specs": {
+        "rackType": "wall_cabinet",
+        "uHeight": 12,
+        "rackWidth": "19in",
+        "depthMm": 450,
+        "maxLoadG": 60000,
+        "weightG": 18000
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 20000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "rack-25u-open",
+      "category": "rack",
+      "name": "25U open 4-post rack",
+      "isGeneric": true,
+      "specs": {
+        "rackType": "open_4post",
+        "uHeight": 25,
+        "rackWidth": "19in",
+        "depthMm": 800,
+        "maxLoadG": 300000,
+        "weightG": 25000
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 25000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "rack-10in-9u",
+      "category": "rack",
+      "name": "10\" 9U mini rack",
+      "isGeneric": true,
+      "specs": {
+        "rackType": "open_4post",
+        "uHeight": 9,
+        "rackWidth": "10in",
+        "depthMm": 300,
+        "maxLoadG": 20000,
+        "weightG": 4000
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 9000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "shelf-1u",
+      "category": "rack_accessory",
+      "name": "1U vented shelf",
+      "isGeneric": true,
+      "specs": {
+        "accessoryKind": "shelf",
+        "uHeight": 1,
+        "rackWidth": "19in",
+        "depthMm": 350
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 2500,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "rails-universal",
+      "category": "rack_accessory",
+      "name": "Universal sliding rails",
+      "isGeneric": true,
+      "specs": {
+        "accessoryKind": "rails"
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 4000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "blank-1u",
+      "category": "rack_accessory",
+      "name": "1U blank panel",
+      "isGeneric": true,
+      "specs": {
+        "accessoryKind": "blank",
+        "uHeight": 1,
+        "rackWidth": "19in"
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 500,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "ups-1500",
+      "category": "ups",
+      "name": "Line-interactive UPS, 1500 VA / 900 W",
+      "isGeneric": true,
+      "specs": {
+        "va": 1500,
+        "capacityW": 900,
+        "batteryWh": 200,
+        "outletsBattery": 5,
+        "outletsSurge": 5,
+        "topology": "line_interactive",
+        "nut": true,
+        "weightG": 12000
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 22000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "ups-1500-rack",
+      "category": "ups",
+      "name": "Rackmount UPS, 1500 VA / 1000 W (2U)",
+      "isGeneric": true,
+      "specs": {
+        "va": 1500,
+        "capacityW": 1000,
+        "batteryWh": 220,
+        "outletsBattery": 6,
+        "topology": "line_interactive",
+        "nut": true,
+        "uHeight": 2,
+        "rackWidth": "19in",
+        "depthMm": 450,
+        "weightG": 25000
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 45000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "pdu-1u-8",
+      "category": "pdu",
+      "name": "1U PDU, 8 outlets",
+      "isGeneric": true,
+      "specs": {
+        "outlets": 8,
+        "maxAmps": 15,
+        "voltage": 120,
+        "uHeight": 1,
+        "rackWidth": "19in",
+        "weightG": 1200
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 4000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "zigbee-usb",
+      "category": "iot_hub",
+      "name": "Zigbee USB coordinator",
+      "isGeneric": true,
+      "specs": {
+        "protocols": ["zigbee"],
+        "hubRoles": ["coordinator"],
+        "powerMaxW": 1
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 3000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "zwave-usb",
+      "category": "iot_hub",
+      "name": "Z-Wave 800 USB controller",
+      "isGeneric": true,
+      "specs": {
+        "protocols": ["zwave"],
+        "hubRoles": ["controller"],
+        "powerMaxW": 1
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 4000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "thread-br",
+      "category": "iot_hub",
+      "name": "Thread border router / Matter controller",
+      "isGeneric": true,
+      "specs": {
+        "protocols": ["thread", "matter", "wifi"],
+        "hubRoles": ["border_router", "controller"],
+        "powerMaxW": 4
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 10000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "zigbee-plug",
+      "category": "smart_device",
+      "name": "Zigbee smart plug",
+      "isGeneric": true,
+      "specs": {
+        "protocol": "zigbee",
+        "cloud": "none",
+        "localControl": true
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 1500,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "zigbee-sensor",
+      "category": "smart_device",
+      "name": "Zigbee door/window sensor",
+      "isGeneric": true,
+      "specs": {
+        "protocol": "zigbee",
+        "batteryPowered": true,
+        "cloud": "none",
+        "localControl": true
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 1500,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "zwave-lock",
+      "category": "smart_device",
+      "name": "Z-Wave smart lock",
+      "isGeneric": true,
+      "specs": {
+        "protocol": "zwave",
+        "batteryPowered": true,
+        "cloud": "none",
+        "localControl": true
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 22000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "thread-sensor",
+      "category": "smart_device",
+      "name": "Thread temperature sensor (Matter)",
+      "isGeneric": true,
+      "specs": {
+        "protocol": "thread",
+        "batteryPowered": true,
+        "cloud": "none",
+        "localControl": true
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 3500,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "wifi-plug-cloud",
+      "category": "smart_device",
+      "name": "Wi-Fi smart plug (cloud app)",
+      "isGeneric": true,
+      "specs": {
+        "protocol": "wifi",
+        "cloud": "required",
+        "localControl": false
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 1200,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "cam-poe-4k",
+      "category": "camera",
+      "name": "PoE bullet camera, 8 MP",
+      "isGeneric": true,
+      "specs": {
+        "cameraKind": "camera",
+        "resolutionMp": 8,
+        "outdoor": true,
+        "ports": [
+          {
+            "count": 1,
+            "speedMbps": 100,
+            "media": "rj45",
+            "poe": "none"
+          }
+        ],
+        "poeIn": "af",
+        "poeInW": 7,
+        "cloud": "none"
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 9000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "doorbell-poe",
+      "category": "camera",
+      "name": "PoE video doorbell",
+      "isGeneric": true,
+      "specs": {
+        "cameraKind": "doorbell",
+        "resolutionMp": 5,
+        "outdoor": true,
+        "ports": [
+          {
+            "count": 1,
+            "speedMbps": 100,
+            "media": "rj45",
+            "poe": "none"
+          }
+        ],
+        "poeIn": "af",
+        "poeInW": 6,
+        "cloud": "optional"
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 12000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "nvr-8ch",
+      "category": "camera",
+      "name": "8-channel PoE NVR, 1 bay",
+      "isGeneric": true,
+      "specs": {
+        "cameraKind": "nvr",
+        "channels": 8,
+        "bays35": 1,
+        "ports": [
+          {
+            "count": 1,
+            "speedMbps": 1000,
+            "media": "rj45",
+            "poe": "none",
+            "role": "uplink"
+          }
+        ],
+        "powerIdleW": 15,
+        "powerMaxW": 25,
+        "cloud": "none"
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 25000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "punch-tool",
+      "category": "tool",
+      "name": "Punch-down tool (110/Krone)",
+      "isGeneric": true,
+      "specs": {
+        "toolKind": "punch_down",
+        "consumable": false
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 2000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "cable-tester",
+      "category": "tool",
+      "name": "Cable tester (RJ45)",
+      "isGeneric": true,
+      "specs": {
+        "toolKind": "tester",
+        "consumable": false
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 3000,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "key": "velcro",
+      "category": "tool",
+      "name": "Hook-and-loop cable ties (100)",
+      "isGeneric": true,
+      "specs": {
+        "toolKind": "ties",
+        "consumable": true
+      },
+      "tags": [],
+      "prices": [
+        {
+          "store": "Typical price (estimate)",
+          "priceCents": 1200,
+          "currency": "USD",
+          "observedAt": "2026-12-01"
+        }
+      ]
+    }
+  ]
+}

@@ -235,3 +235,72 @@ test('phase 3 map: views, filters, collapse, path overlay, export', async ({ pag
   expect(foreign, 'requests left the app origin').toEqual([]);
   expect(consoleErrors, 'console errors').toEqual([]);
 });
+
+test('phase 4 build: catalog item with price, build, totals, compatibility fix, export', async ({
+  page,
+  baseURL,
+}) => {
+  const foreign = trackForeignRequests(page, new URL(baseURL!).origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  // Catalog: add a PoE camera with specs, then record a price for it.
+  const part = `E2E doorbell ${Date.now().toString(36)}`;
+  await page.goto('/build/catalog?cat=camera');
+  await page.getByRole('button', { name: 'New item' }).click();
+  await page.locator('#ci-name').fill(part);
+  await page.locator('#spec-poeIn').selectOption('af');
+  await page.locator('#spec-poeInW').fill('6');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  // Saving reopens the item, now with its price history.
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: part })).toBeVisible();
+  await page.locator('#pr-store').fill('Local shop');
+  await page.locator('#pr-amount').fill('129');
+  await page.getByRole('button', { name: 'Add price' }).click();
+  await expect(dialog.getByRole('cell', { name: /129\.00/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('row', { name: new RegExp(part) })).toContainText('129.00');
+
+  // Part Picker: a new build with just the camera costs its price and needs PoE.
+  await page.goto('/build/part-picker');
+  await page.getByRole('button', { name: 'New build' }).click();
+  await page.locator('#bd-name').fill('E2E porch');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(page.getByRole('heading', { name: 'E2E porch' })).toBeVisible();
+  await page.getByRole('button', { name: 'Add part' }).click();
+  await page.getByLabel('Search the catalog').fill(part);
+  await page.getByRole('button', { name: `Add ${part}` }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByLabel(`Quantity of ${part}`)).toBeVisible();
+  await expect(page.getByText('$129.00').first()).toBeVisible();
+  const findings = page.getByRole('list', { name: 'Findings' });
+  await expect(findings).toContainText('nothing in the build supplies it');
+
+  // The finding's fix opens the picker on switches; adding a PoE switch clears it.
+  await findings.getByRole('button', { name: 'Add a PoE switch' }).click();
+  await page.getByRole('button', { name: 'Add Managed 8-port 1G PoE+ switch (120 W)' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByLabel('Quantity of Managed 8-port 1G PoE+ switch (120 W)')).toBeVisible();
+  await expect(page.getByText('nothing in the build supplies it')).toHaveCount(0);
+
+  // CSV export lists both lines.
+  await page.getByRole('button', { name: 'Build actions' }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('menuitem', { name: 'Export CSV' }).click(),
+  ]);
+  const csv = Buffer.concat(await (await download.createReadStream()).toArray()).toString('utf8');
+  expect(csv).toMatch(/^Category,Item,/);
+  expect(csv).toContain(part);
+  expect(csv).toContain('Managed 8-port 1G PoE+ switch (120 W)');
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});

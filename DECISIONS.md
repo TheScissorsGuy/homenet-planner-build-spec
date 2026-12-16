@@ -225,3 +225,67 @@ SPEC.md is updated whenever a decision changes the spec itself.
 
 - The demo now has a multi-hop Zigbee route (the door sensor pairs through the coffee-machine plug) with a battery
   level, and two Matter-over-Thread devices on the Home Assistant box, so the IoT view has something to show.
+
+## Phase 4: Catalog & Part Picker
+
+### Catalog
+
+- **One definition per category drives everything.** `shared/src/catalog.ts` declares each category's spec fields
+  (kind, unit, options, help). The spec form, server validation (`validateSpecs`), compare view, spec summaries and the
+  pack format all derive from it, so a new category (or an extension's) is one `catalogCategories.register()` call.
+  Unknown spec keys are rejected rather than silently stored.
+- **Ports are port groups** (`{count, speed, media, poe, uplink, wan}`), not one field per speed. A 24×1G PoE+ +
+  4×SFP+ switch is two groups, which keeps the compatibility engine's port maths uniform across switches, routers,
+  NICs and APs.
+- **The catalog is global** (no `site_id`), as planned in Phase 1. Builds and their placements are per site.
+- **Packs are upserted by pack ID + item key.** Built-in packs in `catalog/` load on boot and reload only when their
+  `version` changes. A pack never overwrites prices: it adds its typical price only to items that have none, so your
+  price history stays yours. A newer pack version does overwrite spec edits to that pack's items; the item dialog says
+  so and offers Duplicate to keep your own copy. Removing a pack deletes its items, except those a build uses, which
+  become your own items.
+- **Seed packs:** `core.generic` (60 generic parts with typical prices) and `core.homelab` (19 popular models, flagged
+  "verify specs" and unpriced, because exact specs and prices change and I won't present them as checked).
+- **Prices are manual entries** (store, amount, date, URL). The latest by date is the item's price. The opt-in price
+  lookup extension is Phase 13 and stays off by default.
+
+### Totals and power model
+
+- **Power is at the wall.** A PoE switch's max draw includes its PoE budget, so devices powered by PoE are not added
+  again (that double count made the demo look twice as hungry). PoE delivered is converted through ~90% PSU efficiency;
+  at idle, PoE devices are assumed to draw 60% of their maximum. The totals panel labels power as "at the wall, PoE included".
+- **Heat** is BTU/hr = W × 3.412; **energy cost** uses idle load × 730 h × the $/kWh in Settings → Display.
+- **UPS load is scoped:** if a UPS line is placed in a rack or room, only lines in that rack/room count against it;
+  otherwise the whole build does. Runtime is estimated from battery Wh at the idle load (~90% inverter efficiency, ~85% usable depth).
+- **Port allocation is a heuristic, not a solver.** The router (or the first switch) is the root; other switches are
+  linked fastest first, each taking the slowest free port that is fast enough on an already-placed switch, so a switch
+  never links to itself. Endpoints then take ports, fastest first. That is enough to answer "do I have enough ports of
+  the right speed/media" and "where is the bottleneck" without asking the user to wire the build.
+- **Cable totals** come from per-line lengths for now; the floor planner provides real runs in Phase 6.
+
+### Compatibility engine
+
+- **A separate rule registry (`compatRules`) from the plan linter.** Lint rules read a site snapshot; compatibility
+  rules read a build analysis (lines, ports, PoE, racks, VLANs). Both register the same way and a crashing rule turns
+  into an info finding instead of breaking the panel.
+- **14 built-in rules** cover every bullet in §6.2: PoE budget and standard, port count and bottlenecks, Wi-Fi
+  backhaul, SFP form factor/speed, fiber type and connector, DAC length, copper category vs distance, rack fit,
+  UPS capacity/runtime/outlets, IoT coordinators and border routers, cloud devices on no-internet VLANs, and NAS bays.
+- **Fixes are data** (`add` a category, `edit` a line, or a link), so the panel can open the picker filtered to the
+  right category, open the line, or navigate.
+
+### Upgrade mode
+
+- **"Owned" means active devices on the build's site.** Planned, spare and retired devices are not part of what you own
+  today. Owned devices use their own fields (ports, PoE, power) over their catalog item's specs, since the device
+  record is what you actually have.
+- A line can **replace** an owned device; the replaced device drops out of the "after" picture.
+- The panel shows today / after / change for cost, power and ports. Findings caused **only** by owned devices are
+  listed separately as pre-existing, so the build's own problems aren't buried.
+
+### Deferred
+
+- Actual cost and "send to project as BOM": Phase 5 (Projects).
+- Cable totals from the floor planner: Phase 6.
+- Real PDF export: Phase 11. The build page has a print stylesheet; "Print / save as PDF" uses the browser.
+- Price lookup extension: Phase 13 (opt-in, off by default).
+- Read-only share links: Phase 17.

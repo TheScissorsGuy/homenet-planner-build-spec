@@ -37,6 +37,8 @@ import { portRoutes } from './modules/network/ports.js';
 import { vlanRoutes } from './modules/network/vlans.js';
 import { lintRoutes } from './modules/lint.js';
 import { mapRoutes } from './modules/network/map.js';
+import { catalogRoutes } from './modules/catalog.js';
+import { buildRoutes } from './modules/builds.js';
 import { LintEngine } from './core/lint.js';
 import { registerBuiltinLintRules } from './lint/rules.js';
 
@@ -150,6 +152,8 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
       await api.register(portRoutes);
       await api.register(lintRoutes);
       await api.register(mapRoutes);
+      await api.register(catalogRoutes);
+      await api.register(buildRoutes);
     },
     { prefix: '/api/v1' },
   );

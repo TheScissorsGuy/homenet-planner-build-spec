@@ -3,7 +3,7 @@
 A self-hosted, local-first app to **design, build, document, secure and run** a home network.
 Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no outbound calls at runtime.
 
-> **Status: Phase 3 (Map) of 17.** Working today: app shell with every workspace, global search, sites, floors,
+> **Status: Phase 4 (Catalog & Part Picker) of 17.** Working today: app shell with every workspace, global search, sites, floors,
 > rooms and racks, devices (wizard, ports and cabling, clone, move with impact preview, decommission), services
 > (nested host tree, dependencies, exposure), audit log and history, and local accounts with roles. Phase 2 adds IPAM
 > (subnets, address grids, DHCP pools, next free IP, calculator, carving planner, IPv6 readiness), VLANs with a starter
@@ -11,7 +11,11 @@ Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no ou
 > port faceplates with bulk VLAN edits, and a plan linter (29 rules) shown on Overview → Issues, the dashboard and device
 > pages. Phase 3 adds the network map: top-down, physical, logical L2/L3 and IoT mesh views with ELK auto-layout, saved
 > manual positions, collapsible containers, filters, Issues and Path overlays, and SVG/PNG/draw.io/Mermaid export plus
-> large-format printing. Later pages are stubs that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and
+> large-format printing. Phase 4 adds the component catalog (22 categories with typed specs, a seed pack of generic
+> parts plus homelab models marked "verify specs", JSON packs, price history, side-by-side compare) and the Part
+> Picker: builds with quantities, room/rack/VLAN placement, live totals (cost, power, heat, energy, PoE, ports, rack U,
+> weight, cable, UPS runtime), a 14-rule compatibility engine with one-click fixes, a sizing assistant, upgrade mode
+> (diff against what you own), clone/compare, and Markdown/CSV/print export. Later pages are stubs that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and
 > [DECISIONS.md](DECISIONS.md) for why things are the way they are.
 
 ## Run it
@@ -36,6 +40,7 @@ All config is environment variables, set in `docker-compose.yml` or a `.env` fil
 | `PORT` / `HOST`        | `8080` / `0.0.0.0` | Listen address inside the container.                                                           |
 | `DATA_DIR`             | `/data`            | Database and uploads. `DB_FILE` overrides the database path.                                   |
 | `ALLOW_OUTBOUND_HOSTS` | _(empty)_          | Comma-separated non-LAN hosts the server may contact. Empty means none (see _Privacy_).        |
+| `CATALOG_DIR`          | `<app>/catalog`    | Folder of built-in catalog packs loaded on boot (see [catalog/README.md](catalog/README.md)).  |
 
 ### Accounts and roles
 
@@ -109,7 +114,7 @@ sdk/         @homenet/extension-sdk: the contract extensions build against (fles
 e2e/         Playwright smoke test
 agent/       Go device agent (Phase 14)
 extensions/  Example extensions (Phase 13)
-catalog/     Seed catalog packs (Phase 4)
+catalog/     Built-in catalog packs (JSON), loaded on boot
 ```
 
 ### How a write flows
@@ -153,6 +158,10 @@ The lint engine (Phase 2) hooks in there, and the timeline scrubber, plan branch
   (allow inside a VLAN, deny between VLANs); internet access comes from the VLAN unless the device overrides it.
 - `core/mapgraph.ts`: builds the map's semantic graph for each view from the snapshot: which VLAN container a device
   sits in, cable channels through patch panels, gateway and allowed-policy arrows, rooms and racks, IoT pairings.
+- `core/catalog-packs.ts`: catalog pack import/export. Items are upserted by pack + key, and built-in packs reload
+  only when their version changes.
+- `core/build-report.ts`: assembles a build (lines with latest prices, the site's racks and VLANs, and for upgrade
+  builds the owned devices) and runs the shared totals and compatibility engine on it.
 - `core/lint.ts` and `lint/rules.ts`: the lint engine (cache, debounce, suppressions) and the 29 built-in rules, which
   register through the same `lintRules` registry extensions will use.
 - `modules/*`: feature routes.
@@ -167,6 +176,8 @@ The lint engine (Phase 2) hooks in there, and the timeline scrubber, plan branch
   - `network/ports`: port VLAN rules, faceplates, bulk VLAN edits
   - `lint`: the report and suppressions
   - `network/map`: the graph per view, and the saved layout (positions, collapsed containers) per site and view
+  - `catalog`: catalog items, price history, packs (import, export, remove)
+  - `builds`: builds and their lines, clone, report (totals + findings), Markdown/CSV export
   - `misc`: health, audit, search, overview, settings, saved views
 
 **App (`app/src`)**
@@ -182,12 +193,18 @@ The lint engine (Phase 2) hooks in there, and the timeline scrubber, plan branch
 - `workspaces/network/map/`: the map. `layout.ts` runs ELK in a Web Worker (bundled, never fetched) and applies saved
   positions; `elements.tsx` has the node renderers and the floating edge; `overlays.tsx` registers the built-in overlays;
   `exporting.ts` handles downloads, PNG rasterizing and printing; `MapPage.tsx` ties them together.
+- `workspaces/build/`: the Catalog (`CatalogPage.tsx`, item/compare/picker dialogs in `CatalogDialogs.tsx`, the typed
+  spec form in `specs.tsx`) and the Part Picker (`PartPickerPage.tsx`, with totals, findings, upgrade diff, sizing and
+  build compare in `BuildPanels.tsx`).
 
 **Shared (`shared/src`)**: Zod schemas (one definition each for validation, OpenAPI and client types), enums, unit
 conversion, monotonic UUIDv7, the generic `Registry<T>`, and `ipam.ts`: IPv4/IPv6 parsing and math on BigInt (CIDR facts,
 containment and overlap, ranges, next free address, splitting, free-block decomposition and carving). The server's
 checks and the browser's calculator and carving planner use the same code. `map.ts` is the map graph model with filtering,
-collapsing and path finding; `map-export.ts` renders a laid-out map as Mermaid, draw.io or standalone SVG.
+collapsing and path finding; `map-export.ts` renders a laid-out map as Mermaid, draw.io or standalone SVG. `catalog.ts` defines the catalog
+categories and their typed spec fields (the form, validation and pack format all come from it); `compat.ts` is the
+build totals and the compatibility rule engine (rules register through `compatRules`); `sizing.ts` is the sizing
+assistant; `build.ts` holds the build DTOs and the Markdown/CSV exporters.
 
 ### Data model notes
 

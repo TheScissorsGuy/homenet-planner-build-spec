@@ -29,6 +29,11 @@ import type {
   SubnetDetail,
   SubnetSummary,
   VlanSummary,
+  BuildListItem,
+  BuildReport,
+  CatalogListItem,
+  CatalogPackRow,
+  CatalogPrice,
 } from '@homenet/shared';
 import { api } from './api';
 
@@ -62,7 +67,17 @@ export const qk = {
   // Phase 3 (map)
   map: (siteId: string, view: MapView) => ['map', siteId, view] as const,
   mapLayout: (siteId: string, view: MapView) => ['map-layout', siteId, view] as const,
+  // Phase 4 (catalog & part picker)
+  catalog: (q: object) => ['catalog', 'items', q] as const,
+  catalogItem: (id: string) => ['catalog', 'item', id] as const,
+  prices: (itemId: string) => ['catalog', 'prices', itemId] as const,
+  packs: ['catalog', 'packs'] as const,
+  builds: (siteId: string) => ['builds', siteId] as const,
+  buildReport: (id: string) => ['build-report', id] as const,
 };
+
+/** What a catalog or build write should refresh in this tab. */
+export const BUILD_KEYS = [['catalog'], ['builds'], ['build-report']];
 
 /** Every network key prefix: what a network write should refresh in this tab. */
 export const NET_KEYS = [
@@ -172,6 +187,52 @@ export const useMapLayout = (siteId: string | undefined, view: MapView) =>
     queryFn: () => api.get<MapLayout>('/map/layout', { siteId, view }),
     enabled: !!siteId,
     staleTime: Infinity,
+  });
+
+export interface CatalogFilter {
+  category?: string;
+  q?: string;
+  packId?: string;
+  ids?: string;
+}
+export const useCatalog = (f: CatalogFilter, enabled = true) =>
+  useQuery({
+    queryKey: qk.catalog(f),
+    queryFn: () => api.get<CatalogListItem[]>('/catalog/items', { ...f }),
+    enabled,
+    placeholderData: (prev) => prev,
+  });
+export const useCatalogItem = (id?: string) =>
+  useQuery({
+    queryKey: qk.catalogItem(id ?? ''),
+    queryFn: () =>
+      api.get<
+        CatalogListItem & {
+          usedInBuilds: Array<{ id: string; name: string }>;
+          devices: Array<{ id: string; name: string }>;
+        }
+      >(`/catalog/items/${id}`),
+    enabled: !!id,
+  });
+export const usePrices = (itemId?: string) =>
+  useQuery({
+    queryKey: qk.prices(itemId ?? ''),
+    queryFn: () => api.get<CatalogPrice[]>('/catalog/prices', { itemId }),
+    enabled: !!itemId,
+  });
+export const usePacks = () =>
+  useQuery({
+    queryKey: qk.packs,
+    queryFn: () => api.get<{ packs: CatalogPackRow[]; localItems: number }>('/catalog/packs'),
+  });
+export const useBuilds = (siteId?: string) =>
+  useQuery(siteQuery<BuildListItem[]>(qk.builds(siteId ?? ''), '/builds', siteId));
+export const useBuildReport = (id?: string) =>
+  useQuery({
+    queryKey: qk.buildReport(id ?? ''),
+    queryFn: () => api.get<BuildReport>(`/builds/${id}/report`),
+    enabled: !!id,
+    placeholderData: (prev) => (prev?.build.id === id ? prev : undefined),
   });
 
 export const useDevice = (id: string) =>

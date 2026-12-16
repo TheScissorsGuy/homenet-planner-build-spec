@@ -7,20 +7,22 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { LiveEvent } from '@homenet/shared';
 
 const NET = ['vlans', 'subnets', 'subnet', 'ips', 'policy', 'access', 'faceplate', 'ipv6', 'map'];
+// Build reports read racks, VLANs and (for upgrade builds) owned devices, so those refresh them too.
+const BUILD = ['builds', 'build-report'];
 const KEYS_BY_ENTITY: Record<string, string[]> = {
   site: ['sites'],
   floor: ['floors', 'map'],
   room: ['rooms', 'map'],
-  rack: ['racks', 'device', 'map'],
-  device: ['devices', 'device', 'services', ...NET],
-  interface: ['device', ...NET],
+  rack: ['racks', 'device', 'map', 'build-report'],
+  device: ['devices', 'device', 'services', ...NET, 'build-report'],
+  interface: ['device', ...NET, 'build-report'],
   link: ['device', ...NET],
   ip_assignment: ['device', ...NET],
   outlet: ['device'],
-  iot_details: ['device', 'access', 'map'],
+  iot_details: ['device', 'access', 'map', 'build-report'],
   service: ['services', 'device'],
   service_dep: ['service-deps', 'device'],
-  vlan: NET,
+  vlan: [...NET, 'build-report'],
   subnet: NET,
   dhcp_range: NET,
   firewall_policy: ['policy', 'access', 'map'],
@@ -29,6 +31,11 @@ const KEYS_BY_ENTITY: Record<string, string[]> = {
   schedule: ['policy', 'access'],
   user: ['users'],
   saved_view: ['views'],
+  catalog_item: ['catalog', ...BUILD],
+  catalog_price: ['catalog', ...BUILD],
+  catalog_pack: ['catalog'],
+  build: BUILD,
+  build_item: BUILD,
 };
 const ALWAYS = ['audit', 'overview'];
 

@@ -1,4 +1,4 @@
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { json, pk, tags, timestamps } from './_helpers.js';
 
 /** Global (not per-site) component catalog. `specs` is validated per category by shared Zod schemas. */
@@ -16,11 +16,16 @@ export const catalogItems = sqliteTable(
     rating: integer(),
     image: text(),
     packId: text(),
+    /** The item's key inside its pack, so re-importing a pack updates instead of duplicating. */
+    packItemKey: text(),
     tags: tags(),
     notes: text(),
     ...timestamps,
   },
-  (t) => [index('catalog_category_idx').on(t.category)],
+  (t) => [
+    index('catalog_category_idx').on(t.category),
+    uniqueIndex('catalog_pack_key_idx').on(t.packId, t.packItemKey),
+  ],
 );
 
 export const catalogPrices = sqliteTable(

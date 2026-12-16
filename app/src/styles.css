@@ -56,6 +56,18 @@ body {
   font-feature-settings: 'cv11', 'ss01';
 }
 
+/* Printing (Part Picker "Print / PDF"): let the page flow across sheets and keep the theme colors. */
+@media print {
+  html,
+  body,
+  #root {
+    height: auto;
+  }
+  body {
+    print-color-adjust: exact;
+  }
+}
+
 /* Closet mode: bigger type and touch targets for a tablet at the rack. */
 :root.closet {
   font-size: 18px;

@@ -1,7 +1,8 @@
 import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { catalogItems } from './catalog.js';
 import { racks, rooms, sites } from './place.js';
-import { pk, tags, timestamps } from './_helpers.js';
+import { vlans } from './network.js';
+import { json, pk, tags, timestamps } from './_helpers.js';
 
 export const builds = sqliteTable(
   'builds',
@@ -15,6 +16,8 @@ export const builds = sqliteTable(
     kind: text().notNull().default('design'),
     shareToken: text(),
     notes: text(),
+    /** Per-build compatibility options (UPS runtime target, PoE warning threshold). */
+    options: json<Record<string, unknown>>(),
     ...timestamps,
   },
   (t) => [index('builds_site_idx').on(t.siteId)],
@@ -33,6 +36,9 @@ export const buildItems = sqliteTable(
     qty: integer().notNull().default(1),
     roomId: text().references(() => rooms.id, { onDelete: 'set null' }),
     rackId: text().references(() => racks.id, { onDelete: 'set null' }),
+    vlanId: text().references(() => vlans.id, { onDelete: 'set null' }),
+    /** Cable lines: run length, overriding the catalog item's length. */
+    lengthMm: integer(),
     /** For upgrade builds: the existing device this item replaces. */
     replacesDeviceId: text(),
     notes: text(),

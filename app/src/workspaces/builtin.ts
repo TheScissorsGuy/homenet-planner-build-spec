@@ -42,6 +42,7 @@ const DisplayPage = lazy(() => import('./settings/DisplayPage'));
 const IssuesPage = lazy(() => import('./overview/IssuesPage'));
 const IpPlanPage = lazy(() => import('./network/IpPlanPage'));
 const VlansPage = lazy(() => import('./network/VlansPage'));
+const MapPage = lazy(() => import('./network/map/MapPage'));
 
 let done = false;
 
@@ -186,7 +187,12 @@ export function registerBuiltins(): void {
     'network',
     'map',
     'Map',
-    { phase: 3, description: 'Top-down, physical, logical and IoT mesh topology views.' },
+    {
+      component: MapPage,
+      icon: Network,
+      description: 'Top-down, physical, logical and IoT mesh topology views.',
+      keywords: ['topology', 'diagram', 'graph', 'mermaid', 'drawio', 'path', 'mesh'],
+    },
     10,
   );
   page(
@@ -428,6 +434,14 @@ export function registerBuiltins(): void {
     icon: Calculator,
     keywords: ['cidr', 'netmask', 'ipam'],
     run: (c) => c.navigate('/network/ip-plan?tab=calc'),
+  });
+  C.register({
+    id: 'cmd.map',
+    group: 'Actions',
+    label: 'Open network map',
+    icon: Network,
+    keywords: ['topology', 'diagram'],
+    run: (c) => c.navigate('/network/map'),
   });
   C.register({
     id: 'cmd.issues',

@@ -468,6 +468,8 @@ export function seedDemo(db: Db): void {
     const plug = iot('plug-coffee', R.kitchen, 'IKEA', 'TRETAKT smart plug');
     const thermostat = iot('thermostat', R.hall, 'Ecobee', 'Smart Thermostat Premium');
     const bulbs = iot('bedroom-lamp', R.primary, 'Philips', 'Hue White A19');
+    const eve = iot('eve-energy-office', R.office, 'Eve', 'Energy (Matter over Thread)');
+    const nanoleaf = iot('nanoleaf-living', R.living, 'Nanoleaf', 'Essentials A19 (Thread)');
     dev('sw-spare-8p', 'switch', {
       status: 'spare',
       roomId: R.garage,
@@ -491,6 +493,7 @@ export function seedDemo(db: Db): void {
       parent: Device | null,
       cloud: string,
       integration: string,
+      batteryPct: number | null = null,
     ) =>
       m.create('iot_details', {
         deviceId: child.id,
@@ -499,10 +502,15 @@ export function seedDemo(db: Db): void {
         cloudDependency: cloud,
         localControl: cloud !== 'required',
         integration,
+        batteryPct,
       });
-    pair(doorSensor.device, 'zigbee', ha.device, 'none', 'ZHA');
+    // The door sensor is out of the hub's range and routes through the mains-powered plug.
+    pair(doorSensor.device, 'zigbee', plug.device, 'none', 'ZHA', 87);
     pair(plug.device, 'zigbee', ha.device, 'none', 'ZHA');
     pair(bulbs.device, 'zigbee', ha.device, 'none', 'ZHA');
+    // Home Assistant's radio is also the Thread border router for two Matter devices.
+    pair(eve.device, 'thread', ha.device, 'none', 'Matter');
+    pair(nanoleaf.device, 'thread', ha.device, 'optional', 'Matter');
     // Ecobee needs its cloud, but it was put on the no-internet VLAN (deliberate lint finding).
     pair(thermostat.device, 'wifi', null, 'required', 'Ecobee cloud');
     m.create('ip_assignment', {

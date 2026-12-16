@@ -22,6 +22,8 @@ export type PolicyRow = typeof s.firewallPolicies.$inferSelect;
 export type ExceptionRow = typeof s.policyExceptions.$inferSelect;
 export type ScheduleRow = typeof s.schedules.$inferSelect;
 export type AccessProfileRow = typeof s.accessProfiles.$inferSelect;
+export type RoomRow = typeof s.rooms.$inferSelect;
+export type FloorRow = typeof s.floors.$inferSelect;
 
 export interface SiteSnapshot {
   siteId: string;
@@ -40,12 +42,16 @@ export interface SiteSnapshot {
   exceptions: ExceptionRow[];
   schedules: ScheduleRow[];
   profiles: AccessProfileRow[];
+  rooms: RoomRow[];
+  floors: FloorRow[];
 
   device: Map<string, DeviceRow>;
   iface: Map<string, InterfaceRow>;
   vlan: Map<string, VlanRow>;
   subnet: Map<string, SubnetRow>;
   rack: Map<string, RackRow>;
+  room: Map<string, RoomRow>;
+  floor: Map<string, FloorRow>;
   ifacesByDevice: Map<string, InterfaceRow[]>;
   linksByIface: Map<string, LinkRow[]>;
   rangesBySubnet: Map<string, DhcpRangeRow[]>;
@@ -102,6 +108,8 @@ export function loadSnapshot(db: Db, siteId: string): SiteSnapshot {
     exceptions: db.select().from(s.policyExceptions).where(eq(s.policyExceptions.siteId, siteId)).all(),
     schedules: db.select().from(s.schedules).where(eq(s.schedules.siteId, siteId)).all(),
     profiles,
+    rooms: db.select().from(s.rooms).where(eq(s.rooms.siteId, siteId)).all(),
+    floors: db.select().from(s.floors).where(eq(s.floors.siteId, siteId)).all(),
   });
 }
 
@@ -123,6 +131,8 @@ type SnapshotRows = Pick<
   | 'exceptions'
   | 'schedules'
   | 'profiles'
+  | 'rooms'
+  | 'floors'
 >;
 
 /** Index raw rows. Exported so tests can build a snapshot without a database. */
@@ -142,6 +152,8 @@ export function buildSnapshot(rows: SnapshotRows): SiteSnapshot {
     vlan: new Map(rows.vlans.map((v) => [v.id, v])),
     subnet: new Map(rows.subnets.map((x) => [x.id, x])),
     rack: new Map(rows.racks.map((r) => [r.id, r])),
+    room: new Map(rows.rooms.map((r) => [r.id, r])),
+    floor: new Map(rows.floors.map((f) => [f.id, f])),
     ifacesByDevice: groupBy(rows.interfaces, (i) => i.deviceId),
     linksByIface,
     rangesBySubnet: groupBy(rows.ranges, (r) => r.subnetId),

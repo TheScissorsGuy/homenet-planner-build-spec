@@ -166,3 +166,72 @@ test('phase 2 network: IP plan, policy matrix, faceplate VLANs, issues', async (
   expect(foreign, 'requests left the app origin').toEqual([]);
   expect(consoleErrors, 'console errors').toEqual([]);
 });
+
+test('phase 3 map: views, filters, collapse, path overlay, export', async ({ page, baseURL }) => {
+  const foreign = trackForeignRequests(page, new URL(baseURL!).origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  // Top-down: internet at the top, one container per VLAN with its details.
+  await page.goto('/network/map');
+  const canvas = page.getByTestId('map-canvas');
+  await expect(canvas.locator('[data-node="Internet"]')).toBeVisible();
+  await expect(canvas.locator('[data-testid=map-group][data-node="Servers"]')).toContainText('10.0.30.0/24');
+  await expect(canvas.locator('[data-node="pihole"]')).toBeVisible();
+
+  // Collapsing a container hides its devices and says how many.
+  await page.getByRole('button', { name: 'Collapse Servers' }).click();
+  await expect(canvas.locator('[data-node="pihole"]')).toHaveCount(0);
+  await expect(canvas.locator('[data-testid=map-group][data-node="Servers"]')).toContainText('3 hidden');
+  await page.getByRole('button', { name: 'Expand Servers' }).click();
+  await expect(canvas.locator('[data-node="pihole"]')).toBeVisible();
+
+  // VLAN filter.
+  const cameras = await page
+    .getByLabel('Filter by VLAN')
+    .locator('option', { hasText: 'Cameras' })
+    .getAttribute('value');
+  await page.getByLabel('Filter by VLAN').selectOption(cameras!);
+  await expect(canvas.locator('[data-node="cam-porch"]')).toBeVisible();
+  await expect(canvas.locator('[data-node="pihole"]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Clear' }).click();
+
+  // Path overlay: camera → internet through the PoE switch, core switch and firewall.
+  await page.getByRole('button', { name: 'Path' }).click();
+  const pick = async (label: string, text: string) =>
+    page
+      .getByLabel(label)
+      .selectOption(
+        (await page.getByLabel(label).locator('option', { hasText: text }).first().getAttribute('value'))!,
+      );
+  await pick('Path from', 'cam-driveway');
+  await pick('Path to', 'Internet');
+  const path = page.getByTestId('map-path');
+  for (const hop of ['sw-poe', 'sw-core', 'fw-01', 'ISP modem']) await expect(path).toContainText(hop);
+
+  // Mermaid export downloads a flowchart.
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    (async () => {
+      await page.getByRole('button', { name: 'Export' }).click();
+      await page.getByRole('menuitem', { name: /Mermaid/ }).click();
+    })(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/\.mmd$/);
+  const text = await (await download.createReadStream()).toArray();
+  expect(Buffer.concat(text).toString('utf8')).toMatch(/^flowchart TB/);
+
+  // The IoT view shows the multi-hop Zigbee route and the hub on top.
+  await page.getByRole('tab', { name: 'IoT mesh' }).click();
+  await expect(canvas.locator('[data-node="sensor-front-door"]')).toContainText('battery 87%');
+  await expect(canvas.locator('[data-node="plug-coffee"]')).toContainText('relays for others');
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});

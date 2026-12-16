@@ -22,6 +22,9 @@ import type {
   IpRow,
   Ipv6Readiness,
   LintReport,
+  MapGraph,
+  MapLayout,
+  MapView,
   PolicyMatrix,
   SubnetDetail,
   SubnetSummary,
@@ -56,6 +59,9 @@ export const qk = {
   faceplate: (deviceId: string) => ['faceplate', deviceId] as const,
   ipv6: (siteId: string) => ['ipv6', siteId] as const,
   lint: (siteId: string, all = false) => ['lint', siteId, all] as const,
+  // Phase 3 (map)
+  map: (siteId: string, view: MapView) => ['map', siteId, view] as const,
+  mapLayout: (siteId: string, view: MapView) => ['map-layout', siteId, view] as const,
 };
 
 /** Every network key prefix: what a network write should refresh in this tab. */
@@ -70,6 +76,7 @@ export const NET_KEYS = [
   ['ipv6'],
   ['device'],
   ['lint'],
+  ['map'],
 ];
 
 export const useMe = () =>
@@ -150,6 +157,21 @@ export const useLint = (siteId?: string, includeSuppressed = false) =>
     queryFn: () =>
       api.get<LintReport>('/lint', { siteId, includeSuppressed: includeSuppressed ? 'true' : undefined }),
     enabled: !!siteId,
+  });
+
+export const useMapGraph = (siteId: string | undefined, view: MapView) =>
+  useQuery({
+    queryKey: qk.map(siteId ?? '', view),
+    queryFn: () => api.get<MapGraph>('/map', { siteId, view }),
+    enabled: !!siteId,
+    placeholderData: (prev) => (prev?.view === view && prev.siteId === siteId ? prev : undefined),
+  });
+export const useMapLayout = (siteId: string | undefined, view: MapView) =>
+  useQuery({
+    queryKey: qk.mapLayout(siteId ?? '', view),
+    queryFn: () => api.get<MapLayout>('/map/layout', { siteId, view }),
+    enabled: !!siteId,
+    staleTime: Infinity,
   });
 
 export const useDevice = (id: string) =>

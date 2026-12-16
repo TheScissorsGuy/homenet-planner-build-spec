@@ -11,3 +11,5 @@ export * from './schemas/service.js';
 export * from './schemas/system.js';
 export * from './schemas/network.js';
 export * from './ipam.js';
+export * from './map.js';
+export * from './map-export.js';

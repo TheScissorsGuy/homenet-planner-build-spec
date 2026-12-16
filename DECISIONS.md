@@ -165,3 +165,63 @@ SPEC.md is updated whenever a decision changes the spec itself.
 - **The faceplate selects like a file list:** click, Shift-click for a range, Ctrl/Cmd-click to toggle, then one dialog
   applies mode, native and tagged VLANs to all selected ports in a single audited change.
 - **Device pages show their own findings in a banner**, matched on the finding's subject or any related object.
+
+## Phase 3: Map
+
+### Architecture
+
+- **The server builds the graph; the browser lays it out.** `core/mapgraph.ts` decides _what_ is on each view and why
+  (containers, channels, arrows, notes) from the same snapshot the lint engine uses, so a device's VLAN or a cable path
+  means the same thing everywhere. Layout depends on the screen, collapsed containers and dragged positions, so ELK runs
+  in the browser, in a Web Worker. Filtering, collapsing, path finding and the exporters are pure functions in `shared/`
+  and are unit-tested there.
+- **React Flow + ELK**, as the spec suggests. ELK's worker script is bundled as an app asset (`?url` import), so layout
+  works offline and nothing is fetched. ELK lays out containers and their children in one pass (`INCLUDE_CHILDREN`);
+  policy arrows are drawn but excluded from layout (`layout: false`) because they would tangle it, and mesh pairings are
+  reversed for layout only so hubs sit above the devices paired to them.
+- **Floating straight edges** (clipped to the box borders) instead of routed ones: they stay readable whatever the
+  user drags, and the SVG export draws them the same way. Edge labels appear only at zoom ≥ 0.7.
+- **Layout is stored in settings, not the audit log** (`map.layout.<view>` per site): dragged positions (relative to the
+  container) and collapsed containers. It's presentation, not plan data, and a drag would flood the history. Saving
+  still needs Editor; Viewers can rearrange and collapse locally without saving.
+- **Overlays are a client registry** (`registries.mapOverlays`). An overlay's component renders in the side panel and
+  pushes highlights (tones, dimming, badges) to the canvas, so extensions can add overlays the same way.
+
+### Views
+
+- **Top-down:** internet → modem/ONT → routers/firewalls at the top level, then one container per VLAN (VLAN ID, CIDR,
+  gateway, DHCP range, device count), with gateway arrows from the router that holds each VLAN's gateway address. A
+  device goes in the container of its first VLAN; devices with no VLAN known go in a "No VLAN known" container so
+  they're visible rather than dropped. Empty VLANs are still shown.
+- **A VLAN's device count is its membership in every view:** active devices with an address or a port in it. Routers
+  and switches count in each VLAN they're in even though they're drawn once.
+- **IoT devices with no IP and no cable** (Zigbee, Thread …) are summarized as "+N mesh" on their root hub in IP views
+  and drawn on the IoT mesh view, where multi-hop routes (sensor → plug → hub) are shown and relaying devices are
+  marked. Hubs are devices that something pairs to and that aren't paired to anything themselves.
+- **Physical:** rooms (with their floor) contain racks; passive gear (patch panels, wall plates) is shown; parallel
+  cables between the same two devices merge into one "N cables" edge listing each cable.
+- **Logical L2/L3:** L2 devices (routers, switches, APs, anything with a cabled trunk), VLANs as nodes with their
+  subnets, trunks labeled "native X · tagged …", gateways and allowed inter-VLAN paths. Leaf hosts are counted on
+  their VLAN node rather than drawn.
+- **Allowed inter-VLAN paths default to on in the logical view only**; on the top-down view they crossed everything,
+  so they're a checkbox there.
+- **Spare and retired devices are hidden by default** on every view (they aren't part of the running network); a
+  checkbox shows them.
+
+### Overlays and exports
+
+- **Built now:** Issues (lint findings as coloured rings with counts) and Path (the cable path between two devices,
+  through switches and patch panels, as planned).
+- **Stubs:** live status, link utilization, traceroute and LAN throughput need the monitoring agent (Phase 14).
+  Blast radius (§8.2) has no phase of its own in §17; it needs power data (Phase 7) and automations (Phase 16), so its
+  stub says Phase 7 and it will grow with those phases.
+- **Exports are built in the browser** from what's on screen: SVG (standalone, no external fonts), PNG (the SVG
+  rasterized at 2×, capped for very large maps), draw.io (containers hold their children), Mermaid (nested subgraphs).
+  Exports use a light theme so they print well.
+- **Large-format printing** expands every container, waits for that layout, then prints the SVG on one landscape sheet
+  (A3–A0, Tabloid, ARCH D/E) from a hidden same-origin iframe.
+
+### Seed
+
+- The demo now has a multi-hop Zigbee route (the door sensor pairs through the coffee-machine plug) with a battery
+  level, and two Matter-over-Thread devices on the Home Assistant box, so the IoT view has something to show.

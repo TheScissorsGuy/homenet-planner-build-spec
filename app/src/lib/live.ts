@@ -6,25 +6,25 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { LiveEvent } from '@homenet/shared';
 
-const NET = ['vlans', 'subnets', 'subnet', 'ips', 'policy', 'access', 'faceplate', 'ipv6'];
+const NET = ['vlans', 'subnets', 'subnet', 'ips', 'policy', 'access', 'faceplate', 'ipv6', 'map'];
 const KEYS_BY_ENTITY: Record<string, string[]> = {
   site: ['sites'],
-  floor: ['floors'],
-  room: ['rooms'],
-  rack: ['racks', 'device'],
+  floor: ['floors', 'map'],
+  room: ['rooms', 'map'],
+  rack: ['racks', 'device', 'map'],
   device: ['devices', 'device', 'services', ...NET],
   interface: ['device', ...NET],
   link: ['device', ...NET],
   ip_assignment: ['device', ...NET],
   outlet: ['device'],
-  iot_details: ['device', 'access'],
+  iot_details: ['device', 'access', 'map'],
   service: ['services', 'device'],
   service_dep: ['service-deps', 'device'],
   vlan: NET,
   subnet: NET,
   dhcp_range: NET,
-  firewall_policy: ['policy', 'access'],
-  policy_exception: ['policy', 'access'],
+  firewall_policy: ['policy', 'access', 'map'],
+  policy_exception: ['policy', 'access', 'map'],
   access_profile: ['access', 'policy'],
   schedule: ['policy', 'access'],
   user: ['users'],

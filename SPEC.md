@@ -164,7 +164,7 @@ Each project is a full page:
 ### 7.1 Map (all topology views)
 - **Top-down network map (the primary view):** Internet → modem/ONT → router/firewall → each VLAN/subnet as a labeled, color-coded container → switches/APs → devices. Edges show physical links (port, speed) and logical paths (trunks, inter-VLAN routing allowed by policy). Each container shows its VLAN ID, CIDR, gateway, DHCP range and device count. Containers collapse and expand, and an "expand all" mode prints at large-format size.
 - **Physical**, **Logical L2/L3** and **IoT mesh** (Zigbee/Thread/Z-Wave) views
-- **Overlays:** live status (green/red), link utilization coloring, **traceroute path** between two devices, **LAN throughput results** (from agent iperf3 tests), and **blast radius** (§8.2)
+- **Overlays:** live status (green/red), link utilization coloring, **traceroute path** between two devices, **LAN throughput results** (from agent iperf3 tests), and **blast radius** (§8.2) *(Phase 3 ships Issues and a planned cable-path overlay; live status, utilization, traceroute and throughput arrive with the agent in Phase 14, and blast radius with power data in Phase 7; see DECISIONS.md)*
 - Auto-layout with ELK, manual positions that are saved, filters (VLAN/type/location/tag), click-through to devices, export to SVG/PNG/draw.io/Mermaid
 
 ### 7.2 IP Plan (IPAM)

@@ -3,13 +3,15 @@
 A self-hosted, local-first app to **design, build, document, secure and run** a home network.
 Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no outbound calls at runtime.
 
-> **Status: Phase 2 (Network core) of 17.** Working today: app shell with every workspace, global search, sites, floors,
+> **Status: Phase 3 (Map) of 17.** Working today: app shell with every workspace, global search, sites, floors,
 > rooms and racks, devices (wizard, ports and cabling, clone, move with impact preview, decommission), services
 > (nested host tree, dependencies, exposure), audit log and history, and local accounts with roles. Phase 2 adds IPAM
 > (subnets, address grids, DHCP pools, next free IP, calculator, carving planner, IPv6 readiness), VLANs with a starter
 > template, the VLAN×VLAN policy matrix with per-device exceptions and schedules, effective access per device, switch
 > port faceplates with bulk VLAN edits, and a plan linter (29 rules) shown on Overview → Issues, the dashboard and device
-> pages. Later pages are stubs that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and
+> pages. Phase 3 adds the network map: top-down, physical, logical L2/L3 and IoT mesh views with ELK auto-layout, saved
+> manual positions, collapsible containers, filters, Issues and Path overlays, and SVG/PNG/draw.io/Mermaid export plus
+> large-format printing. Later pages are stubs that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and
 > [DECISIONS.md](DECISIONS.md) for why things are the way they are.
 
 ## Run it
@@ -149,6 +151,8 @@ The lint engine (Phase 2) hooks in there, and the timeline scrubber, plan branch
   the active device at the far end, and reports the hops, link state and total length.
 - `core/access.ts`: effective access per device. Precedence is exception > device override > matrix cell > default
   (allow inside a VLAN, deny between VLANs); internet access comes from the VLAN unless the device overrides it.
+- `core/mapgraph.ts`: builds the map's semantic graph for each view from the snapshot: which VLAN container a device
+  sits in, cable channels through patch panels, gateway and allowed-policy arrows, rooms and racks, IoT pairings.
 - `core/lint.ts` and `lint/rules.ts`: the lint engine (cache, debounce, suppressions) and the 29 built-in rules, which
   register through the same `lintRules` registry extensions will use.
 - `modules/*`: feature routes.
@@ -162,11 +166,12 @@ The lint engine (Phase 2) hooks in there, and the timeline scrubber, plan branch
   - `network/policy`: the policy matrix, exceptions, schedules, access profiles
   - `network/ports`: port VLAN rules, faceplates, bulk VLAN edits
   - `lint`: the report and suppressions
+  - `network/map`: the graph per view, and the saved layout (positions, collapsed containers) per site and view
   - `misc`: health, audit, search, overview, settings, saved views
 
 **App (`app/src`)**
 
-- `lib/registry.ts`: client extension points (workspaces, pages, device tabs, widgets, commands). The sidebar,
+- `lib/registry.ts`: client extension points (workspaces, pages, device tabs, widgets, commands, map overlays). The sidebar,
   router, device page and command palette render whatever is registered.
 - `workspaces/builtin.ts`: registers all built-in features through those registries, exactly as an extension will.
 - `lib/queries.ts`, `lib/api.ts`, `lib/live.ts`: typed API client, query hooks, and WebSocket cache invalidation.
@@ -174,11 +179,15 @@ The lint engine (Phase 2) hooks in there, and the timeline scrubber, plan branch
 - `components/shell/`: sidebar, top bar (site, branch and timeline switchers, units, closet mode, alerts), Ctrl+K palette.
 - `workspaces/<name>/`: the pages. `workspaces/network/` holds the IP Plan, VLANs & Policy, the faceplate, the IP and
   exception dialogs and the device Access tab; `workspaces/overview/IssuesPage.tsx` is the lint report.
+- `workspaces/network/map/`: the map. `layout.ts` runs ELK in a Web Worker (bundled, never fetched) and applies saved
+  positions; `elements.tsx` has the node renderers and the floating edge; `overlays.tsx` registers the built-in overlays;
+  `exporting.ts` handles downloads, PNG rasterizing and printing; `MapPage.tsx` ties them together.
 
 **Shared (`shared/src`)**: Zod schemas (one definition each for validation, OpenAPI and client types), enums, unit
 conversion, monotonic UUIDv7, the generic `Registry<T>`, and `ipam.ts`: IPv4/IPv6 parsing and math on BigInt (CIDR facts,
 containment and overlap, ranges, next free address, splitting, free-block decomposition and carving). The server's
-checks and the browser's calculator and carving planner use the same code.
+checks and the browser's calculator and carving planner use the same code. `map.ts` is the map graph model with filtering,
+collapsing and path finding; `map-export.ts` renders a laid-out map as Mermaid, draw.io or standalone SVG.
 
 ### Data model notes
 

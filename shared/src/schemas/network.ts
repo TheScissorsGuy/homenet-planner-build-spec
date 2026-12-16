@@ -10,6 +10,7 @@ import {
   VLAN_ROLES,
 } from '../enums.js';
 import { normalizeCidr, normalizeIp, parseCidr } from '../ipam.js';
+import { MAP_VIEWS } from '../map.js';
 import { zId, zNullableStr } from './common.js';
 
 /** An IP address, stored in canonical form (IPv6 compressed and lowercase). */
@@ -185,4 +186,18 @@ export const zLintSuppress = z.object({
   siteId: zId,
   key: z.string().min(1).max(300),
   reason: zNullableStr(300),
+});
+
+// ---------------------------------------------------------------- map (Phase 3)
+
+export const zMapQuery = z.object({ siteId: zId, view: z.enum(MAP_VIEWS).default('topdown') });
+const zMapPoint = z.object({ x: z.number().finite(), y: z.number().finite() });
+export const zMapLayoutPut = z.object({
+  siteId: zId,
+  view: z.enum(MAP_VIEWS),
+  /** Node id → position relative to its container. At most a few thousand nodes on a home map. */
+  positions: z
+    .record(z.string().max(80), zMapPoint)
+    .refine((p) => Object.keys(p).length <= 5000, 'Too many nodes'),
+  collapsed: z.array(z.string().max(80)).max(1000).default([]),
 });

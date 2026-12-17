@@ -33,7 +33,7 @@ function demo() {
 }
 
 describe('lint on the demo seed', () => {
-  it('finds exactly the eleven planted problems', () => {
+  it('finds exactly the fifteen planted problems', () => {
     const { lint } = demo();
     const r = lint();
     expect(r.findings.map((f) => f.ruleId).sort()).toEqual([
@@ -44,12 +44,23 @@ describe('lint on the demo seed', () => {
       'lifecycle.eol',
       'lifecycle.warranty',
       'power.no-ups',
+      'security.cert-expiry',
+      'security.exposure-incomplete',
+      'security.exposure-review',
+      'security.firmware-outdated',
       'spares.low',
       'trunk.mismatch',
       'wifi.channel-overlap',
       'wifi.ssid-vlan-missing',
     ]);
-    expect(r.counts).toMatchObject({ error: 1, warning: 8, info: 2 });
+    expect(r.counts).toMatchObject({ error: 1, warning: 12, info: 2 });
+    const msg = (id: string) => r.findings.find((f) => f.ruleId === id)!.message;
+    expect(msg('security.exposure-review')).toMatch(
+      /^443\/tcp → pve-01 \(Traefik\): review was due \d{4}-\d{2}-\d{2}$/,
+    );
+    expect(msg('security.exposure-incomplete')).toBe('UPnP on fw-01: no owner, reason, review date');
+    expect(msg('security.cert-expiry')).toMatch(/^Certificate vault\.home\.arpa expires in 12 days/);
+    expect(msg('security.firmware-outdated')).toBe('sw-poe: 7.15.3 installed, 7.16.1 available');
     expect(r.findings.find((f) => f.ruleId === 'wifi.channel-overlap')!.message).toMatch(
       /^ap-living and ap-upstairs share 5 GHz channel 36, and hear each other at -\d+ dBm$/,
     );

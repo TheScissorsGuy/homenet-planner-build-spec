@@ -21,6 +21,7 @@ import { putSetting } from '../../modules/misc.js';
 import { seedDemoPlan } from './plan.js';
 import { seedDemoPower } from './power.js';
 import { seedDemoWifi } from './wifi.js';
+import { seedDemoSecurity } from './security.js';
 import * as s from '../schema/index.js';
 
 const SEED_ACTOR = { id: null, name: 'Seed data', role: 'owner' as const };
@@ -843,6 +844,7 @@ export function seedDemo(db: Db): void {
     seedDemoPlan(m, { siteId, ground: ground.id, upstairs: upstairs.id, rackId: rack.id, rooms: R });
     seedDemoPower(m, { siteId, rackId: rack.id });
     seedDemoWifi(m, { siteId, vlans: V });
+    seedDemoSecurity(m, { siteId });
 
     const builds = seedDemoBuilds(m, { siteId, rackId: rack.id, coreId: core.device.id, vlans: V });
     if (builds) seedDemoProjects(m, { siteId, garageBuildId: builds.garageId, g: builds.g, rooms: R });

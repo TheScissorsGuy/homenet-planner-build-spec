@@ -79,6 +79,12 @@ export function refUrl(
       return '/inventory/spares';
     case 'ssid':
       return '/network/wifi';
+    case 'exposure':
+      return '/security/exposure';
+    case 'certificate':
+      return '/security/certificates';
+    case 'service':
+      return '/inventory/services';
     default:
       return null;
   }
@@ -164,6 +170,7 @@ export class LintEngine {
   private readonly timers = new Map<string, NodeJS.Timeout>();
   private readonly unsubscribe: () => void;
   private readonly unsubscribeRules: () => void;
+  private readonly listeners = new Set<(r: LintReport) => void>();
 
   constructor(
     private readonly db: Db,
@@ -196,7 +203,14 @@ export class LintEngine {
     for (const { id } of this.db.select({ id: s.sites.id }).from(s.sites).all()) this.refresh(id);
   }
 
+  /** Run after every published report (alerts follow lint findings). Returns an unsubscribe. */
+  onReport(fn: (r: LintReport) => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
   close(): void {
+    this.listeners.clear();
     this.unsubscribe();
     this.unsubscribeRules();
     for (const t of this.timers.values()) clearTimeout(t);
@@ -234,5 +248,12 @@ export class LintEngine {
 
   private publish(r: LintReport): void {
     bus.publish([{ type: 'lint', siteId: r.siteId, counts: r.counts }]);
+    for (const fn of this.listeners) {
+      try {
+        fn(r);
+      } catch {
+        // A listener's failure (the database closing, say) mustn't stop the report.
+      }
+    }
   }
 }

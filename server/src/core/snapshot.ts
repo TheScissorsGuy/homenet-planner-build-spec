@@ -10,8 +10,10 @@ import * as s from '../db/schema/index.js';
 import {
   todayIso,
   zPowerSettings,
+  zSecuritySettings,
   zWifiSettings,
   type PowerSettings,
+  type SecuritySettings,
   type WifiSettings,
 } from '@homenet/shared';
 import { getSetting } from '../modules/misc.js';
@@ -44,6 +46,10 @@ export type WallRow = typeof s.walls.$inferSelect;
 export type OpeningRow = typeof s.openings.$inferSelect;
 export type SsidRow = typeof s.ssids.$inferSelect;
 export type RadioRow = typeof s.wifiRadios.$inferSelect;
+export type ExposureRow = typeof s.natRules.$inferSelect;
+export type CertificateRow = typeof s.certificates.$inferSelect;
+export type FirmwareRecordRow = typeof s.firmwareRecords.$inferSelect;
+export type HardeningRow = typeof s.hardeningChecks.$inferSelect;
 /** The catalog fields the snapshot needs for devices that reference an item. */
 export type CatalogRef = Pick<
   typeof s.catalogItems.$inferSelect,
@@ -86,6 +92,11 @@ export interface SiteSnapshot {
   ssids: SsidRow[];
   radios: RadioRow[];
   wifi: WifiSettings;
+  exposures: ExposureRow[];
+  certificates: CertificateRow[];
+  firmware: FirmwareRecordRow[];
+  hardening: HardeningRow[];
+  security: SecuritySettings;
 
   device: Map<string, DeviceRow>;
   iface: Map<string, InterfaceRow>;
@@ -163,6 +174,15 @@ export function loadSnapshot(db: Db | DbTx, siteId: string): SiteSnapshot {
     ssids: db.select().from(s.ssids).where(eq(s.ssids.siteId, siteId)).all(),
     radios: db.select().from(s.wifiRadios).where(eq(s.wifiRadios.siteId, siteId)).all(),
     wifi: zWifiSettings.parse(getSetting(db as Db, 'global', 'wifi') ?? {}),
+    exposures: db.select().from(s.natRules).where(eq(s.natRules.siteId, siteId)).all(),
+    certificates: db.select().from(s.certificates).where(eq(s.certificates.siteId, siteId)).all(),
+    firmware: deviceIds.length
+      ? db.select().from(s.firmwareRecords).where(inArray(s.firmwareRecords.deviceId, deviceIds)).all()
+      : [],
+    hardening: deviceIds.length
+      ? db.select().from(s.hardeningChecks).where(inArray(s.hardeningChecks.deviceId, deviceIds)).all()
+      : [],
+    security: zSecuritySettings.parse(getSetting(db as Db, 'global', 'security') ?? {}),
   });
 }
 
@@ -237,6 +257,11 @@ type SnapshotRows = Pick<
       | 'ssids'
       | 'radios'
       | 'wifi'
+      | 'exposures'
+      | 'certificates'
+      | 'firmware'
+      | 'hardening'
+      | 'security'
     >
   > & { catalogRows?: CatalogRef[] };
 
@@ -266,6 +291,11 @@ export function buildSnapshot(rows: SnapshotRows): SiteSnapshot {
     ssids: rows.ssids ?? [],
     radios: rows.radios ?? [],
     wifi: rows.wifi ?? zWifiSettings.parse({}),
+    exposures: rows.exposures ?? [],
+    certificates: rows.certificates ?? [],
+    firmware: rows.firmware ?? [],
+    hardening: rows.hardening ?? [],
+    security: rows.security ?? zSecuritySettings.parse({}),
     conduits: rows.conduits ?? [],
     risers: rows.risers ?? [],
     planPaths: rows.planPaths ?? [],

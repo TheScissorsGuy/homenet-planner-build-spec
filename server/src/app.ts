@@ -46,6 +46,8 @@ import { rackRoutes } from './modules/racks.js';
 import { powerRoutes } from './modules/power.js';
 import { wifiRoutes } from './modules/wifi.js';
 import { LintEngine } from './core/lint.js';
+import { syncAlerts } from './core/alerts.js';
+import { securityRoutes } from './modules/security.js';
 import { registerBuiltinLintRules } from './lint/rules.js';
 
 /** Resolve the minimum role for a request: explicit route config, else by HTTP method. */
@@ -67,6 +69,9 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
   registerBuiltinLintRules();
   const lint = new LintEngine(db);
   app.decorate('lint', lint);
+  lint.onReport((r) => syncAlerts(db, r));
+  // Alerts that came due while the app was down (a certificate expiring overnight).
+  app.addHook('onReady', async () => lint.refreshAll());
   app.addHook('onClose', async () => lint.close());
   app.decorateRequest('user', null);
   app.decorateRequest('actor', null as unknown as Actor);
@@ -166,6 +171,7 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
       await api.register(rackRoutes);
       await api.register(powerRoutes);
       await api.register(wifiRoutes);
+      await api.register(securityRoutes);
     },
     { prefix: '/api/v1' },
   );

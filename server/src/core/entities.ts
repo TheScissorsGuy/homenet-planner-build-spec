@@ -174,6 +174,49 @@ export const ENTITIES = {
     label: (r) => `${str(r.band)} GHz radio`,
     url: (r) => `/network/wifi?ap=${str(r.deviceId)}`,
   },
+  exposure: {
+    table: s.natRules,
+    label: (r) =>
+      `${str(r.kind).replace('_', ' ')}${r.externalPort ? ` ${str(r.externalPort)}/${str(r.protocol)}` : ''}`,
+    search: (r) => ({
+      title: `Exposure ${str(r.externalPort)}`.trim(),
+      body: join('Internet exposure', r.kind, r.protocol, r.owner, r.reason),
+    }),
+    url: () => `/security/exposure`,
+  },
+  certificate: {
+    table: s.certificates,
+    label: (r) => str(r.commonName),
+    search: (r) => ({ title: str(r.commonName), body: join('Certificate', r.sans, r.issuer, r.notAfter) }),
+    url: () => `/security/certificates`,
+  },
+  firmware_record: {
+    table: s.firmwareRecords,
+    label: (r) => `firmware ${str(r.latest)}`.trim(),
+    siteOf: (r, tx) => deviceSite(tx, r.deviceId),
+    url: () => `/security/certificates?tab=firmware`,
+  },
+  hardening_check: {
+    table: s.hardeningChecks,
+    label: (r) => `check ${str(r.checkKey)}`,
+    siteOf: (r, tx) => deviceSite(tx, r.deviceId),
+    url: (r) => `/security/hardening?device=${str(r.deviceId)}`,
+  },
+  compliance_control: {
+    table: s.complianceControls,
+    label: (r) => `${str(r.controlKey)} ${str(r.title)}`,
+    search: (r) => ({
+      title: str(r.title),
+      body: join('Compliance control', r.framework, r.controlKey, r.description),
+    }),
+    url: () => `/security/compliance`,
+  },
+  mac_sighting: {
+    table: s.macSightings,
+    label: (r) => str(r.mac),
+    url: () => `/security/hardening?tab=macs`,
+  },
+  alert: { table: s.alerts, label: (r) => str(r.message).slice(0, 80), url: () => `/overview` },
   outlet: { table: s.outlets, label: (r) => str(r.label), url: () => `/inventory/power` },
   ups: { table: s.upses, label: () => 'UPS details', url: () => `/inventory/power` },
   pdu: { table: s.pdus, label: () => 'PDU details', url: () => `/inventory/power` },

@@ -52,6 +52,7 @@ import type {
 import { allChannels, hasVlanConfig, isPassive, trace } from '../core/topology.js';
 import { poeDemandW } from '../modules/network/ports.js';
 import { vlanMissingOn, wifiScene } from '../core/wifi.js';
+import { certificateViews, exposureViews, firmwareRows, unlistedServices } from '../core/security.js';
 import {
   CORE_POWER_TYPES,
   isRun,
@@ -1137,6 +1138,93 @@ const opsRules: Rule[] = [
   })),
 ];
 
+// ---------------------------------------------------------------- security (§9)
+
+const exposureRef = (id: string, label: string): LintRef => ({ type: 'exposure', id, label });
+
+const securityRules: Rule[] = [
+  {
+    id: 'security.exposure-review',
+    category: 'security',
+    title: 'Exposure review overdue',
+    description: 'Something open to the internet is past its review date.',
+    run: (snap) =>
+      exposureViews(snap)
+        .filter((e) => e.state === 'overdue')
+        .map((e) => ({
+          severity: 'warning' as const,
+          message: `${e.label}: review was due ${e.reviewDate}`,
+          entity: exposureRef(e.id, e.label),
+          keyParts: [e.reviewDate ?? ''],
+          fixHint: 'Check it is still needed, then "Mark reviewed" on Security → Exposure (or turn it off).',
+        })),
+  },
+  {
+    id: 'security.exposure-incomplete',
+    category: 'security',
+    title: 'Exposure without an owner, reason or review date',
+    description:
+      'Everything reachable from the internet should say who owns it, why it exists and when to look again.',
+    run: (snap) =>
+      exposureViews(snap)
+        .filter((e) => e.state === 'incomplete')
+        .map((e) => ({
+          severity: 'warning' as const,
+          message: `${e.label}: no ${e.missing.map((x) => (x === 'reviewDate' ? 'review date' : x)).join(', ')}`,
+          entity: exposureRef(e.id, e.label),
+        })),
+  },
+  {
+    id: 'security.service-unlisted',
+    category: 'security',
+    title: 'Internet-facing service not listed under Exposure',
+    description:
+      'A service is marked as reachable from the internet, but no port forward, tunnel or other entry explains how.',
+    run: (snap) =>
+      unlistedServices(snap).map((x) => ({
+        severity: 'info' as const,
+        message: `${x.name}${x.hostName ? ` on ${x.hostName}` : ''} is marked "internet" but nothing under Exposure points at it`,
+        entity: { type: 'service', id: x.id, label: x.name },
+        fixHint: "Add the port forward or tunnel on Security → Exposure, or change the service's exposure.",
+      })),
+  },
+  {
+    id: 'security.cert-expiry',
+    category: 'security',
+    title: 'Certificate expiring or expired',
+    description: 'A tracked TLS certificate expires within the warning window, or already has.',
+    run: (snap) =>
+      certificateViews(snap)
+        .filter((c) => c.state === 'expired' || c.state === 'expiring')
+        .map((c) => ({
+          severity: c.state === 'expired' ? ('error' as const) : ('warning' as const),
+          message:
+            c.state === 'expired'
+              ? `Certificate ${c.commonName} expired on ${c.notAfter}`
+              : `Certificate ${c.commonName} expires ${c.daysLeft === 0 ? 'today' : `in ${c.daysLeft} day${c.daysLeft === 1 ? '' : 's'}`} (${c.notAfter})`,
+          entity: { type: 'certificate', id: c.id, label: c.commonName },
+          related: c.deviceId ? [{ type: 'device', id: c.deviceId, label: c.deviceName ?? '' }] : [],
+          keyParts: [c.notAfter ?? ''],
+          fixHint: 'Renew it, then update the expiry date (or paste the new certificate).',
+        })),
+  },
+  {
+    id: 'security.firmware-outdated',
+    category: 'security',
+    title: 'Firmware update available',
+    description: 'The installed firmware is older than the newest version entered for the device.',
+    run: (snap) =>
+      firmwareRows(snap)
+        .filter((f) => f.state === 'outdated')
+        .map((f) => ({
+          severity: 'warning' as const,
+          message: `${f.name}: ${f.current} installed, ${f.latest} available`,
+          entity: { type: 'device', id: f.deviceId, label: f.name },
+          keyParts: [f.latest ?? ''],
+        })),
+  },
+];
+
 // ---------------------------------------------------------------- Wi-Fi (§7.4)
 
 const wifiRules: Rule[] = [
@@ -1229,6 +1317,7 @@ export const BUILTIN_RULES: Rule[] = [
   ...floorPlanRules,
   ...opsRules,
   ...wifiRules,
+  ...securityRules,
 ];
 
 let registered = false;

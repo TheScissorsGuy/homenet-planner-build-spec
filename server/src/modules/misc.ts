@@ -1,5 +1,5 @@
 /** Smaller read-mostly endpoints: health, audit log, search, overview stats, alerts, settings, saved views. */
-import { and, desc, eq, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -128,6 +128,7 @@ export async function miscRoutes(app: FastifyInstance): Promise<void> {
     {
       schema: {
         tags: ['Alerts'],
+        // "active" = open or acknowledged (not yet resolved).
         querystring: z.object({ siteId: zId, status: z.string().default('open') }),
       },
     },
@@ -135,7 +136,14 @@ export async function miscRoutes(app: FastifyInstance): Promise<void> {
       app.db
         .select()
         .from(s.alerts)
-        .where(and(eq(s.alerts.siteId, req.query.siteId), eq(s.alerts.status, req.query.status)))
+        .where(
+          and(
+            eq(s.alerts.siteId, req.query.siteId),
+            req.query.status === 'active'
+              ? inArray(s.alerts.status, ['open', 'acknowledged'])
+              : eq(s.alerts.status, req.query.status),
+          ),
+        )
         .orderBy(desc(s.alerts.createdAt))
         .all(),
   );

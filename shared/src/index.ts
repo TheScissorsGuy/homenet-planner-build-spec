@@ -29,3 +29,5 @@ export * from './schemas/power.js';
 export * from './types-rack.js';
 export * from './schemas/wifi.js';
 export * from './wifi.js';
+export * from './schemas/security.js';
+export * from './security.js';

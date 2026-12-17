@@ -8,6 +8,7 @@
  */
 import { useMemo, useRef, useState, type DragEvent, type PointerEvent } from 'react';
 import { Link } from '@tanstack/react-router';
+import { PrintDialog } from '@/components/common/PrintDialog';
 import { AlertTriangle, Download, FileDown, Plus, Printer, Server, Trash2 } from 'lucide-react';
 import {
   RACK_ITEM_DEFAULTS,
@@ -624,29 +625,44 @@ function Palette({ e }: { e: RackElevation }) {
 function ExportMenu({ e }: { e: RackElevation }) {
   const { units } = useApp();
   const name = slug(e.rack.name);
+  const [printing, setPrinting] = useState(false);
   return (
-    <Menu>
-      <MenuTrigger asChild>
-        <Button variant="secondary">
-          <Download /> Export
-        </Button>
-      </MenuTrigger>
-      <MenuContent align="end">
-        <MenuItem
-          onSelect={async () => download(`${name}.svg`, await exportRackSvg(e, units), 'image/svg+xml')}
-        >
-          <FileDown /> SVG
-        </MenuItem>
-        <MenuItem
-          onSelect={async () => download(`${name}.png`, await svgToPng(await exportRackSvg(e, units), 2))}
-        >
-          <FileDown /> PNG
-        </MenuItem>
-        <MenuItem onSelect={async () => printSvg(await exportRackSvg(e, units), e.rack.name, 'Tabloid')}>
-          <Printer /> PDF (print)
-        </MenuItem>
-      </MenuContent>
-    </Menu>
+    <>
+      {printing ? (
+        <PrintDialog
+          title={e.rack.name}
+          subtitle="Rack elevation"
+          defaultPaper="tape"
+          source={{ kind: 'svg', svg: () => exportRackSvg(e, units) }}
+          onClose={() => setPrinting(false)}
+        />
+      ) : null}
+      <Menu>
+        <MenuTrigger asChild>
+          <Button variant="secondary">
+            <Download /> Export
+          </Button>
+        </MenuTrigger>
+        <MenuContent align="end">
+          <MenuItem
+            onSelect={async () => download(`${name}.svg`, await exportRackSvg(e, units), 'image/svg+xml')}
+          >
+            <FileDown /> SVG
+          </MenuItem>
+          <MenuItem
+            onSelect={async () => download(`${name}.png`, await svgToPng(await exportRackSvg(e, units), 2))}
+          >
+            <FileDown /> PNG
+          </MenuItem>
+          <MenuItem onSelect={() => setPrinting(true)}>
+            <Printer /> Print to PDF…
+          </MenuItem>
+          <MenuItem onSelect={async () => printSvg(await exportRackSvg(e, units), e.rack.name, 'Tabloid')}>
+            <Printer /> Browser print
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+    </>
   );
 }
 

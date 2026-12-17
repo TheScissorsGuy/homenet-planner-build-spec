@@ -105,12 +105,12 @@ test('phase 2 network: IP plan, policy matrix, faceplate VLANs, issues', async (
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/overview/);
 
-  // The seeded plan has exactly fifteen planted findings (four network/cabling, five from Phase 7's racks,
-  // power, spares and lifecycle, two from Phase 8's Wi-Fi, four from Phase 9's security), shown on
-  // Overview → Issues.
+  // The seeded plan has exactly seventeen planted findings (four network/cabling, five from Phase 7's
+  // racks, power, spares and lifecycle, two from Phase 8's Wi-Fi, four from Phase 9's security, two from
+  // Phase 11's contract renewal and naming standard), shown on Overview → Issues.
   await page.goto('/overview/issues');
   const findings = page.getByTestId('lint-findings').locator(':scope > li');
-  await expect(findings).toHaveCount(15);
+  await expect(findings).toHaveCount(17);
   await expect(findings.filter({ hasText: 'tagged VLANs differ' })).toHaveCount(1);
 
   // IP Plan: pick the Servers subnet and assign its next free address.
@@ -152,13 +152,13 @@ test('phase 2 network: IP plan, policy matrix, faceplate VLANs, issues', async (
   await expect(page.getByRole('dialog')).toBeHidden();
 
   await page.goto('/overview/issues');
-  await expect(findings).toHaveCount(13);
+  await expect(findings).toHaveCount(15);
   await expect(findings.filter({ hasText: 'tagged VLANs differ' })).toHaveCount(0);
   // Suppress one; it drops off the list and shows under "suppressed".
   await findings.filter({ hasText: 'DHCP pool' }).getByRole('button', { name: 'Suppress' }).click();
-  await expect(findings).toHaveCount(12);
+  await expect(findings).toHaveCount(14);
   await page.getByLabel(/Show suppressed/).check();
-  await expect(findings).toHaveCount(13);
+  await expect(findings).toHaveCount(15);
 
   // The device Access tab explains the TV's scheduled internet.
   await page.goto('/inventory/devices');
@@ -884,6 +884,126 @@ test('phase 10 branches & time: branch, edit, diff, migration plan, merge, timel
   await expect(page).toHaveURL(/\/inventory\/devices\/[\w-]+$/);
   await expect(page.locator('main h1')).toContainText('upstairs-printer');
   await expect(page.locator('main h1')).toContainText('planned');
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});
+
+test('phase 11 docs: wiki links and backlinks, journal, contacts, standards, Bible, labels, print preset', async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(90_000);
+  const foreign = trackForeignRequests(page, new URL(baseURL!).origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+  const pdfFrom = async (click: () => Promise<void>) => {
+    const dl = page.waitForEvent('download');
+    await click();
+    const file = await (await dl).path();
+    const fs = await import('node:fs');
+    return fs.readFileSync(file!);
+  };
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  // A runbook for the NAS from its device page; the [[device:]] ref links it back.
+  await page.goto('/inventory/devices');
+  await page.getByRole('link', { name: 'nas-01', exact: true }).click();
+  await page.getByRole('tab', { name: 'Wiki' }).click();
+  await expect(page.getByTestId('device-wiki')).toContainText('How to restore nas-01');
+  await page.getByRole('button', { name: 'New runbook' }).click();
+  await page.getByRole('button', { name: /Replace nas-01/ }).click();
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(page).toHaveURL(/\/docs\/wiki\?page=replace-nas-01/);
+  await expect(page.getByTestId('wiki-page')).toContainText('Label every cable');
+
+  // Edit it to link another page, then follow the link and see the backlink.
+  await page.getByRole('button', { name: 'Edit' }).click();
+  const body = page.getByRole('textbox', { name: 'Page text' });
+  await body.fill(`${await body.inputValue()}\nIf the network is down too, see [[Internet is down]].`);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByTestId('wiki-page').getByRole('link', { name: 'Internet is down' }).click();
+  await expect(page).toHaveURL(/page=internet-is-down/);
+  await expect(page.getByTestId('wiki-backlinks')).toContainText('Replace nas-01');
+  await page.getByRole('textbox', { name: 'Search pages' }).fill('hyper backup');
+  await expect(page.getByTestId('wiki-list').getByRole('button')).toHaveCount(1);
+
+  // Journal: a site-wide entry shows up in the global list.
+  await page.goto('/docs/journal');
+  await page.getByRole('button', { name: 'Add entry' }).click();
+  await page.locator('#journal-body').fill('Swapped the **ISP modem** power brick.');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByTestId('journal-list')).toContainText('Swapped the ISP modem power brick.');
+  await expect(page.getByTestId('journal-list')).toContainText('Replaced it with the spare 8 TB drive');
+
+  // Contacts refuse a password and keep a reference.
+  await page.goto('/docs/contacts');
+  await page.getByRole('button', { name: 'Add contact' }).click();
+  await page.locator('#ct-name').fill('CloudCam support');
+  await page.locator('#ct-kind').selectOption('vendor');
+  await page.locator('#ct-acct').fill('password: hunter2');
+  const before = consoleErrors.length;
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(/never a password or key/)).toBeVisible();
+  // The browser logs the refused save (400); that one is expected.
+  expect(consoleErrors.splice(before)).toEqual([expect.stringContaining('400')]);
+  await page.locator('#ct-acct').fill('CC-1188');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByTestId('contacts-table')).toContainText('CC-1188');
+  await expect(page.getByTestId('contacts-table').getByRole('row', { name: /FiberNet/ })).toContainText(
+    /in \d+ d/,
+  );
+
+  // Standards: a stricter rule flags more names; the Issues page picks it up after saving.
+  await page.goto('/docs/standards');
+  await expect(page.getByTestId('naming-preview')).toContainText('ISP modem');
+  await page.getByRole('textbox', { name: 'NAS prefix' }).fill('storage-');
+  await expect(page.getByTestId('naming-preview')).toContainText('storage-nas-01');
+  await page.getByTestId('standards-save').click();
+  await expect(page.getByTestId('standards-save')).toBeDisabled();
+  await page.goto('/overview/issues');
+  await expect(page.getByText(/nas-01: nas names should start with "storage-"/)).toBeVisible();
+
+  // Network Bible: preview and PDF.
+  await page.goto('/docs/bible');
+  await expect(page.getByTestId('bible-preview')).toContainText('Restart order');
+  await expect(page.getByTestId('bible-preview')).toContainText('FiberNet');
+  await expect(page.getByTestId('bible-preview')).not.toContainText('Guest');
+  await page.getByLabel('Include guest Wi-Fi').check();
+  await expect(page.getByTestId('bible-preview')).toContainText('Guest');
+  const bible = await pdfFrom(() => page.getByTestId('bible-download').click());
+  expect(bible.subarray(0, 5).toString()).toBe('%PDF-');
+
+  // Labels: asset QR sheet, then a guest Wi-Fi card with a password typed for this print only.
+  await page.goto('/docs/labels');
+  await expect(page.getByTestId('labels-summary')).toContainText(/\d+ labels on \d+ sheets?/);
+  await page.getByRole('textbox', { name: 'Filter devices' }).fill('nas-01');
+  await page.getByRole('checkbox', { name: 'nas-01' }).check();
+  // One label in the last slot of a 30-label sheet; a second copy spills onto a new sheet.
+  await page.locator('#label-skip').fill('29');
+  await expect(page.getByTestId('labels-summary')).toHaveText('1 label on 1 sheet.');
+  await page.locator('#label-copies').fill('2');
+  await expect(page.getByTestId('labels-summary')).toHaveText('2 labels on 2 sheets.');
+  const labels = await pdfFrom(() => page.getByTestId('labels-print').click());
+  expect(labels.subarray(0, 5).toString()).toBe('%PDF-');
+  await page.getByRole('tab', { name: 'Guest Wi-Fi card' }).click();
+  await expect(page.getByTestId('labels-print')).toBeDisabled();
+  await page.locator('#label-pass').fill('welcome-guests-2026');
+  const card = await pdfFrom(() => page.getByTestId('labels-print').click());
+  expect(card.subarray(0, 5).toString()).toBe('%PDF-');
+
+  // Print preset from the rack builder.
+  await page.goto('/build/racks');
+  await page.getByRole('button', { name: 'Export' }).click();
+  await page.getByRole('menuitem', { name: /Print to PDF/ }).click();
+  await expect(page.locator('#print-paper')).toHaveValue('tape');
+  const rack = await pdfFrom(() => page.getByTestId('print-go').click());
+  expect(rack.subarray(0, 5).toString()).toBe('%PDF-');
 
   expect(foreign, 'requests left the app origin').toEqual([]);
   expect(consoleErrors, 'console errors').toEqual([]);

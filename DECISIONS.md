@@ -741,3 +741,75 @@ SPEC.md is updated whenever a decision changes the spec itself.
 - Exports that are plain links (CSV, Markdown, print) read main, not the branch on screen.
 - Rebasing a branch onto a newer main, and branching from a branch.
 - Merging settings.
+
+## Phase 11: Docs
+
+### PDFs are made on the server with pdfkit
+
+- **Asked and decided:** one PDF engine on the server (pdfkit + svg-to-pdfkit + qrcode), not the browser's print dialog.
+  The Bible and label sheets come from plain URLs and their layout doesn't depend on the browser, the user's print
+  settings or margins. Diagrams the browser draws (map, floor plan, rack) are posted as SVG and placed on the chosen
+  preset; reports (the Part Picker build) are posted as a table. Nothing leaves the machine.
+- **Fonts:** pdfkit's built-in fonts are WinAnsi only and can't draw "→", "✓" or "½". The bundled DejaVu Sans, Sans
+  Bold and Sans Mono TTFs (the `dejavu-fonts-ttf` package; Bitstream Vera licence) cover them. Every SVG font family
+  maps to DejaVu, so printed diagrams use DejaVu rather than Inter.
+- **SVG safety:** posted SVG with `<script>`, `<foreignObject>` or an http(s) `href` is refused, so rendering can never
+  fetch anything.
+- The browser's large-format print stays on the map, floor plan and rack menus for plotter sizes (A0–ARCH E), and the
+  Part Picker keeps "Browser print". The presets cover Letter, A4, Tabloid (added: the old rack print used it), A3,
+  poster (18 × 24 in) and "tape-to-the-rack" (5.5 × 8.5 in, the rack's default).
+- **Title block:** title, subtitle, site, date and revision. The revision defaults to `r<number of audited changes for
+the site>`, so it moves whenever the plan does and two printouts can be told apart. It can be typed instead.
+- **Legend** comes from Standards (or a default of planned/active/uplink/PoE when none is set), printed beside the title
+  block, on by default for diagrams and off for reports.
+
+### Network Bible
+
+- **Generated on each request, never stored.** That is how it "regenerates whenever the plan changes": there's no copy
+  to go stale. It follows the branch or past moment on screen like every other read.
+- Sections: what to try first, restart order, what each box does, Wi-Fi, who to call, and runbook titles. Restart order
+  is by device type (UPS/PDU → modem/ONT → router/firewall → switches → APs → NAS → servers → small computers → hubs),
+  active devices only. "What each box does" is a plain sentence per type plus "On battery backup" when a UPS outlet feeds
+  it.
+- **Wi-Fi passwords aren't stored (§1),** so the printed guide leaves a line per network to write them in by hand. A
+  network counts as guest when its VLAN's role is guest or its name contains "guest"; it is left out unless "Include guest
+  Wi-Fi" is ticked.
+
+### Wiki
+
+- `[[Page title]]` links pages (backlinks are worked out on read); `[[device:nas-01]]` (also `service:`, `project:`,
+  `vlan:`, `ssid:`, `rack:`, `room:`) links an entity by name. On save, entity refs in the body are resolved and stored in
+  the page's `links`, which is how a device's Wiki tab finds its pages. Removing the text removes the implied link;
+  links added explicitly through the API stay. Unresolved refs show as "(missing page)".
+- Slugs are unique per site (new unique index); a title change moves the slug only if the slug was still the one made
+  from the old title. Titles are unique per site, ignoring case. Search in the page list is a simple "every word
+  appears" match over title, body and tags; pages are also in the global FTS search.
+
+### Journal, contacts and standards
+
+- A journal entry belongs to a project, a device, or just the site. The project journal's `POST /journal` now also
+  takes a device or site; Docs → Journal and the device Journal tab read `GET /journal`.
+- Contacts gained download/upload speeds, a reminder window (days), and a call order (the Bible lists contacts in that
+  order). Text that reads like a secret (`password:`, `pw=`, `PIN:`, `api key:` …) is refused in the account reference
+  and notes. A renewal inside its window is a `docs.contact-renewal` warning and an alert.
+- Standards are one global setting (like the other settings, main only). The naming rule checks case (kebab, snake,
+  lowercase or none) and a required prefix per device type, and ignores client gadgets by default. It is **off until
+  someone sets a convention**, so a fresh install isn't flooded with naming findings; the demo seed turns it on. Cable
+  colours and conventions are reference text for now; no check reads them.
+
+### Labels
+
+- Sheets: Avery 5160, 5167, 5163, 5371 (Letter) and L7160, L7651, C32011 (A4), from the published templates. "Skip"
+  starts part-way down a used sheet; "copies" repeats each label; "outlines" draws borders for plain paper or a test
+  print.
+- Asset QR codes point at the address the request came in on (`http://host:port/inventory/devices/<id>`), so phones on
+  the LAN can open them. Cable labels come in pairs, one per end, each naming the far end. Patch labels cover every
+  port of the chosen panels and wall plates, with what each is patched to.
+- The guest Wi-Fi card's password is typed on the page and sent only with the print request. It is printed on the card
+  and not saved, logged or audited. The preview never sends it.
+
+### Smaller changes
+
+- `ErrorBox` now shows validation details ("accountRef: Store a reference…") instead of only "Some fields are invalid".
+  This affects every form.
+- Wiki and journal links inside Markdown navigate inside the app instead of reloading the page.

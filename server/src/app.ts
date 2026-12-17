@@ -52,6 +52,7 @@ import { registerBuiltinLintRules } from './lint/rules.js';
 import { BranchStore } from './core/branches.js';
 import { routingDb, runWithDb } from './core/dbctx.js';
 import { branchRoutes } from './modules/branches.js';
+import { docsRoutes } from './modules/docs.js';
 import { templateRoutes } from './modules/templates.js';
 
 /** Routes that always work on main: accounts, the branch and timeline lists, global settings. */
@@ -222,6 +223,7 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
       await api.register(securityRoutes);
       await api.register(branchRoutes);
       await api.register(templateRoutes);
+      await api.register(docsRoutes);
     },
     { prefix: '/api/v1' },
   );

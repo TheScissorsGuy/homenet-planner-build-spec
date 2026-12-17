@@ -123,7 +123,7 @@ Each stage feeds the next automatically. Nothing gets typed twice.
 - Clone and compare builds side by side, export them (Markdown/CSV/PDF), and share them through a read-only link
 - Send a build to a project as its BOM in one click
 
-*(Phase 4 ships all of 6.1 and 6.2 except: the price lookup extension (Phase 13, opt-in), ~~actual cost and "send to project as BOM"~~ (done in Phase 5), cable totals from the floor planner (Phase 6 computes them in the planner's materials take-off, which pushes to a project BOM; builds still use cable lengths entered per line), real PDF export (Phase 11; print / save as PDF for now) and read-only share links (Phase 17). See DECISIONS.md.)*
+*(Phase 4 ships all of 6.1 and 6.2 except: the price lookup extension (Phase 13, opt-in), ~~actual cost and "send to project as BOM"~~ (done in Phase 5), cable totals from the floor planner (Phase 6 computes them in the planner's materials take-off, which pushes to a project BOM; builds still use cable lengths entered per line), ~~real PDF export~~ (done in Phase 11: Part Picker → Print to PDF) and read-only share links (Phase 17). See DECISIONS.md.)*
 
 ### 6.3 Projects
 Each project is a full page:
@@ -154,7 +154,7 @@ Each project is a full page:
 - **3D stacked-floor view** (optional) showing devices and cable risers
 - Export as PNG/SVG/PDF with print presets (§10.6)
 
-*(Phases 6 and 8 ship all of 6.4 except real PDF export with print presets (Phase 11; print / save as PDF on a chosen paper size until then). Phase 8 added the Wi-Fi heatmap (an estimate: free-space loss with exponent 2.2, wall and slab loss by material and band, computed in the browser), room coverage, suggested AP moves, channel overlap warnings, and the 3D view, built on plain three.js rather than react-three-fiber. See DECISIONS.md.)*
+*(Phases 6 and 8 ship all of 6.4; real PDF export with print presets arrived in Phase 11. Phase 8 added the Wi-Fi heatmap (an estimate: free-space loss with exponent 2.2, wall and slab loss by material and band, computed in the browser), room coverage, suggested AP moves, channel overlap warnings, and the 3D view, built on plain three.js rather than react-three-fiber. See DECISIONS.md.)*
 
 ### 6.5 Rack Builder
 - Visual front and rear elevations, with each U numbered and depth shown
@@ -163,7 +163,7 @@ Each project is a full page:
 - A **patch panel mapper** linking each panel port to a wall jack (from the floor planner) and a switch port
 - Export as PNG/SVG/PDF
 
-*(Phase 7 ships all of 6.5. Accessories (blanks, shelves, cable managers, brushes, vents, fans) are rack items; patch panels, PDUs and UPSs are devices so they keep ports and outlets. Weight over the rack's rating is a lint warning rather than a refusal. PDF is print / save as PDF until real PDF export in Phase 11. See DECISIONS.md.)*
+*(Phase 7 ships all of 6.5. Accessories (blanks, shelves, cable managers, brushes, vents, fans) are rack items; patch panels, PDUs and UPSs are devices so they keep ports and outlets. Weight over the rack's rating is a lint warning rather than a refusal. Real PDF export with print presets arrived in Phase 11. See DECISIONS.md.)*
 
 ---
 
@@ -193,7 +193,7 @@ Each project is a full page:
 - **Guest Wi-Fi QR card** generator (also under Docs → Labels & Cards)
 - The heatmap and channel overlap views live in the Floor Planner; this page links to them
 
-*(Phase 8 ships all of 7.4, plus a channel planner and Wi-Fi settings (regulatory domain, DFS, coverage target, client height). The Docs → Labels & Cards entry for the QR card arrives with that page (Phase 11). The card's passphrase is typed at print time and never stored (§1). See DECISIONS.md.)*
+*(Phase 8 ships all of 7.4, plus a channel planner and Wi-Fi settings (regulatory domain, DFS, coverage target, client height). Phase 11 added the card to Docs → Labels & Cards as a server-made PDF on card stock. The card's passphrase is typed at print time and never stored (§1). See DECISIONS.md.)*
 
 ### 7.5 Core Services
 - **DNS/NTP/DHCP dependency map:** which devices and services rely on your Pi-hole, DHCP server, NTP source, reverse proxy and so on, showing what silently breaks if one goes down
@@ -269,6 +269,7 @@ A modular rules engine that runs on save. Results appear on the Overview, inline
 
 ### 10.6 Print presets
 - Letter/A4, A3, poster and a "tape-to-the-rack" size, with title blocks, legend, date and revision. Applies to every diagram, rack view, floor plan and report.
+- *(Phase 11: PDFs are made on the server with pdfkit. The browser posts what it drew (map, floor plan, rack) as SVG, or a report as a table; Tabloid was added; the revision defaults to the plan's change count ("r482"); the legend comes from Standards. The browser's large-format print stays for plotter sizes (A0–ARCH E). See DECISIONS.md.)*
 
 ---
 
@@ -291,6 +292,7 @@ A modular rules engine that runs on save. Results appear on the Overview, inline
 - **Labels & Cards:** QR asset labels (each links to its device page), cable labels, patch panel labels and guest Wi-Fi QR cards, on printable sheets for common label sizes
 - **Contacts & Vendors:** ISP and vendor support info, account/contract references (no passwords), plan speeds, renewal dates with reminders
 - **Standards:** your diagram legend, color, icon and naming conventions. The app applies them, and the naming checks use them.
+- *(Phase 11 ships all of §12. The Bible is generated on each request rather than stored, so it is always current; Wi-Fi passwords aren't stored, so it leaves a line to write them in. Naming checks are off until a convention is set. Renewal reminders are a lint warning plus an alert. See DECISIONS.md.)*
 
 ---
 

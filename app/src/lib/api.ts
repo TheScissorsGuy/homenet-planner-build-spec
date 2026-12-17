@@ -88,6 +88,43 @@ export const api = {
   },
 };
 
+/**
+ * Fetch a generated file (a PDF) as a Blob, with the plan headers so it reflects the branch or
+ * moment on screen. Errors come back as the usual ApiError.
+ */
+export async function fetchBlob(
+  method: 'GET' | 'POST',
+  path: string,
+  body?: unknown,
+  query?: Query,
+): Promise<Blob> {
+  const res = await fetch(url(path, query), {
+    method,
+    credentials: 'same-origin',
+    headers: { ...planHeaders(), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    const err = (data as { error?: { code: string; message: string; details?: unknown } }).error;
+    if (res.status === 401) onUnauthorized();
+    throw new ApiError(res.status, err?.code ?? 'error', err?.message ?? res.statusText, err?.details);
+  }
+  return res.blob();
+}
+
+/** Save a Blob under a file name (a same-origin blob: URL, so nothing leaves the browser). */
+export function saveBlob(blob: Blob, filename: string): void {
+  const href = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 10_000);
+}
+
 /** Human message for an error, including field-level validation details. */
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) {

@@ -11,9 +11,11 @@ import {
   todayIso,
   zPowerSettings,
   zSecuritySettings,
+  zStandards,
   zWifiSettings,
   type PowerSettings,
   type SecuritySettings,
+  type Standards,
   type WifiSettings,
 } from '@homenet/shared';
 import { getSetting } from '../modules/misc.js';
@@ -50,6 +52,7 @@ export type ExposureRow = typeof s.natRules.$inferSelect;
 export type CertificateRow = typeof s.certificates.$inferSelect;
 export type FirmwareRecordRow = typeof s.firmwareRecords.$inferSelect;
 export type HardeningRow = typeof s.hardeningChecks.$inferSelect;
+export type ContactRow = typeof s.contacts.$inferSelect;
 /** The catalog fields the snapshot needs for devices that reference an item. */
 export type CatalogRef = Pick<
   typeof s.catalogItems.$inferSelect,
@@ -97,6 +100,8 @@ export interface SiteSnapshot {
   firmware: FirmwareRecordRow[];
   hardening: HardeningRow[];
   security: SecuritySettings;
+  contacts: ContactRow[];
+  standards: Standards;
 
   device: Map<string, DeviceRow>;
   iface: Map<string, InterfaceRow>;
@@ -183,6 +188,8 @@ export function loadSnapshot(db: Db | DbTx, siteId: string): SiteSnapshot {
       ? db.select().from(s.hardeningChecks).where(inArray(s.hardeningChecks.deviceId, deviceIds)).all()
       : [],
     security: zSecuritySettings.parse(getSetting(db as Db, 'global', 'security') ?? {}),
+    contacts: db.select().from(s.contacts).where(eq(s.contacts.siteId, siteId)).all(),
+    standards: zStandards.parse(getSetting(db as Db, 'global', 'standards') ?? {}),
   });
 }
 
@@ -262,6 +269,8 @@ type SnapshotRows = Pick<
       | 'firmware'
       | 'hardening'
       | 'security'
+      | 'contacts'
+      | 'standards'
     >
   > & { catalogRows?: CatalogRef[] };
 
@@ -296,6 +305,8 @@ export function buildSnapshot(rows: SnapshotRows): SiteSnapshot {
     firmware: rows.firmware ?? [],
     hardening: rows.hardening ?? [],
     security: rows.security ?? zSecuritySettings.parse({}),
+    contacts: rows.contacts ?? [],
+    standards: rows.standards ?? zStandards.parse({}),
     conduits: rows.conduits ?? [],
     risers: rows.risers ?? [],
     planPaths: rows.planPaths ?? [],

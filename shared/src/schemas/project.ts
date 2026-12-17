@@ -126,12 +126,22 @@ export const zTaskReorder = z.object({ projectId: zId, ids: z.array(zId).min(1).
 
 // ---------------------------------------------------------------- journal & attachments
 
-export const zJournalCreate = z.object({
-  projectId: zId,
-  date: zIsoDate,
-  body: z.string().trim().min(1).max(50_000),
-});
-export const zJournalUpdate = toPatch(zJournalCreate.omit({ projectId: true }));
+/**
+ * A journal entry belongs to a project, a device, or just the site (give siteId). Projects and
+ * devices imply their site.
+ */
+export const zJournalCreate = z
+  .object({
+    siteId: zId.optional(),
+    projectId: zId.nullish(),
+    deviceId: zId.nullish(),
+    date: zIsoDate,
+    body: z.string().trim().min(1).max(50_000),
+  })
+  .refine((j) => j.siteId || j.projectId || j.deviceId, 'Give a site, project or device');
+export const zJournalUpdate = toPatch(
+  z.object({ date: zIsoDate, body: z.string().trim().min(1).max(50_000), deviceId: zId.nullish() }),
+);
 
 export const ATTACHMENT_OWNERS = ['project', 'bom_line', 'journal_entry', 'floor'] as const;
 export type AttachmentOwner = (typeof ATTACHMENT_OWNERS)[number];

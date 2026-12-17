@@ -65,6 +65,7 @@ import { Badge, Card, CardHeader, Spinner } from '@/components/ui/misc';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { EmptyState, ErrorBox, Mono, PageHeader } from '@/components/common/common';
 import { edgeTypes, nodeTypes, type MapRfEdge, type MapRfNode } from './elements';
+import { PrintDialog as PresetPrintDialog } from '@/components/common/PrintDialog';
 import { PAPER_SIZES, download, printSvg, slug, svgToPng, type PaperSize } from './exporting';
 import { layoutMap, applySaved, type LayoutResult } from './layout';
 import { registerMapOverlays } from './overlays';
@@ -359,12 +360,16 @@ function MapWorkspace({ siteId, view }: { siteId: string; view: MapView }) {
   }, [laid, title]);
 
   const [printOpen, setPrintOpen] = useState(false);
-  const [pendingPrint, setPendingPrint] = useState<PaperSize | null>(null);
+  const [pendingPrint, setPendingPrint] = useState<PaperSize | 'pdf' | null>(null);
+  const [pdfSvg, setPdfSvg] = useState<string | null>(null);
   useEffect(() => {
-    // Large-format printing expands everything first, then prints once that layout is ready.
+    // Printing expands everything first, then prints once that layout is ready.
     if (!pendingPrint || !laid || collapsed?.size || laid.graph !== displayed) return;
     const m = laidOut();
-    if (m) printSvg(toSvg(m, { theme: 'light' }), title, pendingPrint);
+    if (m) {
+      if (pendingPrint === 'pdf') setPdfSvg(toSvg(m, { theme: 'light' }));
+      else printSvg(toSvg(m, { theme: 'light' }), title, pendingPrint);
+    }
     setPendingPrint(null);
   }, [pendingPrint, laid, collapsed, displayed, laidOut, title]);
 
@@ -414,6 +419,14 @@ function MapWorkspace({ siteId, view }: { siteId: string; view: MapView }) {
               <MenuItem onSelect={() => void exportAs('drawio')}>draw.io (.drawio)</MenuItem>
               <MenuItem onSelect={() => void exportAs('mermaid')}>Mermaid (.mmd)</MenuItem>
               <MenuSeparator />
+              <MenuItem
+                onSelect={() => {
+                  if (collapsed?.size) expandAll();
+                  setPendingPrint('pdf');
+                }}
+              >
+                <Printer /> Print to PDF…
+              </MenuItem>
               <MenuItem onSelect={() => setPrintOpen(true)}>
                 <Printer /> Print large format…
               </MenuItem>
@@ -527,6 +540,13 @@ function MapWorkspace({ siteId, view }: { siteId: string; view: MapView }) {
         </aside>
       </div>
 
+      {pdfSvg ? (
+        <PresetPrintDialog
+          title={title}
+          source={{ kind: 'svg', svg: () => pdfSvg }}
+          onClose={() => setPdfSvg(null)}
+        />
+      ) : null}
       <Dialog open={printOpen} onOpenChange={setPrintOpen}>
         <PrintDialog
           collapsedCount={collapsed?.size ?? 0}

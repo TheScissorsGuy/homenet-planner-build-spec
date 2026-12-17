@@ -45,6 +45,7 @@ import { Palette as PlacePalette } from './Palette';
 import { PlanDialogs, type PlanDialog } from './Dialogs';
 import { CablingSettingsDialog } from './CablingSettings';
 import { exportPlanSvg } from './exporting';
+import { PrintDialog } from '@/components/common/PrintDialog';
 import { useImageSize } from './trace';
 import {
   ALL_LAYERS,
@@ -84,6 +85,7 @@ export function PlanTab({ plan, siteId }: { plan: FloorPlan; siteId: string }) {
   const setSel = useCallback((s: Sel | null) => setUrl({ sel: selKey(s) }), [setUrl]);
 
   const [tool, setTool] = useState<ToolId>('select');
+  const [printing, setPrinting] = useState(false);
   const [layers, setLayers] = useState<Set<LayerId>>(initialLayers);
   const [wall, setWall] = useState<{ material: WallMaterial; thicknessMm: number }>({
     material: 'drywall',
@@ -338,7 +340,10 @@ export function PlanTab({ plan, siteId }: { plan: FloorPlan; siteId: string }) {
                 PNG
               </MenuItem>
               <MenuSeparator />
-              <MenuLabel>Print (save as PDF from the dialog)</MenuLabel>
+              <MenuItem onSelect={() => setPrinting(true)}>
+                <Printer /> Print to PDF…
+              </MenuItem>
+              <MenuLabel>Browser print, large format</MenuLabel>
               {(Object.keys(PAPER_SIZES) as PaperSize[]).map((size) => (
                 <MenuItem
                   key={size}
@@ -354,6 +359,14 @@ export function PlanTab({ plan, siteId }: { plan: FloorPlan; siteId: string }) {
           </Button>
         </div>
       </div>
+      {printing ? (
+        <PrintDialog
+          title={v.floor.name}
+          subtitle="Floor plan"
+          source={{ kind: 'svg', svg: exportSvg }}
+          onClose={() => setPrinting(false)}
+        />
+      ) : null}
 
       {/* tools + layers */}
       <div className="flex flex-wrap items-center gap-1 rounded-md border border-border bg-panel p-1">

@@ -1,20 +1,24 @@
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { devices } from './inventory.js';
 import { sites } from './place.js';
 import { json, pk, tags, timestamps } from './_helpers.js';
 
-export const wikiPages = sqliteTable('wiki_pages', {
-  id: pk(),
-  siteId: text()
-    .notNull()
-    .references(() => sites.id, { onDelete: 'cascade' }),
-  title: text().notNull(),
-  slug: text().notNull(),
-  body: text().notNull().default(''),
-  links: json<Array<{ entityType: string; entityId: string }>>().notNull().default([]),
-  tags: tags(),
-  ...timestamps,
-});
+export const wikiPages = sqliteTable(
+  'wiki_pages',
+  {
+    id: pk(),
+    siteId: text()
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    title: text().notNull(),
+    slug: text().notNull(),
+    body: text().notNull().default(''),
+    links: json<Array<{ entityType: string; entityId: string }>>().notNull().default([]),
+    tags: tags(),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex('wiki_site_slug_uq').on(t.siteId, t.slug)],
+);
 
 export const journalEntries = sqliteTable(
   'journal_entries',
@@ -73,7 +77,11 @@ export const contacts = sqliteTable('contacts', {
   /** Account/contract reference only — never a password. */
   accountRef: text(),
   plan: text(),
+  downMbps: real(),
+  upMbps: real(),
   renewalDate: text(),
+  remindDays: integer().notNull().default(30),
+  callOrder: integer().notNull().default(100),
   notes: text(),
   ...timestamps,
 });

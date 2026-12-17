@@ -23,6 +23,7 @@ export const ALERTING_RULES: ReadonlySet<string> = new Set([
   'lifecycle.warranty',
   'lifecycle.eol',
   'lifecycle.replace',
+  'docs.contact-renewal',
 ]);
 
 export const MAC_ALERT_SOURCE = 'mac-allowlist';

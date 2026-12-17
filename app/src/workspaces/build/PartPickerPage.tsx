@@ -24,6 +24,9 @@ import {
   categoryLabel,
   formatLength,
   formatMoney,
+  formatWeight,
+  type BuildReport,
+  type UnitSystem,
   displayToMm,
   lengthUnitLabel,
   mmToDisplay,
@@ -37,6 +40,7 @@ import {
 } from '@homenet/shared';
 import { api, errorMessage } from '@/lib/api';
 import { useApp, useSiteId } from '@/lib/app-state';
+import { PrintDialog } from '@/components/common/PrintDialog';
 import { useBuildReport, useBuilds, useDevices, useRacks, useRooms, useVlans } from '@/lib/queries';
 import { useUrlState } from '@/lib/url-state';
 import { cn } from '@/lib/utils';
@@ -138,6 +142,7 @@ type Panel =
   | { kind: 'sizing' }
   | { kind: 'delete' }
   | { kind: 'send' }
+  | { kind: 'print' }
   | null;
 
 function BuildEditor({ buildId }: { buildId: string }) {
@@ -237,8 +242,11 @@ function BuildEditor({ buildId }: { buildId: string }) {
                   <FileDown /> Export CSV
                 </a>
               </MenuItem>
+              <MenuItem onSelect={() => setPanel({ kind: 'print' })}>
+                <Printer /> Print to PDF…
+              </MenuItem>
               <MenuItem onSelect={() => setTimeout(() => window.print(), 50)}>
-                <Printer /> Print / save as PDF
+                <Printer /> Browser print
               </MenuItem>
               {editable ? (
                 <>
@@ -380,6 +388,14 @@ function BuildEditor({ buildId }: { buildId: string }) {
         <SizingDialog
           onClose={() => setPanel(null)}
           onFind={(category) => setPanel({ kind: 'pick', category })}
+        />
+      ) : null}
+      {panel?.kind === 'print' && report.data ? (
+        <PrintDialog
+          title={b.name}
+          subtitle="Build report"
+          source={{ kind: 'table', table: () => buildTable(report.data!, units) }}
+          onClose={() => setPanel(null)}
         />
       ) : null}
       {panel?.kind === 'send' ? <SendToProjectDialog build={b} onClose={() => setPanel(null)} /> : null}
@@ -672,4 +688,32 @@ function DeleteBuildDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+/** The build as a printable table: one row per line, totals in the footer. */
+function buildTable(r: BuildReport, units: UnitSystem) {
+  const money = (c: number | null) => (c == null ? '—' : formatMoney(c));
+  const t = r.totals;
+  return {
+    columns: [
+      { label: 'Item', width: 4, align: 'left' as const },
+      { label: 'Category', width: 2, align: 'left' as const },
+      { label: 'Qty', width: 1, align: 'right' as const },
+      { label: 'Each', width: 1.5, align: 'right' as const },
+      { label: 'Line', width: 1.5, align: 'right' as const },
+    ],
+    rows: r.lines.map((l) => [
+      [l.item.vendor, l.item.name].filter(Boolean).join(' '),
+      categoryLabel(l.item.category),
+      String(l.qty),
+      money(l.unitPriceCents),
+      money(l.unitPriceCents == null ? null : l.unitPriceCents * l.qty),
+    ]),
+    footer: [['Total', '', '', '', `${formatMoney(t.costCents)}${t.unpricedLines ? ' +' : ''}`]],
+    notes: [
+      t.unpricedLines ? `${t.unpricedLines} line(s) have no price; the total is a lower bound.` : '',
+      `Power ${Math.round(t.powerIdleW)}–${Math.round(t.powerMaxW)} W · ${t.rackU}U · ${formatWeight(t.weightG, units)}`,
+      r.findings.length ? `${r.findings.length} compatibility note(s) — see the Part Picker.` : '',
+    ].filter(Boolean),
+  };
 }

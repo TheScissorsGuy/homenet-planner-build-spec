@@ -32,3 +32,5 @@ export * from './wifi.js';
 export * from './schemas/security.js';
 export * from './security.js';
 export * from './branch.js';
+export * from './schemas/docs.js';
+export * from './docs.js';

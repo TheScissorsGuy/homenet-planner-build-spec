@@ -680,15 +680,32 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
   // ---- journal
   r.post('/journal', { schema: { tags, body: zJournalCreate } }, async (req, reply) => {
     const row = mutate(app.db, { actor: req.actor }, (m) => {
-      const project = m.require<Project>('project', req.body.projectId);
-      return m.create('journal_entry', { ...req.body, siteId: project.siteId, deviceId: null });
+      const { projectId, deviceId, date, body } = req.body;
+      const sites = new Set<string>();
+      if (req.body.siteId) sites.add(m.require<{ id: string }>('site', req.body.siteId).id);
+      if (projectId) sites.add(m.require<Project>('project', projectId).siteId);
+      if (deviceId) sites.add(m.require<{ siteId: string }>('device', deviceId).siteId);
+      if (sites.size !== 1) throw badRequest('The project, device and site must be in the same site');
+      const [siteId] = sites;
+      return m.create('journal_entry', {
+        siteId,
+        projectId: projectId ?? null,
+        deviceId: deviceId ?? null,
+        date,
+        body,
+      });
     });
     return reply.code(201).send(row);
   });
 
   r.patch('/journal/:id', { schema: { tags, params: zIdParams, body: zJournalUpdate } }, async (req) =>
     mutate(app.db, { actor: req.actor }, (m) => {
-      m.require('journal_entry', req.params.id);
+      const entry = m.require<{ siteId: string }>('journal_entry', req.params.id);
+      if (
+        req.body.deviceId &&
+        m.require<{ siteId: string }>('device', req.body.deviceId).siteId !== entry.siteId
+      )
+        throw badRequest('That device belongs to a different site');
       return m.update('journal_entry', req.params.id, req.body);
     }),
   );

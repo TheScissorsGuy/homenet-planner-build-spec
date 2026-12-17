@@ -31,6 +31,7 @@ import {
 } from '@homenet/shared';
 import { Badge } from '@/components/ui/misc';
 import { cn } from '@/lib/utils';
+import { errorMessage } from '@/lib/api';
 
 export function PageHeader({
   title,
@@ -83,7 +84,7 @@ export function ErrorBox({ error }: { error: unknown }) {
       className="flex items-start gap-2 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger"
     >
       <CircleAlert className="mt-0.5 size-4 shrink-0" />
-      <span>{error instanceof Error ? error.message : String(error)}</span>
+      <span>{errorMessage(error)}</span>
     </div>
   );
 }

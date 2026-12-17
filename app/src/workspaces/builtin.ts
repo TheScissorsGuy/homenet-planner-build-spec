@@ -38,6 +38,10 @@ import {
   Wifi,
   Wrench,
   Zap,
+  NotebookPen,
+  LifeBuoy,
+  Tags,
+  Contact,
 } from 'lucide-react';
 import { registries, type PageDef } from '@/lib/registry';
 
@@ -69,6 +73,12 @@ const PowerPage = lazy(() => import('./inventory/power/PowerPage'));
 const SparesPage = lazy(() => import('./inventory/spares/SparesPage'));
 const LifecyclePage = lazy(() => import('./inventory/lifecycle/LifecyclePage'));
 const WifiPage = lazy(() => import('./network/wifi/WifiPage'));
+const WikiPage = lazy(() => import('./docs/WikiPage'));
+const JournalPage = lazy(() => import('./docs/JournalPage'));
+const BiblePage = lazy(() => import('./docs/BiblePage'));
+const LabelsPage = lazy(() => import('./docs/LabelsPage'));
+const ContactsPage = lazy(() => import('./docs/ContactsPage'));
+const StandardsPage = lazy(() => import('./docs/StandardsPage'));
 
 let done = false;
 
@@ -451,18 +461,78 @@ export function registerBuiltins(): void {
   );
   page('operations', 'backups', 'Backups', { phase: 15, description: '3-2-1 backup coverage.' }, 60);
 
-  page('docs', 'wiki', 'Wiki / Runbooks', { phase: 11 }, 10);
-  page('docs', 'journal', 'Journal', { phase: 11 }, 20);
+  page(
+    'docs',
+    'wiki',
+    'Wiki / Runbooks',
+    {
+      component: WikiPage,
+      icon: BookOpen,
+      description: 'Markdown runbooks linked to devices, services and projects.',
+      keywords: ['wiki', 'runbook', 'how to', 'notes', 'restore'],
+    },
+    10,
+  );
+  page(
+    'docs',
+    'journal',
+    'Journal',
+    {
+      component: JournalPage,
+      icon: NotebookPen,
+      description: 'Every dated maintenance entry in one place.',
+      keywords: ['journal', 'log', 'maintenance', 'outage'],
+    },
+    20,
+  );
   page(
     'docs',
     'bible',
     'Network Bible',
-    { phase: 11, description: 'A plain-English emergency guide PDF.' },
+    {
+      component: BiblePage,
+      icon: LifeBuoy,
+      description: 'A plain-English emergency guide PDF.',
+      keywords: ['bible', 'emergency', 'guide', 'house sitter', 'pdf', 'reboot order'],
+    },
     30,
   );
-  page('docs', 'labels', 'Labels & Cards', { phase: 11 }, 40);
-  page('docs', 'contacts', 'Contacts', { phase: 11 }, 50);
-  page('docs', 'standards', 'Standards', { phase: 11 }, 60);
+  page(
+    'docs',
+    'labels',
+    'Labels & Cards',
+    {
+      component: LabelsPage,
+      icon: Tags,
+      description: 'QR asset labels, cable and patch labels, guest Wi-Fi cards.',
+      keywords: ['labels', 'qr', 'avery', 'print', 'cable labels', 'wifi card'],
+    },
+    40,
+  );
+  page(
+    'docs',
+    'contacts',
+    'Contacts',
+    {
+      component: ContactsPage,
+      icon: Contact,
+      description: 'ISP and vendor support, contract references and renewals.',
+      keywords: ['contacts', 'isp', 'vendor', 'support', 'renewal', 'contract'],
+    },
+    50,
+  );
+  page(
+    'docs',
+    'standards',
+    'Standards',
+    {
+      component: StandardsPage,
+      icon: Ruler,
+      description: 'Naming conventions, legend and cable colours.',
+      keywords: ['standards', 'naming', 'legend', 'colors', 'conventions'],
+    },
+    60,
+  );
 
   page('connect', 'integrations', 'Integrations', { phase: 16 }, 10);
   page('connect', 'import-export', 'Import / Export', { phase: 12 }, 20);
@@ -631,13 +701,5 @@ export function registerBuiltins(): void {
     label: 'Backups',
     phase: 15,
     description: 'Config backups and backup coverage.',
-  });
-  T.register({ id: 'wiki', order: 120, label: 'Wiki', phase: 11, description: 'Per-device runbook.' });
-  T.register({
-    id: 'journal',
-    order: 130,
-    label: 'Journal',
-    phase: 11,
-    description: 'Dated maintenance entries.',
   });
 }

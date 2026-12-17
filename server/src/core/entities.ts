@@ -292,6 +292,18 @@ export const ENTITIES = {
         ? `/build/projects?project=${str(r.projectId)}&tab=notes`
         : `/inventory/devices/${str(r.deviceId)}`,
   },
+  wiki_page: {
+    table: s.wikiPages,
+    label: (r) => str(r.title),
+    search: (r) => ({ title: str(r.title), body: join('Wiki', r.tags, str(r.body).slice(0, 4000)) }),
+    url: (r) => `/docs/wiki?page=${str(r.slug)}`,
+  },
+  contact: {
+    table: s.contacts,
+    label: (r) => str(r.name),
+    search: (r) => ({ title: str(r.name), body: join('Contact', r.kind, r.phone, r.email, r.plan, r.notes) }),
+    url: (r) => `/docs/contacts?focus=${str(r.id)}`,
+  },
   attachment: { table: s.attachments, label: (r) => str(r.filename) },
   spare: {
     table: s.spares,

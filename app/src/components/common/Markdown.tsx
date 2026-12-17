@@ -5,7 +5,9 @@
  *    anything else shows as a plain link the user can choose to open,
  *  - links are limited to http(s), mailto and same-site paths, and external ones open in a new tab.
  */
+import type { MouseEvent, ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
+import { useRouter } from '@tanstack/react-router';
 import remarkGfm from 'remark-gfm';
 import { cn } from '@/lib/utils';
 
@@ -27,6 +29,7 @@ const components: Components = {
   a: ({ href, children }) => {
     if (!href || !SAFE_LINK.test(href)) return <span>{children}</span>;
     const external = /^https?:/i.test(href);
+    if (href.startsWith('/')) return <InternalLink href={href}>{children}</InternalLink>;
     return (
       <a
         href={href}
@@ -38,6 +41,21 @@ const components: Components = {
     );
   },
 };
+
+/** Same-site links (e.g. wiki [[refs]]) navigate inside the app instead of reloading the page. */
+export function InternalLink({ href, children }: { href: string; children: ReactNode }) {
+  const router = useRouter();
+  const go = (e: MouseEvent) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    void router.navigate({ href });
+  };
+  return (
+    <a href={href} onClick={go} className="text-accent underline-offset-2 hover:underline">
+      {children}
+    </a>
+  );
+}
 
 export function Markdown({ children, className }: { children: string; className?: string }) {
   return (

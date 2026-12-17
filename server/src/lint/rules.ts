@@ -30,6 +30,11 @@ import {
   type CableType,
   type ConduitKind,
   type LintRef,
+  checkName,
+  CONTACT_KIND_LABELS,
+  renewalState,
+  type ContactKind,
+  type DeviceType,
   lifecycleStatus,
   spareState,
   type RackIssueCode,
@@ -1306,6 +1311,58 @@ const wifiRules: Rule[] = [
   },
 ];
 
+// ---------------------------------------------------------------- docs & standards (§12)
+
+const docsRules: Rule[] = [
+  {
+    id: 'docs.contact-renewal',
+    category: 'docs',
+    title: 'Contract renewal coming up',
+    description:
+      'An internet plan, support contract or subscription renews soon, or its renewal date has passed.',
+    run: (snap) =>
+      snap.contacts.flatMap((c) => {
+        const state = renewalState(c.renewalDate, snap.today, c.remindDays);
+        if (state !== 'soon' && state !== 'past') return [];
+        const kind = CONTACT_KIND_LABELS[c.kind as ContactKind] ?? c.kind;
+        return [
+          {
+            severity: 'warning' as const,
+            message:
+              state === 'past'
+                ? `${c.name} (${kind.toLowerCase()}) renewal date ${c.renewalDate} has passed`
+                : `${c.name} (${kind.toLowerCase()}) renews on ${c.renewalDate}`,
+            entity: { type: 'contact', id: c.id, label: c.name },
+            keyParts: [c.renewalDate ?? ''],
+            fixHint: 'Review the plan or contract, then set the next renewal date on Docs → Contacts.',
+          },
+        ];
+      }),
+  },
+  {
+    id: 'standards.naming',
+    category: 'standards',
+    title: 'Device name breaks the naming standard',
+    description: 'A device name does not follow the naming convention set on Docs → Standards.',
+    run: (snap) =>
+      snap.devices
+        .filter((d) => d.status !== 'retired')
+        .flatMap((d) => {
+          const issues = checkName(d.name, d.type as DeviceType, snap.standards.naming);
+          if (!issues.length) return [];
+          return [
+            {
+              severity: 'info' as const,
+              message: `${d.name}: ${issues.map((i) => i.message).join('; ')}`,
+              entity: { type: 'device', id: d.id, label: d.name },
+              keyParts: [d.name],
+              fixHint: `Rename it to "${issues[issues.length - 1]!.suggestion}", or adjust the standard.`,
+            },
+          ];
+        }),
+  },
+];
+
 export const BUILTIN_RULES: Rule[] = [
   ...ipRules,
   ...subnetRules,
@@ -1318,6 +1375,7 @@ export const BUILTIN_RULES: Rule[] = [
   ...opsRules,
   ...wifiRules,
   ...securityRules,
+  ...docsRules,
 ];
 
 let registered = false;

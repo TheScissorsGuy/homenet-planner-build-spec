@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { CommandPalette } from './CommandPalette';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
+import { PlanBanner } from './PlanControls';
 
 /** Authenticated layout: redirects to setup/login when needed, then renders sidebar + top bar + page. */
 export function AppShell() {
@@ -58,6 +59,7 @@ export function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="contents print:hidden">
           <TopBar onOpenPalette={() => setPalette(true)} onToggleNav={() => setNav((v) => !v)} />
+          <PlanBanner />
         </div>
         <main className="min-h-0 flex-1 overflow-y-auto print:overflow-visible">
           <div className="mx-auto max-w-[1400px] p-4 md:p-6">

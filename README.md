@@ -3,7 +3,7 @@
 A self-hosted, local-first app to **design, build, document, secure and run** a home network.
 Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no outbound calls at runtime.
 
-> **Status: Phase 9 (Security) of 17.** Working today: app shell with every workspace, global search, sites, floors,
+> **Status: Phase 10 (Branches & time) of 17.** Working today: app shell with every workspace, global search, sites, floors,
 > rooms and racks, devices (wizard, ports and cabling, clone, move with impact preview, decommission), services
 > (nested host tree, dependencies, exposure), audit log and history, and local accounts with roles. Phase 2 adds IPAM
 > (subnets, address grids, DHCP pools, next free IP, calculator, carving planner, IPv6 readiness), VLANs with a starter
@@ -42,7 +42,11 @@ Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no ou
 > Overview too), a MAC allowlist that raises an alert for unknown MACs from a pasted lease or ARP table, a certificate
 > tracker (public PEM read locally, private keys refused) with expiry warnings, firmware current vs latest (typed in;
 > nothing is checked online), a CIS-style home baseline mapped to evidence with custom frameworks and Markdown/CSV
-> export, and alerts in the top bar (acknowledge, resolve, auto-resolve). Later pages are stubs that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and
+> export, and alerts in the top bar (acknowledge, resolve, auto-resolve). Phase 10 adds plan branches (a copy of the
+> whole plan to try changes on, picked in the top bar; diff against main with per-row conflict resolution; merge; a
+> migration planner that orders the changes with dependencies and rollback steps, as Markdown or as project tasks),
+> the timeline scrubber (the plan as it was at the end of any past day, read-only, rebuilt from the audit log), and
+> templates for devices, VLAN sets, racks, builds and projects. Later pages are stubs that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and
 > [DECISIONS.md](DECISIONS.md) for why things are the way they are.
 
 ## Run it
@@ -160,7 +164,12 @@ catalog/     Built-in catalog packs (JSON), loaded on boot
    `{type: 'lint'}` event, so Issues and the inline banners refresh on their own.
 
 Because every write goes through that one function, the audit log, History tabs, search and live updates come for free.
-The lint engine (Phase 2) hooks in there, and the timeline scrubber, plan branches and webhooks in later phases will too.
+The lint engine (Phase 2), plan branches and the timeline (Phase 10) hook in there, and webhooks in a later phase will too.
+
+**Which database a request uses.** `app.db` is a proxy to the database chosen for the current request (held in
+AsyncLocalStorage by `core/dbctx.ts`): main; a plan branch, which is its own SQLite file selected by the
+`x-homenet-branch` header; or a read-only copy of main as it was, selected by `x-homenet-asof`. Routes don't know the
+difference. Accounts, settings, alerts, templates and the branch list itself always use main (`app.mainDb`).
 
 ### Major modules
 
@@ -205,6 +214,13 @@ The lint engine (Phase 2) hooks in there, and the timeline scrubber, plan branch
   the stored one), device/VLAN/site scores, certificate and firmware rows, and the home baseline's evidence.
 - `core/alerts.ts`: turns lint findings that need a nudge (certificate expiry, warranty, EOL, replacement) and unknown
   MACs into alerts, one per cause, resolving them when the cause goes away. It runs after every lint report.
+- `core/dbctx.ts`: the per-request database context and the routing `app.db` proxy.
+- `core/tables.ts`: table metadata from the Drizzle schema (keys, foreign keys and their ON DELETE, entity type), used
+  by the diff, the merge, the timeline and the audited cascades in `mutate()`.
+- `core/branches.ts`: the branch store. A branch is two files in `DATA_DIR/branches` (the base it started from and the
+  working copy, both made with `VACUUM INTO`); it computes the three-way diff (base, branch, main) row by row, replays
+  a branch on main in one transaction in foreign-key order, and builds timeline copies (main with the audit events
+  after a moment undone, newest first; the last three are kept).
 - `core/lint.ts` and `lint/rules.ts`: the lint engine (cache, debounce, suppressions) and the 51 built-in rules, which
   register through the same `lintRules` registry extensions will use.
 - `modules/*`: feature routes.
@@ -235,6 +251,10 @@ The lint engine (Phase 2) hooks in there, and the timeline scrubber, plan branch
   - `security`: exposures (CRUD, mark reviewed), access paths, scores and per-device checklists, certificates (and
     local PEM parsing), firmware, compliance (report, export, baseline statuses, custom controls), MAC sightings
     (record, approve, add as device), alert status and security settings
+  - `branches`: create, rename, link to a project, abandon, delete, diff, merge (with resolutions), the migration plan
+    (JSON, Markdown, push to a project's tasks), and the timeline's days
+  - `templates`: save from a device, the site's VLANs, a rack, a build or a project (instance details left out), list,
+    rename, delete, and apply (on the current branch)
   - `attachments`: uploads (raw body, size-capped, stored by id in `DATA_DIR/uploads`), listing, safe download
     (inline only for images and PDF), delete
   - `misc`: health, audit, search, overview, settings, saved views
@@ -260,6 +280,9 @@ The lint engine (Phase 2) hooks in there, and the timeline scrubber, plan branch
   floor as plain SVG (used for the screen and for export), `PlanCanvas.tsx` adds pan/zoom, snapping, the drawing tools
   and dragging, `PlanTab.tsx` turns gestures into API calls, plus the palette, inspector, dialogs, the schedule and
   take-off tabs, and `trace.ts` (PDF page 1 → PNG with the bundled pdf.js, and calibration).
+- `components/shell/PlanControls.tsx`: the branch switcher, new-branch dialog, timeline scrubber and the banner that
+  says which version of the plan is on screen. `workspaces/build/BranchesPage.tsx` is diff/merge/migration;
+  `workspaces/settings/TemplatesPage.tsx` lists and applies templates, saved with `components/common/SaveTemplateButton.tsx`.
 - `workspaces/security/`: Exposure, Access Paths, Hardening (devices, VLANs, MAC allowlist, settings), Certificates &
   Firmware and Compliance pages, the shared `Checklist.tsx`, and the device Security tab.
 - `components/common/Markdown.tsx`: safe Markdown rendering (GFM, no raw HTML, images only from local attachments).
@@ -281,7 +304,9 @@ and the materials take-off. `rack.ts` is rack fit analysis (overflow, overlap, d
 band and regulatory domain, the path-loss model with wall and floor attenuation, the coverage grid, room coverage and
 suggested AP moves, channel conflicts, the channel planner and the `WIFI:` QR payload. `security.ts` is the hardening
 check catalog, version comparison, port-spec matching, lease/ARP table parsing, certificate and exposure states, the
-scoring formulas, the home baseline controls and the compliance report exporters.
+scoring formulas, the home baseline controls and the compliance report exporters. `branch.ts` is the branch model:
+the three-way row diff and conflict kinds, merge patches, foreign-key merge order, the migration planner (phases,
+dependencies, rollback steps, Markdown) and the template schemas.
 
 ### Data model notes
 

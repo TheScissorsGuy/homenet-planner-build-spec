@@ -2,7 +2,7 @@
  * Projects (§6.3): projects, BOM lines with purchase tracking, the install flow into Inventory, tasks with
  * dependencies, journal entries, and sending a Part Picker build to a project as its BOM.
  */
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, or } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { type z } from 'zod';
@@ -310,7 +310,10 @@ function deleteTask(m: Mutator, id: string) {
       after: null,
       label: `${t.title} dependency`,
     });
-  // Rows in task_deps go with the task (ON DELETE CASCADE).
+  m.tx
+    .delete(s.taskDeps)
+    .where(or(eq(s.taskDeps.taskId, id), eq(s.taskDeps.dependsOnTaskId, id)))
+    .run();
   m.delete('project_task', id);
 }
 

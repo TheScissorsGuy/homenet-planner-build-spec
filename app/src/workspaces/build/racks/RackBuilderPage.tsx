@@ -51,6 +51,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { DeviceIcon, EmptyState, ErrorBox, Field, PageHeader, typeLabel } from '@/components/common/common';
 import { download, printSvg, slug, svgToPng } from '../../network/map/exporting';
 import { PatchPanelMapper } from '../../inventory/cabling/PatchPanelMapper';
+import { SaveTemplateButton } from '@/components/common/SaveTemplateButton';
 import {
   FACE_W,
   RACK_PALETTES,
@@ -111,6 +112,14 @@ export default function RackBuilderPage() {
             <Button variant="secondary" onClick={() => setNewRack(true)}>
               <Plus /> New rack
             </Button>
+            {q.data ? (
+              <SaveTemplateButton
+                kind="rack"
+                sourceId={q.data.rack.id}
+                defaultName={`${q.data.rack.uHeight}U rack`}
+                size="default"
+              />
+            ) : null}
             {q.data ? <ExportMenu e={q.data} /> : null}
           </>
         }

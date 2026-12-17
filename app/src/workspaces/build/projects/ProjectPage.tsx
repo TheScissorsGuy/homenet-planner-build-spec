@@ -5,7 +5,9 @@ import { ArrowLeft, FileDown, GitBranch, MoreHorizontal, Pencil, Trash2 } from '
 import { formatMoney, type ProjectDetail } from '@homenet/shared';
 import { api, errorMessage } from '@/lib/api';
 import { useApp } from '@/lib/app-state';
-import { useProject } from '@/lib/queries';
+import { useBranches, useProject } from '@/lib/queries';
+import { NewBranchDialog } from '@/components/shell/PlanControls';
+import { SaveTemplateButton } from '@/components/common/SaveTemplateButton';
 import { useUrlState } from '@/lib/url-state';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -84,6 +86,50 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   );
 }
 
+/** The plan branch the project carries out (§10.2), or a way to start one. */
+function ProjectBranch({
+  projectId,
+  siteId,
+  branchId,
+}: {
+  projectId: string;
+  siteId: string;
+  branchId: string | null;
+}) {
+  const app = useApp();
+  const branches = useBranches(siteId);
+  const [creating, setCreating] = useState(false);
+  const b = branchId ? branches.data?.find((x) => x.id === branchId) : undefined;
+  if (b)
+    return (
+      <span className="inline-flex items-center gap-1">
+        <GitBranch className="size-3.5" />
+        <Link to="/build/branches" search={{ branch: b.id }} className="text-accent hover:underline">
+          {b.name}
+        </Link>
+        {b.status !== 'open' ? <Badge>{b.status}</Badge> : null}
+        {b.status === 'open' && app.branch?.id !== b.id ? (
+          <button type="button" className="text-accent hover:underline" onClick={() => app.setBranchId(b.id)}>
+            (switch to it)
+          </button>
+        ) : null}
+      </span>
+    );
+  return (
+    <span className="inline-flex items-center gap-1">
+      <GitBranch className="size-3.5" /> No plan branch
+      {app.can('editor') ? (
+        <>
+          <button type="button" className="text-accent hover:underline" onClick={() => setCreating(true)}>
+            (start one)
+          </button>
+          <NewBranchDialog open={creating} onOpenChange={setCreating} projectId={projectId} />
+        </>
+      ) : null}
+    </span>
+  );
+}
+
 function Header({ d }: { d: ProjectDetail }) {
   const { can, display } = useApp();
   const [, setUrl] = useUrlState();
@@ -123,21 +169,22 @@ function Header({ d }: { d: ProjectDetail }) {
               ))}
             </span>
           ) : null}
-          <span className="inline-flex items-center gap-1" title="Plan branches arrive in Phase 10">
-            <GitBranch className="size-3.5" /> main
-          </span>
+          <ProjectBranch projectId={p.id} siteId={p.siteId} branchId={p.branchId} />
           {p.tags.map((t) => (
             <Badge key={t}>{t}</Badge>
           ))}
         </div>
         {p.status === 'done' ? (
           <p className="mt-2 text-xs text-muted">
-            Done. Merging a project&apos;s plan branch into the main plan arrives with plan branches in Phase
-            10.
+            Done.{' '}
+            {p.branchId
+              ? 'If its plan branch is still open, merge it into main from Branches.'
+              : 'Its changes are in the main plan.'}
           </p>
         ) : null}
       </div>
       <div className="flex gap-2">
+        <SaveTemplateButton kind="project" sourceId={p.id} defaultName={p.name} size="default" />
         {can('editor') ? (
           <Button variant="secondary" onClick={() => setDialog('edit')}>
             <Pencil /> Edit

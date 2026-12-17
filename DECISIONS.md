@@ -44,8 +44,8 @@ SPEC.md is updated whenever a decision changes the spec itself.
   The first schema allowed one cable per interface, which can't model a panel, and was changed before any release.
 - **The whole schema ships in Phase 1** (catalog, build, network, power, security, docs, ops and system tables). Later
   phases add columns and indexes, not tables, so a Phase 1 database upgrades in place.
-- **Plan branches are overlay change sets** (`plan_branches`, `branch_changes`). `mutate()` already takes a `branchId`. Anything
-  other than `main` returns 501 until Phase 10.
+- ~~**Plan branches are overlay change sets** (`plan_branches`, `branch_changes`). `mutate()` already takes a `branchId`. Anything
+  other than `main` returns 501 until Phase 10.~~ Replaced in Phase 10: a branch is a copy of the database (see Phase 10).
 
 ### Writes, audit and search
 
@@ -657,3 +657,87 @@ SPEC.md is updated whenever a decision changes the spec itself.
 - Online firmware lookups: none; if added later, opt-in and off by default.
 - Certificate and MAC discovery by agents and integrations: Phases 14 and 16.
 - The baseline's backup evidence: Config Backups, Phase 15. The Network Bible report: Phase 11.
+
+## Phase 10: Branches & time
+
+### A branch is a copy of the database, not an overlay
+
+- **Changed from Phase 1.** The overlay plan meant every one of the ~200 reads in the server (lists, reports, the lint
+  snapshot, the map, the floor plan…) would have to merge a branch's changes into main's rows, and get it right. Instead
+  a branch is its own SQLite file: `DATA_DIR/branches/<id>.base.db` is main as it was when the branch was made, and
+  `<id>.db` (a copy of it) takes the branch's edits. Both are made with `VACUUM INTO`, which is consistent and fast for a
+  home-sized plan (a few MB). Every feature, including later phases', works on a branch with no change to its code.
+- **Routing:** `app.db` is a proxy to the current request's database, held in AsyncLocalStorage (`core/dbctx.ts`). A
+  `preValidation` hook (after the body is read, so the context covers the handler) picks the branch from
+  `x-homenet-branch`. `app.mainDb` is always main. Routes that are always main: auth and users, the branch list and
+  timeline, settings, alerts and health. A closed or unknown branch is a 409.
+- `branch_changes` and `snapshots` (Phase 1 tables) are left in place, unused. Dropping a table in the same migration
+  that adds one makes drizzle-kit ask about renames interactively, and empty tables cost nothing.
+- Live events and audit rows carry the branch; the browser only refreshes for the branch on screen. The lint engine
+  caches a report per branch and site, and only main's findings become alerts.
+- Global settings (display, power, Wi-Fi, security) are main's: a branch reads the copy it was made with, and settings
+  changes aren't part of a diff or merge. Templates, users, saved views and alerts live on main only.
+
+### Diff and merge
+
+- **Three-way, row by row**, over every plan table (registered entities and the service/task/project-build join
+  tables). Users, sessions, saved views, alerts, MAC sightings, catalog prices and packs, templates and branches aren't
+  compared. `createdAt`/`updatedAt` are ignored. A row changed on both sides is a conflict only when the same field
+  changed to different values; one side's delete against the other's edit is a conflict; a row both sides created with
+  the same key is a conflict.
+- **Merge** replays the branch on main through one `mutate()` call, so it is one transaction and fully audited:
+  creates and updates in foreign-key order, then deletes children first. Each conflict is resolved per row: keep main
+  (the default) or take the branch. A field changed only on the branch is applied even when another field conflicts.
+- **Keeping main keeps what it needs.** If main keeps a row the branch deleted (an edited port, say), the branch's delete
+  of its parent (the switch) is skipped too, and the merge result says why, instead of cascading the kept row away.
+- A merge that still breaks a foreign key or unique constraint (the branch adds a VLAN number main now has, say) fails as
+  a whole with a 409 and a plain message. On success the branch is marked merged and its files are deleted.
+- **Deletes are audited with what they cascade to.** `Mutator.delete` now does what `ON DELETE CASCADE / SET NULL`
+  would, row by row through the mutator, before deleting. So deleting a room audits "room cleared" on each device in
+  it, a branch's diff sees each removed port, and the timeline can undo it. (A few join-table cleanups that predate this
+  are still raw deletes and aren't audited.)
+
+### Migration planner
+
+- Pure function over the diff (`shared/branch.ts`). Steps go in phases: places, VLANs, subnets and DHCP, firewall
+  policy, devices, ports and VLAN tagging, cabling and power, addresses, Wi-Fi, services, other. A step depends on the
+  steps that create what it references (an IP after its subnet and its device). Removals come last, children first.
+- Titles say what to do ("Create VLAN 50 Cameras", "Move device nas-01", "Retag interface port 3", "Update DHCP pool");
+  each step has a rollback ("Remove VLAN 50 Cameras", "Set back rackId to …").
+- "Add tasks" puts the steps into a project as tasks numbered in order, chained with task dependencies, with the
+  rollback in the task's rollback field and links to the device, room, rack or cable when it already exists on main. The
+  project is then linked to the branch.
+
+### Timeline
+
+- **Rebuilt from the audit log, not snapshots.** For a moment T the server copies main (`VACUUM INTO`, under
+  `DATA_DIR/timeline`, cleared at start), turns foreign keys off, and undoes every audit event after T, newest first
+  (delete what was created, restore what was updated or deleted). The last three copies are cached. The scrubber
+  picks the end of a day; the request carries `x-homenet-asof`, and the context is read-only: any write is a 409.
+- The timeline is exact for audited changes. Things that aren't audited show as they are now: MAC sightings, alerts,
+  catalog prices, settings, uploads, and the few unaudited join-table deletes above.
+- The scrubber shows main only; switching to a branch disables it. While looking at the past, the UI hides edit
+  controls (`can('editor')` is false) and a banner offers "Back to now".
+
+### Templates
+
+- **What's kept:** a device's model, type, specs, power, tags and notes with its ports (no name, serial, MACs,
+  hostname, firmware, place, purchase dates or credential reference, and no VLAN assignments on ports); a site's VLANs
+  with the policy between them (by VLAN number); a rack's size with its accessories; a build's lines; a project's goal,
+  budget, tags, tasks with their dependencies, and BOM lines reset to planned.
+- Templates live on main (shared by every branch). Saving reads the source on the current branch; applying writes to
+  the current branch. A new device is "planned"; a new project is an "idea". Applying a VLAN set adds only the VLAN
+  numbers the site doesn't have, and only policy cells that aren't set. Catalog references that no longer exist are
+  dropped (build lines that need one are skipped).
+
+### Seed
+
+- The demo's history is spread over a month (the house set up 31 days ago, a backyard camera added 14 days ago, the NAS
+  firmware updated 5 days ago) by moving audit timestamps back, so the scrubber has something to show. An open branch,
+  "Garage cameras rollout", belongs to the Garage cameras project, and there are two templates.
+
+### Deferred
+
+- Exports that are plain links (CSV, Markdown, print) read main, not the branch on screen.
+- Rebasing a branch onto a newer main, and branching from a branch.
+- Merging settings.

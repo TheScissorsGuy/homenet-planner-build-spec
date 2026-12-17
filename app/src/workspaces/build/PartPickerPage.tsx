@@ -49,6 +49,7 @@ import { EmptyState, ErrorBox, Field, PageHeader } from '@/components/common/com
 import { CatalogPicker, ItemBadges, useCatalogMutation } from './CatalogDialogs';
 import { SendToProjectDialog } from './projects/SendToProject';
 import { CompareBuildsDialog, FindingsPanel, SizingDialog, TotalsPanel, UpgradePanel } from './BuildPanels';
+import { SaveTemplateButton } from '@/components/common/SaveTemplateButton';
 import { specSummary } from './specs';
 
 export default function PartPickerPage() {
@@ -195,6 +196,7 @@ function BuildEditor({ buildId }: { buildId: string }) {
           <Button variant="secondary" onClick={() => setPanel({ kind: 'sizing' })}>
             <Wand2 /> Sizing assistant
           </Button>
+          <SaveTemplateButton kind="build" sourceId={b.id} defaultName={b.name} size="default" />
           {editable ? (
             <Button onClick={() => setPanel({ kind: 'pick' })}>
               <Plus /> Add part

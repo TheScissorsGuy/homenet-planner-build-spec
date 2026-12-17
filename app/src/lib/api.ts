@@ -22,6 +22,22 @@ function url(path: string, query?: Query): string {
   return `/api/v1${path}${s ? `?${s}` : ''}`;
 }
 
+/**
+ * Which version of the plan requests read and write: a plan branch, or main as it was at a past
+ * moment (read-only). The server routes on these headers; main needs neither.
+ */
+let plan: { branch: string | null; asOf: string | null } = { branch: null, asOf: null };
+export const setPlanContext = (next: { branch: string | null; asOf: string | null }) => {
+  plan = next;
+};
+export const planContext = () => plan;
+function planHeaders(): Record<string, string> {
+  const h: Record<string, string> = {};
+  if (plan.asOf) h['x-homenet-asof'] = plan.asOf;
+  else if (plan.branch) h['x-homenet-branch'] = plan.branch;
+  return h;
+}
+
 let onUnauthorized: () => void = () => {};
 export const setUnauthorizedHandler = (fn: () => void) => {
   onUnauthorized = fn;
@@ -31,7 +47,7 @@ async function request<T>(method: string, path: string, body?: unknown, query?: 
   const res = await fetch(url(path, query), {
     method,
     credentials: 'same-origin',
-    headers: body !== undefined ? { 'content-type': 'application/json' } : undefined,
+    headers: { ...planHeaders(), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   if (res.status === 204) return undefined as T;
@@ -57,7 +73,7 @@ export const api = {
       {
         method: 'POST',
         credentials: 'same-origin',
-        headers: { 'content-type': 'application/octet-stream' },
+        headers: { ...planHeaders(), 'content-type': 'application/octet-stream' },
         body: file,
       },
     );

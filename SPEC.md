@@ -253,13 +253,16 @@ A modular rules engine that runs on save. Results appear on the Overview, inline
 ### 10.2 Plan branches & migration planner
 - Git-style branches of the whole plan: create, edit, **diff** against main (devices, IPs, VLANs, links, rules) and **merge** (resolving conflicts if needed). Projects can own a branch.
 - The **migration planner** turns a diff into an ordered checklist (respecting dependencies, e.g. create the VLAN → tag the trunks → move the device → update DHCP) with rollback steps, and can push it to a project's tasks
+- *(Phase 10: a branch is a full copy of the plan's database rather than an overlay of changes; see DECISIONS.md. Diff and merge are row by row and three-way, with each conflict resolved as "keep main" or "take branch". Settings and other app-wide data aren't branched.)*
 
 ### 10.3 Timeline & audit log
 - A **full audit log** of every edit: who, what, and before/after values
 - A **timeline scrubber** that shows the network (maps, inventory, IP plan) as it was on any past date, built from the audit log and snapshots
+- *(Phase 10: the timeline is rebuilt from the audit log alone by undoing the changes after the chosen moment; no snapshots are stored. The past is read-only and shows main.)*
 
 ### 10.4 Templates
 - Save and reuse your own templates for devices, VLAN sets, racks, builds and projects
+- *(Phase 10: templates keep the shape and leave out instance details such as names, serials, MACs, places and purchase state.)*
 
 ### 10.5 Closet / mobile mode
 - Big touch targets, a QR scanner (camera) to jump to a device, quick status and edits, and port lookup. For use on a tablet or phone at the rack.

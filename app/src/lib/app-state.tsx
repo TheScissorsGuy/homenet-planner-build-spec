@@ -3,16 +3,28 @@
  * Units and closet mode are per-browser preferences (localStorage) that default to the
  * server's display settings, so a viewer can switch units without changing them for everyone.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   hasRole,
   type DisplaySettings,
   type Role,
   type Site,
   type UnitSystem,
+  type BranchView,
   type User,
 } from '@homenet/shared';
-import { useDisplay, useMe, useSites } from './queries';
+import { setPlanContext } from './api';
+import { useBranches, useDisplay, useMe, useSites } from './queries';
 
 interface AppState {
   user: User | null;
@@ -28,7 +40,18 @@ interface AppState {
   display: DisplaySettings | undefined;
   live: boolean;
   setLive: (v: boolean) => void;
+  /** Open plan branches of the active site. */
+  branches: BranchView[];
+  /** The branch being worked on (null = main). Remembered per site. */
+  branch: BranchView | null;
+  setBranchId: (id: string | null) => void;
+  /** Viewing main as it was at this moment (read-only), or null for now. */
+  asOf: string | null;
+  setAsOf: (iso: string | null) => void;
 }
+
+/** Queries that are the same on every branch and moment (served from main). */
+const APP_WIDE = new Set(['me', 'display', 'sites', 'branches', 'templates', 'users']);
 
 const Ctx = createContext<AppState | null>(null);
 
@@ -57,6 +80,52 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   const list = useMemo(() => sites.data ?? [], [sites.data]);
   const site = list.find((s) => s.id === siteId) ?? list[0] ?? null;
+
+  // ---- plan branch and timeline ----
+  const qc = useQueryClient();
+  const branchList = useBranches(authed ? site?.id : undefined);
+  const openBranches = useMemo(
+    () => (branchList.data ?? []).filter((b) => b.status === 'open'),
+    [branchList.data],
+  );
+  const [branchBySite, setBranchBySite] = useState<Record<string, string>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('hn.branches') ?? '{}') as Record<string, string>;
+    } catch {
+      return {};
+    }
+  });
+  const wanted = site ? (branchBySite[site.id] ?? null) : null;
+  // Trust the remembered branch until the list says it's closed, so a reload doesn't flash main.
+  const branchId = wanted && (!branchList.data || openBranches.some((b) => b.id === wanted)) ? wanted : null;
+  const branch = openBranches.find((b) => b.id === branchId) ?? null;
+  const [asOf, setAsOf] = useState<string | null>(null);
+  setPlanContext({ branch: branchId, asOf });
+  // Until the site is known the branch isn't either; don't count that as a switch.
+  const shown = site ? `${branchId}|${asOf}` : null;
+  const lastShown = useRef<string | null>(null);
+  useEffect(() => {
+    if (shown == null) return;
+    const prev = lastShown.current;
+    lastShown.current = shown;
+    if (prev == null || prev === shown) return;
+    // Every cached plan answer was for the other version of the plan. App-wide ones stay.
+    void qc.resetQueries({ predicate: (q) => !APP_WIDE.has(String(q.queryKey[0])) });
+  }, [shown, qc]);
+  const setBranchId = useCallback(
+    (id: string | null) => {
+      if (!site) return;
+      setAsOf(null);
+      setBranchBySite((cur) => {
+        const next = { ...cur };
+        if (id) next[site.id] = id;
+        else delete next[site.id];
+        localStorage.setItem('hn.branches', JSON.stringify(next));
+        return next;
+      });
+    },
+    [site],
+  );
   const units: UnitSystem = unitsPref ?? display.data?.units ?? 'imperial';
   const closet = closetPref === '1';
   const theme = display.data?.theme ?? 'dark';
@@ -72,7 +141,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const value: AppState = {
     user: me.data?.user ?? null,
     authDisabled: me.data?.authDisabled ?? false,
-    can: (r) => hasRole(role, r),
+    // The past is read-only for everyone.
+    can: (r) => hasRole(role, r) && (!asOf || r === 'viewer'),
     sites: list,
     site,
     setSiteId: (id) => setSiteId(id),
@@ -83,6 +153,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     display: display.data,
     live,
     setLive,
+    branches: openBranches,
+    branch,
+    setBranchId,
+    asOf,
+    setAsOf,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

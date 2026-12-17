@@ -10,6 +10,7 @@
  */
 import { eq } from 'drizzle-orm';
 import {
+  MAIN_BRANCH,
   nowIso,
   type LintFinding,
   type LintRef,
@@ -20,6 +21,7 @@ import {
 import type { Db } from '../db/client.js';
 import * as s from '../db/schema/index.js';
 import { bus } from './bus.js';
+import { currentBranch, currentContext, runWithDb } from './dbctx.js';
 import { serverRegistries, type LintFindingInput } from './registry.js';
 import { loadSnapshot } from './snapshot.js';
 
@@ -163,7 +165,9 @@ export function runLint(db: Db, siteId: string): LintReport {
 
 /**
  * Per-database cache plus the "on save" trigger. One engine per app instance; it ignores events
- * for sites that aren't in its database (tests run several apps in one process).
+ * for sites that aren't in its database (tests run several apps in one process). Reports are kept
+ * per plan branch: a branch's edits re-lint the branch, not main. Timeline (past) reports aren't
+ * cached.
  */
 export class LintEngine {
   private readonly cache = new Map<string, LintReport>();
@@ -175,35 +179,49 @@ export class LintEngine {
   constructor(
     private readonly db: Db,
     private readonly debounceMs = 250,
+    /** The database of an open plan branch, or null when it isn't one of this app's. */
+    private readonly branchDb: (branch: string) => Db | null = () => null,
   ) {
     this.unsubscribe = bus.onEntities((events) => this.onEvents(events));
     // An extension adding or removing a rule changes every report.
     this.unsubscribeRules = serverRegistries.lintRules.subscribe(() => this.cache.clear());
   }
 
+  /** The report for a site on the current branch (main outside a request). */
   report(siteId: string): LintReport {
-    const cached = this.cache.get(siteId);
+    const ctx = currentContext();
+    const branch = ctx?.branch ?? MAIN_BRANCH;
+    if (branch.startsWith('@')) return runLint(ctx!.db, siteId);
+    const key = `${branch}|${siteId}`;
+    const cached = this.cache.get(key);
     if (cached) return cached;
-    const fresh = runLint(this.db, siteId);
-    this.cache.set(siteId, fresh);
+    const fresh = runLint(branch === MAIN_BRANCH ? this.db : ctx!.db, siteId);
+    this.cache.set(key, fresh);
     return fresh;
   }
 
   /** Drop the cached report (after a suppression change, for instance) and recompute now. */
   refresh(siteId: string): LintReport {
-    this.cache.delete(siteId);
+    this.cache.delete(`${currentBranch()}|${siteId}`);
     const r = this.report(siteId);
-    this.publish(r);
+    this.publish(r, currentBranch());
     return r;
   }
 
-  /** A global setting the rules read changed (power, Wi-Fi): every site's report is stale. */
+  /** A global setting the rules read changed (power, Wi-Fi): every report is stale. */
   refreshAll(): void {
     this.cache.clear();
-    for (const { id } of this.db.select({ id: s.sites.id }).from(s.sites).all()) this.refresh(id);
+    runWithDb({ db: this.db, branch: MAIN_BRANCH, readOnly: false }, () => {
+      for (const { id } of this.db.select({ id: s.sites.id }).from(s.sites).all()) this.refresh(id);
+    });
   }
 
-  /** Run after every published report (alerts follow lint findings). Returns an unsubscribe. */
+  /** Forget a branch's reports (merged or abandoned). */
+  dropBranch(branch: string): void {
+    for (const k of [...this.cache.keys()]) if (k.startsWith(`${branch}|`)) this.cache.delete(k);
+  }
+
+  /** Run after every published main report (alerts follow lint findings). Returns an unsubscribe. */
   onReport(fn: (r: LintReport) => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
@@ -220,16 +238,19 @@ export class LintEngine {
   private onEvents(events: LiveEvent[]): void {
     for (const e of events) {
       if (e.type !== 'entity' || !e.siteId) continue;
-      if (!this.hasSite(e.siteId)) continue;
-      this.cache.delete(e.siteId);
+      const branch = e.branch ?? MAIN_BRANCH;
+      const db = branch === MAIN_BRANCH ? this.db : this.branchDb(branch);
+      if (!db || !this.hasSite(db, e.siteId)) continue;
       const siteId = e.siteId;
-      clearTimeout(this.timers.get(siteId));
+      const key = `${branch}|${siteId}`;
+      this.cache.delete(key);
+      clearTimeout(this.timers.get(key));
       this.timers.set(
-        siteId,
+        key,
         setTimeout(() => {
-          this.timers.delete(siteId);
+          this.timers.delete(key);
           try {
-            this.publish(this.report(siteId));
+            runWithDb({ db, branch, readOnly: false }, () => this.publish(this.report(siteId), branch));
           } catch {
             // The database may be closing (shutdown, tests); the next read recomputes anyway.
           }
@@ -238,16 +259,19 @@ export class LintEngine {
     }
   }
 
-  private hasSite(siteId: string): boolean {
+  private hasSite(db: Db, siteId: string): boolean {
     try {
-      return !!this.db.select({ id: s.sites.id }).from(s.sites).where(eq(s.sites.id, siteId)).get();
+      return !!db.select({ id: s.sites.id }).from(s.sites).where(eq(s.sites.id, siteId)).get();
     } catch {
       return false;
     }
   }
 
-  private publish(r: LintReport): void {
-    bus.publish([{ type: 'lint', siteId: r.siteId, counts: r.counts }]);
+  private publish(r: LintReport, branch: string): void {
+    if (branch.startsWith('@')) return;
+    const tag = branch === MAIN_BRANCH ? {} : { branch };
+    bus.publish([{ type: 'lint', siteId: r.siteId, counts: r.counts, ...tag }]);
+    if (branch !== MAIN_BRANCH) return;
     for (const fn of this.listeners) {
       try {
         fn(r);

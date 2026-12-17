@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   FileClock,
   Gauge,
+  GitBranch,
   Hammer,
   Layers,
   LayoutDashboard,
@@ -58,6 +59,8 @@ const VlansPage = lazy(() => import('./network/VlansPage'));
 const MapPage = lazy(() => import('./network/map/MapPage'));
 const PartPickerPage = lazy(() => import('./build/PartPickerPage'));
 const CatalogPage = lazy(() => import('./build/CatalogPage'));
+const BranchesPage = lazy(() => import('./build/BranchesPage'));
+const TemplatesPage = lazy(() => import('./settings/TemplatesPage'));
 const ProjectsPage = lazy(() => import('./build/projects/ProjectsPage'));
 const FloorPlannerPage = lazy(() => import('./build/floorplan/FloorPlannerPage'));
 const RackBuilderPage = lazy(() => import('./build/racks/RackBuilderPage'));
@@ -128,7 +131,7 @@ export function registerBuiltins(): void {
     order: 90,
     label: 'Settings',
     icon: Settings,
-    description: 'Sites, users, audit log, display',
+    description: 'Sites, users, audit log, display, templates',
   });
 
   const page = (workspace: string, slug: string, label: string, extra: Partial<PageDef> = {}, order = 100) =>
@@ -217,6 +220,18 @@ export function registerBuiltins(): void {
       keywords: ['parts', 'products', 'prices', 'packs'],
     },
     50,
+  );
+  page(
+    'build',
+    'branches',
+    'Branches',
+    {
+      component: BranchesPage,
+      icon: GitBranch,
+      description: 'What-if copies of the plan: diff, merge and migration checklists.',
+      keywords: ['branch', 'what if', 'diff', 'merge', 'migration', 'rollback', 'change plan'],
+    },
+    60,
   );
 
   page(
@@ -489,6 +504,18 @@ export function registerBuiltins(): void {
     'Display',
     { component: DisplayPage, icon: Gauge, keywords: ['units', 'theme', 'currency'] },
     40,
+  );
+  page(
+    'settings',
+    'templates',
+    'Templates',
+    {
+      component: TemplatesPage,
+      icon: LayoutTemplate,
+      description: 'Reusable devices, VLAN sets, racks, builds and projects.',
+      keywords: ['template', 'reuse', 'copy', 'preset'],
+    },
+    45,
   );
   page('settings', 'backup', 'App Backup', { phase: 17 }, 50);
   page('settings', 'kiosk', 'Kiosk & Family Page', { phase: 17 }, 60);

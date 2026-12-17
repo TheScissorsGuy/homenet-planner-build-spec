@@ -324,6 +324,13 @@ export const ENTITIES = {
   cable_route: { table: s.cableRoutes, label: () => 'cable route', url: () => `/build/floor-planner` },
   user: { table: s.users, label: (r) => str(r.username), siteOf: () => null },
   saved_view: { table: s.savedViews, label: (r) => str(r.name), siteOf: () => null },
+  plan_branch: { table: s.planBranches, label: (r) => str(r.name), url: () => `/build/branches` },
+  template: {
+    table: s.templates,
+    label: (r) => str(r.name),
+    siteOf: () => null,
+    url: () => `/settings/templates`,
+  },
 } satisfies Record<string, EntityDef>;
 
 export type EntityType = keyof typeof ENTITIES;

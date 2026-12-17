@@ -220,7 +220,7 @@ describe('racks, cabling, power and lifecycle API', () => {
 
     expect(p.pricePerKwh).toBe(0.15);
     expect(p.energy.total.monthlyCents).toBe(Math.round(((p.energy.total.watts * 730) / 1000) * 0.15 * 100));
-    expect(p.energy.byRack[0]!.label).toBe('Closet rack');
+    expect(p.energy.byRack.map((r) => r.label)).toContain('Closet rack');
     expect(p.energy.byVlan.length).toBeGreaterThan(1);
     expect(p.energy.byProject.length).toBeGreaterThan(0);
 

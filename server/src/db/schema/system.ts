@@ -102,6 +102,7 @@ export const planBranches = sqliteTable('plan_branches', {
   id: pk(),
   siteId: text().notNull(),
   name: text().notNull(),
+  description: text(),
   parentBranchId: text().notNull().default('main'),
   /** Audit event id on the parent at branch time, for three-way merges. */
   baseEventId: text(),
@@ -134,4 +135,17 @@ export const snapshots = sqliteTable('snapshots', {
   ts: text().notNull(),
   lastEventId: text(),
   data: json<Record<string, unknown>>().notNull(),
+});
+
+/**
+ * Reusable templates (§10.4): a device with its ports, a site's VLAN set, a rack with its
+ * accessories, a build with its lines, or a project with its tasks and BOM. Always kept on main.
+ */
+export const templates = sqliteTable('templates', {
+  id: pk(),
+  kind: text().notNull(),
+  name: text().notNull(),
+  description: text(),
+  data: json<Record<string, unknown>>().notNull(),
+  ...timestamps,
 });

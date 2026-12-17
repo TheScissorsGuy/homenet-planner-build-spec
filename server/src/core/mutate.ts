@@ -7,10 +7,11 @@
  *   3. keeps the FTS search index in sync,
  * and only after COMMIT it publishes live events on the bus (→ WebSocket, lint engine, webhooks).
  *
- * Because everything funnels through here, plan branches (Phase 10) can redirect writes into
- * `branch_changes` by looking at ctx.branchId, without touching any feature code.
+ * On a plan branch the transaction runs against the branch's own database (see dbctx.ts), and
+ * events and audit rows are tagged with the branch.
  */
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
+import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { MAIN_BRANCH, nowIso, uuidv7, type AuditOp, type LiveEvent, type Role } from '@homenet/shared';
 import type { Db } from '../db/client.js';
 import * as s from '../db/schema/index.js';
@@ -18,6 +19,8 @@ import { changedKeys, summarize } from './audit.js';
 import { bus } from './bus.js';
 import { entityDef, idColumn, type EntityType, type Row } from './entities.js';
 import { AppError, notFound } from './errors.js';
+import { currentBranch, currentContext } from './dbctx.js';
+import { metaOfTable, referencing, rowKey, type TableMeta } from './tables.js';
 
 export type DbTx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
@@ -100,12 +103,55 @@ export class Mutator {
   delete<T = Row>(type: EntityType, id: string): T {
     const def = entityDef(type);
     const before = this.require<Row>(type, id);
+    this.cascade(metaOfTable(def.table), before);
     this.tx
       .delete(def.table)
       .where(eq(idColumn(def), id))
       .run();
     this.audit(type, 'delete', before, null);
     return before as T;
+  }
+
+  /**
+   * Do what ON DELETE CASCADE / SET NULL would do to rows that point at `row`, but through this
+   * mutator, so each removed or cleared row is audited (the timeline and branch merges replay
+   * them). Rows of unregistered tables are left to SQLite.
+   */
+  private cascade(meta: TableMeta, row: Row): void {
+    const parentKey = row[meta.key[0]!];
+    let siteId: string | null | undefined;
+    const site = () =>
+      (siteId ??= meta.def?.siteOf
+        ? meta.def.siteOf(row, this.tx)
+        : ((row.siteId as string | undefined) ?? null));
+    for (const { meta: child, fk } of referencing(meta.name)) {
+      if (!child.entityType || fk.columns.length !== 1) continue;
+      if (fk.onDelete !== 'cascade' && fk.onDelete !== 'set null') continue;
+      const col = (child.table as unknown as Record<string, SQLiteColumn>)[fk.columns[0]!]!;
+      for (const r of this.tx.select().from(child.table).where(eq(col, parentKey)).all() as Row[]) {
+        const key = rowKey(child, r);
+        if (child === meta && key === rowKey(meta, row)) continue;
+        if (child.def) {
+          if (!this.get(child.entityType as EntityType, key)) continue; // gone with an earlier cascade
+          if (fk.onDelete === 'cascade') this.delete(child.entityType as EntityType, key);
+          else this.update(child.entityType as EntityType, key, { [fk.columns[0]!]: null });
+        } else if (fk.onDelete === 'cascade') {
+          const t = child.table as unknown as Record<string, SQLiteColumn>;
+          const where = and(...child.key.map((k) => eq(t[k]!, r[k])));
+          if (!this.tx.select().from(child.table).where(where).get()) continue;
+          this.tx.delete(child.table).where(where).run();
+          this.recordRaw({
+            entityType: child.entityType,
+            entityId: key,
+            op: 'delete',
+            siteId: site(),
+            before: r,
+            after: null,
+            label: `${child.entityType.replace(/_/g, ' ')} ${key}`,
+          });
+        }
+      }
+    }
   }
 
   /** Record an audit event for writes that don't fit create/update/delete (e.g. join tables). */
@@ -119,7 +165,7 @@ export class Mutator {
         actorId: this.ctx.actor.id,
         actorName: this.ctx.actor.name,
         siteId: input.siteId,
-        branchId: this.ctx.branchId ?? MAIN_BRANCH,
+        branchId: this.ctx.branchId ?? currentBranch(),
         entityType: input.entityType,
         entityId: input.entityId,
         op: input.op,
@@ -130,12 +176,14 @@ export class Mutator {
         txId: this.txId,
       })
       .run();
+    const branch = this.ctx.branchId ?? currentBranch();
     this.events.push({
       type: 'entity',
       entityType: input.entityType,
       entityId: input.entityId,
       op: input.op,
       siteId: input.siteId,
+      ...(branch !== MAIN_BRANCH ? { branch } : {}),
     });
   }
 
@@ -172,8 +220,12 @@ export class Mutator {
  * Throws (and rolls back everything) if fn throws.
  */
 export function mutate<T>(db: Db, ctx: MutationCtx, fn: (m: Mutator) => T): T {
-  if (ctx.branchId && ctx.branchId !== MAIN_BRANCH) {
-    throw new AppError(501, 'not_implemented', 'Plan branches arrive in Phase 10');
+  if (currentContext()?.readOnly) {
+    throw new AppError(
+      409,
+      'read_only',
+      "You're looking at the plan as it was. Go back to now to make changes.",
+    );
   }
   let m!: Mutator;
   const result = db.transaction((tx) => {

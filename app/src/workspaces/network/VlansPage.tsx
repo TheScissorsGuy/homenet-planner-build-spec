@@ -33,6 +33,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { EmptyState, ErrorBox, Field, Mono, PageHeader } from '@/components/common/common';
 import { ExceptionDialog } from './ExceptionDialog';
 import { Faceplate } from './Faceplate';
+import { SaveTemplateButton } from '@/components/common/SaveTemplateButton';
 import { ActionBadge, parsePorts, useNetMutation, VlanChip } from './common';
 
 const TABS = [
@@ -44,6 +45,20 @@ const TABS = [
   ['ports', 'Switch ports'],
 ] as const;
 
+/** Save this site's VLANs and the policy between them as a reusable set. */
+function VlanSetTemplate() {
+  const app = useApp();
+  if (!app.site) return null;
+  return (
+    <SaveTemplateButton
+      kind="vlan_set"
+      sourceId={app.site.id}
+      defaultName={`${app.site.name} VLANs`}
+      size="default"
+    />
+  );
+}
+
 export default function VlansPage() {
   const [url, setUrl] = useUrlState();
   const tab = String(url.tab ?? 'vlans');
@@ -53,6 +68,7 @@ export default function VlansPage() {
         title="VLANs & Policy"
         icon={Shield}
         description="Segments, who may talk to whom, and which switch ports carry what. Every change is re-checked by the lint engine."
+        actions={<VlanSetTemplate />}
       />
       <Tabs value={tab} onValueChange={(v) => setUrl({ tab: v === 'vlans' ? undefined : v })}>
         <TabsList className="mb-4">

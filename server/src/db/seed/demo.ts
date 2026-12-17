@@ -22,6 +22,7 @@ import { seedDemoPlan } from './plan.js';
 import { seedDemoPower } from './power.js';
 import { seedDemoWifi } from './wifi.js';
 import { seedDemoSecurity } from './security.js';
+import { seedDemoHistory } from './history.js';
 import * as s from '../schema/index.js';
 
 const SEED_ACTOR = { id: null, name: 'Seed data', role: 'owner' as const };
@@ -850,6 +851,7 @@ export function seedDemo(db: Db): void {
     if (builds) seedDemoProjects(m, { siteId, garageBuildId: builds.garageId, g: builds.g, rooms: R });
     seedNote(m);
   });
+  seedDemoHistory(db);
 }
 
 /**

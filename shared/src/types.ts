@@ -283,6 +283,8 @@ export interface EntityEvent {
   entityId: string;
   op: AuditOp;
   siteId: string | null;
+  /** The plan branch the change was made on (absent = main). */
+  branch?: string;
 }
 
 /** The lint engine finished a run for a site (after a write changed it). */
@@ -290,6 +292,7 @@ export interface LintEvent {
   type: 'lint';
   siteId: string;
   counts: { error: number; warning: number; info: number; suppressed: number };
+  branch?: string;
 }
 
 export type LiveEvent = EntityEvent | LintEvent;

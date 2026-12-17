@@ -1,16 +1,6 @@
 import { useNavigate } from '@tanstack/react-router';
 import { Popover } from 'radix-ui';
-import {
-  Bell,
-  GitBranch,
-  History,
-  LogOut,
-  Menu as MenuIcon,
-  Ruler,
-  Search,
-  Smartphone,
-  User,
-} from 'lucide-react';
+import { Bell, LogOut, Menu as MenuIcon, Ruler, Search, Smartphone, User } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useApp } from '@/lib/app-state';
@@ -28,6 +18,7 @@ import {
   Tip,
 } from '@/components/ui/menu';
 import { cn } from '@/lib/utils';
+import { BranchSwitcher, TimelineScrubber } from './PlanControls';
 
 export function TopBar({
   onOpenPalette,
@@ -76,28 +67,9 @@ export function TopBar({
         ))}
       </Select>
 
-      <Tip content="Plan branches (what-if copies of the plan) arrive in Phase 10">
-        <span>
-          <Button variant="outline" size="sm" disabled aria-label="Plan branch: main">
-            <GitBranch />
-            main
-          </Button>
-        </span>
-      </Tip>
+      <BranchSwitcher />
 
-      <Tip content="Timeline scrubber: view the network as of any past date (Phase 10). Every edit is already being recorded.">
-        <span className="hidden items-center gap-1.5 lg:flex">
-          <History className="size-4 text-muted" />
-          <input
-            type="range"
-            disabled
-            aria-label="Timeline (Phase 10)"
-            className="w-28 opacity-50"
-            defaultValue={100}
-          />
-          <span className="text-xs text-muted">Now</span>
-        </span>
-      </Tip>
+      <TimelineScrubber />
 
       <button
         type="button"

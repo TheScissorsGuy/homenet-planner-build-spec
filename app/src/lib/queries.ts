@@ -61,10 +61,20 @@ import type {
   MacSightingView,
   SecuritySettings,
   SecuritySummary,
+  BranchDiff,
+  BranchView,
+  MigrationStep,
+  TemplateView,
 } from '@homenet/shared';
 import { api } from './api';
 
 export const qk = {
+  branches: (siteId: string) => ['branches', siteId] as const,
+  // Not under 'branches': a closed branch's diff must not be refetched when the list changes.
+  branchDiff: (id: string) => ['branch-diff', id] as const,
+  migration: (id: string) => ['branch-plan', id] as const,
+  timeline: (siteId: string) => ['branches', 'timeline', siteId] as const,
+  templates: ['templates'] as const,
   me: ['me'] as const,
   display: ['display'] as const,
   sites: ['sites'] as const,
@@ -491,3 +501,35 @@ export const useMacs = (siteId?: string) =>
   useQuery(siteQuery<MacSightingView[]>(qk.macs(siteId ?? ''), '/security/macs', siteId));
 export const useSecuritySettings = () =>
   useQuery({ queryKey: qk.securitySettings, queryFn: () => api.get<SecuritySettings>('/settings/security') });
+
+// ---- branches, timeline, templates (Phase 10) ----
+export const useBranches = (siteId?: string) =>
+  useQuery({
+    queryKey: qk.branches(siteId ?? ''),
+    queryFn: () => api.get<BranchView[]>('/branches', { siteId }),
+    enabled: !!siteId,
+  });
+export const useBranchDiff = (id?: string) =>
+  useQuery({
+    queryKey: qk.branchDiff(id ?? ''),
+    queryFn: () => api.get<BranchDiff>(`/branches/${id}/diff`),
+    enabled: !!id,
+  });
+export const useMigration = (id?: string) =>
+  useQuery({
+    queryKey: qk.migration(id ?? ''),
+    queryFn: () => api.get<MigrationStep[]>(`/branches/${id}/migration`),
+    enabled: !!id,
+  });
+export const useTimeline = (siteId?: string) =>
+  useQuery({
+    queryKey: qk.timeline(siteId ?? ''),
+    queryFn: () =>
+      api.get<{ first: string | null; days: Array<{ day: string; n: number }> }>('/timeline', { siteId }),
+    enabled: !!siteId,
+  });
+export const useTemplates = () =>
+  useQuery({ queryKey: qk.templates, queryFn: () => api.get<TemplateView[]>('/templates') });
+
+/** A branch write changes what every page shows on it, so refresh the lot. */
+export const BRANCH_KEYS: QueryKey[] = [['branches'], ['projects'], ['project']];

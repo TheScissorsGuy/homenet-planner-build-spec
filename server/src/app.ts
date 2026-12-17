@@ -16,11 +16,11 @@ import {
   serializerCompiler,
   validatorCompiler,
 } from 'fastify-type-provider-zod';
-import { hasRole, type Role } from '@homenet/shared';
+import { hasRole, MAIN_BRANCH, type Role } from '@homenet/shared';
 import type { Config } from './config.js';
 import type { Db } from './db/client.js';
 import { SESSION_COOKIE, userForToken } from './core/auth.js';
-import { AppError, forbidden, unauthorized } from './core/errors.js';
+import { AppError, badRequest, forbidden, unauthorized } from './core/errors.js';
 import { SYSTEM_ACTOR, type Actor } from './core/mutate.js';
 import { registerCoreSearch } from './core/search.js';
 import { serverRegistries } from './core/registry.js';
@@ -49,6 +49,23 @@ import { LintEngine } from './core/lint.js';
 import { syncAlerts } from './core/alerts.js';
 import { securityRoutes } from './modules/security.js';
 import { registerBuiltinLintRules } from './lint/rules.js';
+import { BranchStore } from './core/branches.js';
+import { routingDb, runWithDb } from './core/dbctx.js';
+import { branchRoutes } from './modules/branches.js';
+import { templateRoutes } from './modules/templates.js';
+
+/** Routes that always work on main: accounts, the branch and timeline lists, global settings. */
+const MAIN_ONLY = [
+  '/api/v1/auth',
+  '/api/v1/users',
+  '/api/v1/branches',
+  '/api/v1/timeline',
+  '/api/v1/health',
+  '/api/v1/settings',
+  '/api/v1/alerts',
+];
+
+const header = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || undefined;
 
 /** Resolve the minimum role for a request: explicit route config, else by HTTP method. */
 export function requiredRole(method: string, configured: Role | 'public' | undefined): Role | 'public' {
@@ -64,15 +81,22 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
   });
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
-  app.decorate('db', db);
+  // `db` is main. Routes use app.db, which follows the request's branch or timeline moment.
+  app.decorate('mainDb', db);
+  app.decorate('db', routingDb(db));
   app.decorate('config', config);
+  const branches = new BranchStore(db, config);
+  app.decorate('branches', branches);
   registerBuiltinLintRules();
-  const lint = new LintEngine(db);
+  const lint = new LintEngine(db, 250, (b) => branches.openBranch(b));
   app.decorate('lint', lint);
-  lint.onReport((r) => syncAlerts(db, r));
+  lint.onReport((r) => syncAlerts(db, r)); // main only
   // Alerts that came due while the app was down (a certificate expiring overnight).
   app.addHook('onReady', async () => lint.refreshAll());
-  app.addHook('onClose', async () => lint.close());
+  app.addHook('onClose', async () => {
+    lint.close();
+    branches.close();
+  });
   app.decorateRequest('user', null);
   app.decorateRequest('actor', null as unknown as Actor);
 
@@ -110,6 +134,30 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
     if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers.origin) {
       const host = req.headers['x-forwarded-host'] ?? req.headers.host;
       if (new URL(req.headers.origin).host !== host) throw forbidden('Cross-origin request refused');
+    }
+  });
+
+  // ---- which database: main, a plan branch, or the plan as it was (timeline) ----
+  // Callback style at preValidation (after the body is read) so the AsyncLocalStorage context
+  // covers validation, the handler and everything after.
+  app.addHook('preValidation', (req, _reply, done) => {
+    const branch = header(req.headers['x-homenet-branch']);
+    const asOf = header(req.headers['x-homenet-asof']);
+    const url = req.url.split('?')[0]!;
+    if ((!branch && !asOf) || !url.startsWith('/api/v1/') || MAIN_ONLY.some((p) => url.startsWith(p)))
+      return done();
+    try {
+      if (asOf) {
+        if (Number.isNaN(Date.parse(asOf))) throw badRequest('x-homenet-asof must be a date and time');
+        const at = new Date(asOf).toISOString();
+        return runWithDb({ db: branches.asOf(at), branch: `@${at}`, readOnly: true }, () => done());
+      }
+      if (branch === MAIN_BRANCH) return done();
+      const bdb = branches.openBranch(branch!);
+      if (!bdb) throw new AppError(409, 'branch_closed', 'That plan branch is merged, abandoned or gone');
+      return runWithDb({ db: bdb, branch: branch!, readOnly: false }, () => done());
+    } catch (e) {
+      return done(e as Error);
     }
   });
 
@@ -172,6 +220,8 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
       await api.register(powerRoutes);
       await api.register(wifiRoutes);
       await api.register(securityRoutes);
+      await api.register(branchRoutes);
+      await api.register(templateRoutes);
     },
     { prefix: '/api/v1' },
   );

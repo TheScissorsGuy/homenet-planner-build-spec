@@ -4,7 +4,8 @@
  * The lint engine re-runs after each change and sends a `lint` event when its report is ready.
  */
 import type { QueryClient } from '@tanstack/react-query';
-import type { LiveEvent } from '@homenet/shared';
+import { MAIN_BRANCH, type LiveEvent } from '@homenet/shared';
+import { planContext } from './api';
 
 const NET = ['vlans', 'subnets', 'subnet', 'ips', 'policy', 'access', 'faceplate', 'ipv6', 'map'];
 // Build reports read racks, VLANs and (for upgrade builds) owned devices, so those refresh them too.
@@ -70,8 +71,12 @@ const KEYS_BY_ENTITY: Record<string, string[]> = {
   compliance_control: [SEC],
   mac_sighting: [SEC],
   alert: ['alerts'],
+  plan_branch: ['branches', 'project', 'projects'],
+  template: ['templates'],
 };
 const ALWAYS = ['audit', 'overview'];
+/** Kept on main only: their changes show whichever branch or moment is on screen. */
+const GLOBAL = new Set(['alert', 'plan_branch', 'template', 'user', 'saved_view']);
 
 export function connectLive(qc: QueryClient, onStatus?: (up: boolean) => void): () => void {
   let ws: WebSocket | null = null;
@@ -93,6 +98,15 @@ export function connectLive(qc: QueryClient, onStatus?: (up: boolean) => void): 
       } catch {
         return;
       }
+      // Only changes to the version of the plan on screen matter (the past doesn't change), plus
+      // the things that live outside any branch.
+      const { branch, asOf } = planContext();
+      const here = branch ?? MAIN_BRANCH;
+      events = events.filter(
+        (e) =>
+          (e.type !== 'lint' && GLOBAL.has(e.entityType)) || (!asOf && (e.branch ?? MAIN_BRANCH) === here),
+      );
+      if (!events.length) return;
       const keys = new Set(ALWAYS);
       for (const e of events) {
         if (e.type === 'lint') keys.add('lint');

@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { DeviceIcon, ErrorBox, PageHeader, StatusBadge, typeLabel } from '@/components/common/common';
 import { IssuesBanner } from '@/workspaces/network/common';
 import { DeviceActions } from './DeviceActions';
+import { SaveTemplateButton } from '@/components/common/SaveTemplateButton';
 
 export default function DeviceDetailPage() {
   const { deviceId } = useParams({ strict: false }) as { deviceId: string };
@@ -37,7 +38,16 @@ export default function DeviceDetailPage() {
           </span>
         }
         description={[typeLabel(device.type), device.vendor, device.model].filter(Boolean).join(' · ')}
-        actions={<DeviceActions device={device} variant="buttons" />}
+        actions={
+          <>
+            <SaveTemplateButton
+              kind="device"
+              sourceId={device.id}
+              defaultName={[device.vendor, device.model].filter(Boolean).join(' ') || device.name}
+            />
+            <DeviceActions device={device} variant="buttons" />
+          </>
+        }
       />
       <IssuesBanner siteId={device.siteId} entityId={device.id} />
       <Tabs value={tab} onValueChange={(v) => setUrl({ tab: v === 'overview' ? undefined : v })}>

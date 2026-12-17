@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, type Config } from '../src/config.js';
@@ -14,7 +16,13 @@ export function memDb(): Db {
 export async function testApp(overrides: Partial<Config> = {}, db: Db = memDb()) {
   const config = loadConfig(
     {},
-    { logLevel: 'silent', migrationsDir: MIGRATIONS, dbFile: ':memory:', ...overrides },
+    {
+      logLevel: 'silent',
+      migrationsDir: MIGRATIONS,
+      dbFile: ':memory:',
+      dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'hn-test-')),
+      ...overrides,
+    },
   );
   const app = await buildApp(config, db);
   return { app, db, config };

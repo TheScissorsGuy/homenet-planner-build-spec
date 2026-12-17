@@ -803,3 +803,88 @@ test('phase 9 security: exposure review, access paths, hardening, certificates, 
   ).toEqual([]);
   expect(consoleErrors.length, 'only the refused private key failed').toBeLessThanOrEqual(1);
 });
+
+test('phase 10 branches & time: branch, edit, diff, migration plan, merge, timeline, templates', async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(90_000);
+  const foreign = trackForeignRequests(page, new URL(baseURL!).origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  // Make a branch from the top bar and switch to it.
+  await page.getByRole('button', { name: 'Plan branch: main' }).click();
+  await page.getByRole('menuitem', { name: /New branch/ }).click();
+  await page.locator('#branch-name').fill('Printer move');
+  await page.getByRole('button', { name: 'Create and switch' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Working on branch Printer move' })).toBeVisible();
+
+  // Rename the printer on the branch.
+  await page.goto('/inventory/devices');
+  await page.getByRole('link', { name: 'office-printer', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.locator('#dev-name').fill('office-printer-2');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.locator('main h1')).toContainText('office-printer-2');
+
+  // Main still has the old name.
+  await page.getByRole('button', { name: 'Back to main' }).click();
+  await expect(page.locator('main h1')).toContainText('office-printer');
+  await expect(page.locator('main h1')).not.toContainText('office-printer-2');
+
+  // The diff, the migration plan (pushed to a project), then the merge.
+  await page.goto('/build/branches');
+  await page.getByRole('button', { name: /Printer move/ }).click();
+  await expect(page.getByRole('cell', { name: /office-printer-2/ })).toBeVisible();
+  await page.getByRole('tab', { name: 'Migration plan' }).click();
+  const steps = page.getByRole('list', { name: 'Migration steps' });
+  await expect(steps).toContainText('Change device office-printer-2');
+  await expect(steps).toContainText('Rollback: Set back name to office-printer');
+  await page.locator('#migration-project').selectOption({ label: 'Garage cameras' });
+  await page.getByRole('button', { name: 'Add tasks' }).click();
+  await expect(page.getByText('Added 1 task.')).toBeVisible();
+  await page.getByRole('tab', { name: 'Changes & merge' }).click();
+  await page.getByRole('button', { name: 'Merge into main' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Merge' }).click();
+  await expect(page.getByText('Merged 1 change.')).toBeVisible();
+  await page.goto('/inventory/devices');
+  await expect(page.getByRole('link', { name: 'office-printer-2', exact: true })).toBeVisible();
+
+  // The timeline: a month ago there was no backyard camera, and nothing can be edited.
+  await expect(page.getByRole('link', { name: 'cam-backyard', exact: true })).toBeVisible();
+  await page.getByRole('slider', { name: 'Timeline' }).focus();
+  await page.keyboard.press('Home');
+  await expect(page.getByRole('status').filter({ hasText: 'Viewing the plan as it was' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'office-printer', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'cam-backyard', exact: true })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Add device' })).toBeHidden();
+  await page.getByRole('button', { name: 'Back to now' }).click();
+  await expect(page.getByRole('link', { name: 'cam-backyard', exact: true })).toBeVisible();
+
+  // Templates: save the printer, then make another one from it.
+  await page.getByRole('link', { name: 'office-printer-2', exact: true }).click();
+  await page.getByRole('button', { name: 'Save as template' }).click();
+  await page.locator('#save-tpl-name').fill('Office printer');
+  await page.getByRole('button', { name: 'Save template' }).click();
+  await expect(page.getByText(/Saved: printer, \d+ ports?/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.goto('/settings/templates');
+  const row = page.getByRole('row', { name: /Office printer/ });
+  await row.getByRole('button', { name: 'Use' }).click();
+  await page.locator('#tpl-name').fill('upstairs-printer');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(page).toHaveURL(/\/inventory\/devices\/[\w-]+$/);
+  await expect(page.locator('main h1')).toContainText('upstairs-printer');
+  await expect(page.locator('main h1')).toContainText('planned');
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});

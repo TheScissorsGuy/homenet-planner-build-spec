@@ -105,8 +105,40 @@ describe('mutate()', () => {
     expect(new Set(tx).size).toBe(1);
   });
 
-  it('refuses writes to non-main branches until Phase 10', () => {
+  it('audits what a delete cascades to or clears', () => {
+    const { db, siteId } = setup();
+    const ids = mutate(db, { actor }, (m) => {
+      const room = m.create<{ id: string }>('room', {
+        siteId,
+        floorId: m.create<{ id: string }>('floor', { siteId, name: 'Ground' }).id,
+        name: 'Office',
+      });
+      const dev = m.create<{ id: string }>('device', {
+        siteId,
+        name: 'pc',
+        type: 'desktop',
+        roomId: room.id,
+      });
+      const eth = m.create<{ id: string }>('interface', { deviceId: dev.id, name: 'eth0' });
+      return { room: room.id, dev: dev.id, eth: eth.id };
+    });
+    mutate(db, { actor }, (m) => m.delete('room', ids.room));
+    const roomDelete = audit(db).filter((e) => e.op !== 'create');
+    expect(roomDelete.map((e) => `${e.op} ${e.entityType}`)).toEqual(['update device', 'delete room']);
+    expect(roomDelete[0]!.after).toMatchObject({ roomId: null });
+    // All in one transaction id, so the history shows one action.
+    expect(new Set(roomDelete.map((e) => e.txId)).size).toBe(1);
+
+    mutate(db, { actor }, (m) => m.delete('device', ids.dev));
+    const last = audit(db).slice(-2);
+    expect(last.map((e) => `${e.op} ${e.entityType}`)).toEqual(['delete interface', 'delete device']);
+  });
+
+  it('refuses writes in a read-only (timeline) context', async () => {
     const { db } = setup();
-    expect(() => mutate(db, { actor, branchId: 'feature' }, () => 1)).toThrow(/Phase 10/);
+    const { runWithDb } = await import('../src/core/dbctx.js');
+    expect(() =>
+      runWithDb({ db, branch: '@2026-01-01', readOnly: true }, () => mutate(db, { actor }, () => 1)),
+    ).toThrow(/as it was/);
   });
 });

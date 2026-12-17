@@ -1,4 +1,5 @@
 import { useNavigate } from '@tanstack/react-router';
+import { Popover } from 'radix-ui';
 import {
   Bell,
   GitBranch,
@@ -13,9 +14,9 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useApp } from '@/lib/app-state';
-import { useAlerts } from '@/lib/queries';
+import { useAlerts, useApiMutation, type AlertRow } from '@/lib/queries';
 import { Button } from '@/components/ui/button';
-import { Kbd } from '@/components/ui/misc';
+import { Badge, Kbd } from '@/components/ui/misc';
 import { Select } from '@/components/ui/input';
 import {
   Menu,
@@ -39,7 +40,7 @@ export function TopBar({
   const alerts = useAlerts(app.site?.id);
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const openAlerts = alerts.data?.length ?? 0;
+  const openAlerts = alerts.data?.filter((a) => a.status === 'open').length ?? 0;
 
   const logout = async () => {
     await api.post('/auth/logout');
@@ -139,16 +140,29 @@ export function TopBar({
         </Button>
       </Tip>
 
-      <Tip content={openAlerts ? `${openAlerts} open alert(s)` : 'No open alerts'}>
-        <Button variant="ghost" size="icon-sm" aria-label="Alerts" className="relative">
-          <Bell />
-          {openAlerts ? (
-            <span className="absolute -top-0.5 -right-0.5 rounded-full bg-danger px-1 text-[10px] leading-4 text-white">
-              {openAlerts}
-            </span>
-          ) : null}
-        </Button>
-      </Tip>
+      <Popover.Root>
+        <Tip content={openAlerts ? `${openAlerts} open alert(s)` : 'No open alerts'}>
+          <Popover.Trigger asChild>
+            <Button variant="ghost" size="icon-sm" aria-label="Alerts" className="relative">
+              <Bell />
+              {openAlerts ? (
+                <span className="absolute -top-0.5 -right-0.5 rounded-full bg-danger px-1 text-[10px] leading-4 text-white">
+                  {openAlerts}
+                </span>
+              ) : null}
+            </Button>
+          </Popover.Trigger>
+        </Tip>
+        <Popover.Portal>
+          <Popover.Content
+            align="end"
+            sideOffset={6}
+            className="z-50 w-[min(26rem,calc(100vw-1rem))] rounded-lg border border-border bg-panel shadow-xl"
+          >
+            <AlertsList alerts={alerts.data ?? []} />
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
 
       <Menu>
         <MenuTrigger asChild>
@@ -172,5 +186,90 @@ export function TopBar({
         </MenuContent>
       </Menu>
     </header>
+  );
+}
+
+/** Where to go to deal with an alert. */
+function alertTarget(a: AlertRow): { to: string; search?: Record<string, string> } {
+  if (a.entityType === 'mac_sighting') return { to: '/security/hardening', search: { tab: 'macs' } };
+  if (a.entityType === 'finding') return { to: '/overview/issues' };
+  return { to: '/overview' };
+}
+
+const SEVERITY_TONE: Record<string, 'danger' | 'warn' | 'info'> = {
+  error: 'danger',
+  warning: 'warn',
+  info: 'info',
+};
+
+/** Open and acknowledged alerts, newest first: acknowledge to quiet the bell, resolve to close. */
+function AlertsList({ alerts }: { alerts: AlertRow[] }) {
+  const navigate = useNavigate();
+  const app = useApp();
+  const patch = useApiMutation(
+    (v: { id: string; status: 'acknowledged' | 'resolved' }) =>
+      api.patch(`/alerts/${v.id}`, { status: v.status }),
+    [['alerts'], ['overview']],
+  );
+  const editor = app.can('editor');
+  return (
+    <div data-testid="alerts-panel">
+      <div className="border-b border-border px-3 py-2 text-sm font-semibold">Alerts</div>
+      {!alerts.length ? (
+        <p className="px-3 py-4 text-sm text-muted">Nothing needs attention.</p>
+      ) : (
+        <ul className="max-h-[60vh] divide-y divide-border/60 overflow-y-auto">
+          {alerts.map((a) => {
+            const t = alertTarget(a);
+            return (
+              <li
+                key={a.id}
+                className={cn('px-3 py-2', a.status === 'acknowledged' && 'opacity-70')}
+                data-alert={a.source}
+              >
+                <button
+                  type="button"
+                  className="block w-full text-left text-sm hover:text-accent"
+                  onClick={() => void navigate({ to: t.to as '/', search: (t.search ?? {}) as never })}
+                >
+                  <Badge tone={SEVERITY_TONE[a.severity] ?? 'warn'} className="mr-1.5">
+                    {a.severity}
+                  </Badge>
+                  {a.message}
+                </button>
+                <div className="mt-1 flex items-center gap-2 text-[11px] text-muted">
+                  {a.createdAt.slice(0, 10)}
+                  {a.status === 'acknowledged' ? ' · acknowledged' : ''}
+                  {editor ? (
+                    <span className="ml-auto flex gap-1">
+                      {a.status === 'open' ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-6 px-2"
+                          disabled={patch.isPending}
+                          onClick={() => patch.mutate({ id: a.id, status: 'acknowledged' })}
+                        >
+                          Acknowledge
+                        </Button>
+                      ) : null}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-6 px-2"
+                        disabled={patch.isPending}
+                        onClick={() => patch.mutate({ id: a.id, status: 'resolved' })}
+                      >
+                        Resolve
+                      </Button>
+                    </span>
+                  ) : null}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
   );
 }

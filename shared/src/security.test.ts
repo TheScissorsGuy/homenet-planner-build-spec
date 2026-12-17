@@ -181,7 +181,7 @@ describe('scores', () => {
     // 24 (fail) + 3 (todo) + 5 (exposed) + 10 (overdue) + 5 (cert) = 47
     expect(s.score).toBe(53);
     expect(s.grade).toBe('F');
-    expect(s.reasons[0]).toEqual({ text: 'Default admin password changed', points: 24 });
+    expect(s.reasons[0]).toEqual({ text: 'Not done: Default admin password changed', points: 24 });
     expect(s.reasons.map((r) => r.points).reduce((a, b) => a + b)).toBe(47);
   });
 

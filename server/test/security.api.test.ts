@@ -155,7 +155,7 @@ describe('Security API', () => {
       evidence: '25.7 installed (newest: 25.7).',
     });
     expect(check(fw, 'default_password')).toMatchObject({ status: 'pass', auto: false });
-    expect(fw.score!.reasons[0]).toMatchObject({ text: 'UPnP off', points: 24 });
+    expect(fw.score!.reasons[0]).toMatchObject({ text: 'Not done: UPnP off', points: 24 });
 
     // The camera sits on the Cameras VLAN, which the plan can tell.
     const cam = await security('cam-driveway');

@@ -578,3 +578,82 @@ SPEC.md is updated whenever a decision changes the spec itself.
 - The QR card under Docs → Labels & Cards: Phase 11, with that page.
 - Measured signal (site survey import) and live client counts: with integrations (Phase 16).
 - Cable runs drawn in 3D: the risers show the vertical paths; full run polylines can follow if wanted.
+
+## Phase 9: Security
+
+### Data
+
+- **Exposures reuse `nat_rules`** (entity `exposure`). A port forward is one kind of exposure, and the Phase 2 note
+  already moved NAT planning here, so one table holds port forwards, tunnels, UPnP, DMZ hosts and public services, with
+  `owner`, `reason`, `reviewDate` and `enabled`. Ports are text (`443`, `8000-8010`). A target is a device, a service
+  or a plain address (for things outside the inventory). "Mark reviewed" sets the review date to today plus the
+  review interval (180 days by default).
+- New tables: `mac_sightings` (unique site + MAC), and uniques on `firmware_records.device_id` and
+  `hardening_checks (device_id, check_key)`. `compliance_controls` gained a nullable `site_id`. drizzle-kit dropped
+  `ON DELETE cascade` from the ALTER, so the migration SQL was fixed by hand.
+- Security settings live under `global:security` (owner only): MAC allowlist mode, review interval and certificate
+  warning window. Changing them re-lints every site.
+
+### Hardening and scores
+
+- 15 checks in `shared/security.ts`, each with a weight (1–3) and the device types it applies to. Seven are **answered
+  from the plan**: credential reference set, firmware current, admin not reachable from untrusted VLANs, UPnP off (no
+  UPnP exposure on the device), on the management VLAN, segmented, no internet for IoT that doesn't need it. Precedence:
+  a stored "N/A" always wins; then the plan's answer; then the stored manual answer (used when the plan can't tell);
+  else "not checked".
+- **Device score** = 100 − 8 × weight per failed check − 3 × weight per unchecked one − 5 per live exposure (+10 if its
+  review is overdue or it's missing an owner, reason or date) − 10 per expired certificate, −5 per expiring one. A
+  device with nothing that applies has no score. Grades: A ≥ 90, B ≥ 80, C ≥ 70, D ≥ 60, else F.
+- **VLAN score** = the mean of its devices minus policy issues: an untrusted VLAN (IoT, cameras, guest, DMZ) allowed into
+  a sensitive one (management, trusted, servers) −15, a guest VLAN allowed anywhere but the internet −10, an isolated
+  IoT VLAN with internet −10. These mirror `policy.untrusted-to-sensitive`; no second lint rule was added. The **site
+  score** is the mean of device scores minus all VLAN issues. Every point lost carries a reason and a link.
+
+### Access paths
+
+- Built on the same effective-access model as the device Access tab, so both agree. Sources are the internet (from
+  enabled exposures that target the device or its services), each VLAN (matrix cell or default, or same VLAN) and
+  single devices with outbound exceptions. With a port, `limited` rules say "some ports" or "blocked" per port.
+- Firewalls on the devices themselves aren't modelled, and UPnP is shown as a note (any device may open ports while it
+  is on), not as a path.
+
+### Certificates and firmware
+
+- **Public details only.** A pasted PEM is parsed on the server with Node's `X509Certificate`, and only the names,
+  issuer, dates and fingerprint are kept; the PEM itself isn't stored. Anything containing a private key is refused (§1:
+  no secrets). Lint `security.cert-expiry`: error when expired, warning inside the warning window.
+- **Firmware "latest" is typed in.** No online checks exist at all (not even opt-in) in this phase; versions compare by
+  numeric and text tokens (a pre-release sorts lower, trailing zeros are equal). "Installed" is the device's own
+  firmware field, so the device page and this page stay in step.
+
+### MAC allowlist and alerts
+
+- **Sightings are observations, not plan edits**: posting a lease/ARP table updates `mac_sightings` without audit rows
+  and sends one live event. The paste parser understands dnsmasq leases, `arp -a`, `ip neigh` and Cisco-style tables.
+  Agents (Phase 14) and integrations (Phase 16) will post to the same endpoint.
+- A MAC is known when a device or one of its interfaces has it, or it's been approved. With allowlist mode on, each
+  unknown MAC raises one alert; approving it, adding it as a device or forgetting it resolves the alert.
+- **Alerts** also come from lint findings that need a nudge (certificate expiry, warranty, EOL, planned replacement):
+  this is how Phase 7's reminders become notifications. They sync after every lint report and at startup, one per
+  finding key, written as the system actor so they show in the audit log. An alert resolves itself when its cause goes
+  away and is **never raised twice** for the same cause, so resolving one by hand keeps it quiet. The bell counts open
+  alerts; acknowledged ones stay listed until resolved.
+
+### Compliance
+
+- The **home baseline** (HB-1…HB-15) lives in shared code; 13 controls are answered from evidence (inventory, MAC
+  mode, policy matrix, exposures, hardening checks, firmware, certificates, Wi-Fi, UPS, lifecycle), two are manual.
+  Per-site notes, manual statuses and custom controls are rows in `compliance_controls`. Custom frameworks are just a
+  framework name on a control; the baseline's name is reserved. Export as Markdown or CSV.
+
+### Lint
+
+- New rules: `security.exposure-review`, `security.exposure-incomplete`, `security.firmware-outdated` (warnings),
+  `security.cert-expiry` (error/warning), `security.service-unlisted` (info). 51 rules in total; the demo has 15
+  planted findings.
+
+### Deferred
+
+- Online firmware lookups: none; if added later, opt-in and off by default.
+- Certificate and MAC discovery by agents and integrations: Phases 14 and 16.
+- The baseline's backup evidence: Config Backups, Phase 15. The Network Bible report: Phase 11.

@@ -52,6 +52,15 @@ import type {
   PowerSummary,
   RackElevation,
   SpareView,
+  AccessPathsView,
+  CertificateView,
+  ComplianceReport,
+  DeviceSecurity,
+  ExposureReport,
+  FirmwareRow,
+  MacSightingView,
+  SecuritySettings,
+  SecuritySummary,
 } from '@homenet/shared';
 import { api } from './api';
 
@@ -115,7 +124,20 @@ export const qk = {
   wifi: (siteId: string) => ['wifi', siteId] as const,
   wifiPlan: (siteId: string, band: string) => ['wifi', 'plan', siteId, band] as const,
   wifiSettings: ['wifi', 'settings'] as const,
+  // Phase 9 (security). All under 'security'.
+  exposures: (siteId: string) => ['security', 'exposures', siteId] as const,
+  accessPaths: (q: object) => ['security', 'access-paths', q] as const,
+  securitySummary: (siteId: string) => ['security', 'summary', siteId] as const,
+  deviceSecurity: (id: string) => ['security', 'device', id] as const,
+  certificates: (siteId: string) => ['security', 'certificates', siteId] as const,
+  firmware: (siteId: string) => ['security', 'firmware', siteId] as const,
+  compliance: (siteId: string) => ['security', 'compliance', siteId] as const,
+  macs: (siteId: string) => ['security', 'macs', siteId] as const,
+  securitySettings: ['security', 'settings'] as const,
 };
+
+/** What a security write should refresh in this tab (scores feed the Overview; findings feed alerts). */
+export const SECURITY_KEYS = [['security'], ['lint'], ['alerts'], ['overview'], ['device'], ['devices']];
 
 /** What a Wi-Fi write (SSID, radio, settings, channel plan) should refresh in this tab. */
 export const WIFI_KEYS = [['wifi'], ['lint'], ['device']];
@@ -185,14 +207,23 @@ export const useServiceDeps = (siteId?: string) =>
   useQuery(siteQuery<ServiceDep[]>(qk.serviceDeps(siteId ?? ''), '/service-deps', siteId));
 export const useOverview = (siteId?: string) =>
   useQuery(siteQuery<OverviewStats>(qk.overview(siteId ?? ''), '/overview', siteId));
+export interface AlertRow {
+  id: string;
+  severity: string;
+  source: string;
+  entityType: string | null;
+  entityId: string | null;
+  message: string;
+  status: 'open' | 'acknowledged' | 'resolved';
+  createdAt: string;
+}
+/** Open and acknowledged (not yet resolved) alerts. */
 export const useAlerts = (siteId?: string) =>
-  useQuery(
-    siteQuery<Array<{ id: string; message: string; severity: string }>>(
-      qk.alerts(siteId ?? ''),
-      '/alerts',
-      siteId,
-    ),
-  );
+  useQuery({
+    queryKey: qk.alerts(siteId ?? ''),
+    queryFn: () => api.get<AlertRow[]>('/alerts', { siteId, status: 'active' }),
+    enabled: !!siteId,
+  });
 
 export const useVlans = (siteId?: string) =>
   useQuery(siteQuery<VlanSummary[]>(qk.vlans(siteId ?? ''), '/vlans/summary', siteId));
@@ -428,3 +459,35 @@ export const useChannelPlan = (siteId: string | undefined, band: string, enabled
     queryFn: () => api.get<ChannelChange[]>(`/wifi/channel-plan?siteId=${siteId}&band=${band}`),
     enabled: enabled && !!siteId,
   });
+
+export const useExposures = (siteId?: string) =>
+  useQuery(siteQuery<ExposureReport>(qk.exposures(siteId ?? ''), '/security/exposures', siteId));
+export const useAccessPaths = (deviceId: string | undefined, port?: number, protocol = 'tcp') =>
+  useQuery({
+    queryKey: qk.accessPaths({ deviceId, port, protocol }),
+    queryFn: () =>
+      api.get<AccessPathsView>('/security/access-paths', {
+        deviceId,
+        ...(port ? { port, protocol } : {}),
+      }),
+    enabled: !!deviceId,
+    placeholderData: (p) => p,
+  });
+export const useSecuritySummary = (siteId?: string) =>
+  useQuery(siteQuery<SecuritySummary>(qk.securitySummary(siteId ?? ''), '/security/summary', siteId));
+export const useDeviceSecurity = (deviceId?: string) =>
+  useQuery({
+    queryKey: qk.deviceSecurity(deviceId ?? ''),
+    queryFn: () => api.get<DeviceSecurity>(`/security/devices/${deviceId}`),
+    enabled: !!deviceId,
+  });
+export const useCertificates = (siteId?: string) =>
+  useQuery(siteQuery<CertificateView[]>(qk.certificates(siteId ?? ''), '/security/certificates', siteId));
+export const useFirmware = (siteId?: string) =>
+  useQuery(siteQuery<FirmwareRow[]>(qk.firmware(siteId ?? ''), '/security/firmware', siteId));
+export const useCompliance = (siteId?: string) =>
+  useQuery(siteQuery<ComplianceReport>(qk.compliance(siteId ?? ''), '/security/compliance', siteId));
+export const useMacs = (siteId?: string) =>
+  useQuery(siteQuery<MacSightingView[]>(qk.macs(siteId ?? ''), '/security/macs', siteId));
+export const useSecuritySettings = () =>
+  useQuery({ queryKey: qk.securitySettings, queryFn: () => api.get<SecuritySettings>('/settings/security') });

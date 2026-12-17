@@ -668,3 +668,138 @@ test('phase 8 wi-fi: SSIDs, channel plan, guest QR card, heatmap, 3D view', asyn
   expect(foreign, 'requests left the app origin').toEqual([]);
   expect(consoleErrors, 'console errors').toEqual([]);
 });
+
+// A self-signed public certificate (CN test.home.arpa); its private key was thrown away.
+const TEST_CERT = `-----BEGIN CERTIFICATE-----
+MIIB1TCCAXygAwIBAgIUduMxvdypjobgLf9awPZrf6LRz3owCgYIKoZIzj0EAwIw
+MDEVMBMGA1UECgwMSG9tZU5ldCBUZXN0MRcwFQYDVQQDDA50ZXN0LmhvbWUuYXJw
+YTAeFw0yNjEyMTcxMjA5NDRaFw0zNjEyMTQxMjA5NDRaMDAxFTATBgNVBAoMDEhv
+bWVOZXQgVGVzdDEXMBUGA1UEAwwOdGVzdC5ob21lLmFycGEwWTATBgcqhkjOPQIB
+BggqhkjOPQMBBwNCAARH5+svQd13CVuFgWqahIVnY7xLJb5DCvNjmvALYGMm/XcO
+3SNV2QQp/TBM9zRGmXTBnMJMCR5Nicfgcrd/8kumo3QwcjAdBgNVHQ4EFgQUk1KT
+PZNWamMPB8ci0GaVHJd50OIwHwYDVR0jBBgwFoAUk1KTPZNWamMPB8ci0GaVHJd5
+0OIwDwYDVR0TAQH/BAUwAwEB/zAfBgNVHREEGDAWgg50ZXN0LmhvbWUuYXJwYYcE
+CgAeYzAKBggqhkjOPQQDAgNHADBEAiB1amoY2hA+CX6J8BHIj6EcBlshNrQ8DiMB
+fniAo4nfwwIgfF2ySnfSOS2Pkkya3uX+ooKA8fT7kRuAtXrELTtUdPU=
+-----END CERTIFICATE-----`;
+
+test('phase 9 security: exposure review, access paths, hardening, certificates, firmware, MACs, alerts, compliance', async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(60_000);
+  const foreign = trackForeignRequests(page, new URL(baseURL!).origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+  await expect(page.getByTestId('security-card')).toBeVisible();
+
+  // Exposure: the overdue port forward is marked reviewed; UPnP still lacks an owner.
+  await page.goto('/security/exposure');
+  const exposures = page.getByTestId('exposure-table');
+  const traefik = exposures.locator('tr[data-exposure="443/tcp → pve-01 (Traefik)"]');
+  await expect(traefik).toContainText('Review overdue');
+  await traefik.getByRole('button', { name: /reviewed$/ }).click();
+  await expect(traefik).not.toContainText('Review overdue');
+  await expect(traefik.locator('td').nth(5)).toHaveText('Reviewed');
+  await expect(exposures.locator('tr[data-exposure="UPnP on fw-01"]')).toContainText('Missing: owner');
+
+  // Access paths: who can reach nas-01 on SMB? Trusted can; IoT is limited to other ports.
+  await page.goto('/security/access-paths');
+  await page.locator('#ap-device').selectOption({ label: 'nas-01' });
+  await expect(page.getByTestId('access-summary')).toContainText('Not reachable from the internet');
+  await page.locator('#ap-port').fill('445');
+  const paths = page.getByTestId('access-paths');
+  await expect(paths.locator('tr[data-source="VLAN 20 Trusted"]')).toContainText('Can reach');
+  await expect(paths.locator('tr[data-source="VLAN 40 IoT"]')).toHaveCount(0);
+  await page.getByLabel(/Show blocked sources/).check();
+  await expect(paths.locator('tr[data-source="VLAN 40 IoT"]')).toContainText('Blocked');
+
+  // Hardening: tick a manual check on nas-01.
+  await page.goto('/security/hardening');
+  await page.getByTestId('device-scores').locator('button[data-device="nas-01"]').click();
+  const ssh = page.getByTestId('checklist').locator('li[data-check="ssh_keys_only"]');
+  await ssh.getByRole('radio', { name: 'Done', exact: true }).click();
+  await expect(ssh.getByRole('radio', { name: 'Done', exact: true })).toHaveAttribute('aria-checked', 'true');
+
+  // Certificates: a private key is refused; a pasted public certificate fills the form.
+  await page.goto('/security/certificates');
+  await page.getByRole('button', { name: 'Add certificate' }).click();
+  const marker = ['PRIVATE', 'KEY'].join(' ');
+  await page.locator('#cert-pem').fill(`-----BEGIN ${marker}-----\nnot-a-key\n-----END ${marker}-----`);
+  await page.getByRole('button', { name: 'Read certificate' }).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('private key');
+  await page.locator('#cert-pem').fill(TEST_CERT);
+  await page.getByRole('button', { name: 'Read certificate' }).click();
+  await expect(page.locator('#cert-cn')).toHaveValue('test.home.arpa');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByTestId('cert-table').locator('tr[data-cert="test.home.arpa"]')).toContainText(
+    'Valid',
+  );
+
+  // Firmware: sw-poe is behind; recording the update clears it.
+  await page.getByRole('tab', { name: 'Firmware' }).click();
+  const swPoe = page.getByTestId('firmware-table').locator('tr[data-device="sw-poe"]');
+  await expect(swPoe).toContainText('Update available');
+  await swPoe.getByLabel('Installed firmware on sw-poe').fill('7.16.1');
+  await swPoe.getByLabel('Installed firmware on sw-poe').blur();
+  await expect(swPoe).toContainText('Current');
+
+  // Alerts: the unknown MAC raised one; approving the MAC resolves it.
+  await page.getByRole('button', { name: 'Alerts' }).click();
+  const alerts = page.getByTestId('alerts-panel');
+  await expect(alerts).toContainText('Unknown device on the network: 24:0a:c4:5e:77:10');
+  const cert = alerts.locator('li', { hasText: 'vault.home.arpa' });
+  await cert.getByRole('button', { name: 'Acknowledge' }).click();
+  await expect(cert).toContainText('acknowledged');
+  await page.keyboard.press('Escape');
+  await page.goto('/security/hardening?tab=macs');
+  const mac = page.getByTestId('mac-table').locator('tr[data-mac="24:0a:c4:5e:77:10"]');
+  await expect(mac).toContainText('Unknown');
+  await mac.getByRole('button', { name: /^Approve/ }).click();
+  await expect(mac).toContainText('Approved');
+  await page.getByRole('button', { name: 'Alerts' }).click();
+  await expect(alerts).toBeVisible();
+  await expect(alerts).not.toContainText('24:0a:c4:5e:77:10');
+  await page.keyboard.press('Escape');
+
+  // Compliance: a custom control, then the report as Markdown.
+  await page.goto('/security/compliance');
+  await expect(page.locator('[data-framework="Home baseline"]')).toBeVisible();
+  await page.getByRole('button', { name: 'Add control' }).click();
+  await page.locator('#ctl-fw').fill('Household');
+  await page.locator('#ctl-key').fill('HH-1');
+  await page.locator('#ctl-title').fill('Router admin password is in the safe');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  const household = page.locator('[data-framework="Household"]');
+  await household.getByLabel('Status of HH-1').selectOption('pass');
+  await expect(household.getByTestId('framework-progress')).toHaveText('1 of 1 met');
+  const download = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Markdown' }).click();
+  const file = await (await download).path();
+  const { readFile } = await import('node:fs/promises');
+  const md = await readFile(file, 'utf8');
+  expect(md).toContain('Home baseline');
+  expect(md).toContain('HH-1');
+
+  // The device page has the same checklist and score.
+  await page.goto('/inventory/devices');
+  await page.getByRole('link', { name: 'nas-01' }).first().click();
+  await page.getByRole('tab', { name: 'Security' }).click();
+  await expect(page.getByTestId('device-security')).toContainText('nas-01.home.arpa');
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  // The one 400 is the private key being refused on purpose; the browser logs every failed request.
+  expect(
+    consoleErrors.filter((e) => !e.includes('status of 400')),
+    'console errors',
+  ).toEqual([]);
+  expect(consoleErrors.length, 'only the refused private key failed').toBeLessThanOrEqual(1);
+});

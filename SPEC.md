@@ -241,6 +241,8 @@ Each project is a full page:
 - **Firmware/versions:** current vs latest for each device. Latest versions can be entered by hand; optional opt-in checks are off by default.
 - **Compliance:** a CIS-style home baseline checklist. Controls map to evidence in the app (policy matrix, backups, hardening checks), and it can export a report. Lets you add your own frameworks/controls.
 
+*(Phase 9 ships all of §9. MACs come from a pasted DHCP lease or ARP table until agents (Phase 14) and integrations (Phase 16) post them; certificates are entered by hand or from a pasted public PEM. Firmware "latest" is entered by hand and there are no online checks. Backup evidence arrives with Config Backups (Phase 15). Alerts from lint reminders and unknown MACs show in the top bar. See DECISIONS.md.)*
+
 ---
 
 ## 10. Cross-cutting features

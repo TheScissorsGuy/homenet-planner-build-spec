@@ -11,6 +11,11 @@ import {
   CalendarClock,
   Boxes,
   Cable,
+  ClipboardCheck,
+  FileKey2,
+  Globe,
+  Route,
+  ShieldCheck,
   FileClock,
   Gauge,
   Hammer,
@@ -36,6 +41,11 @@ import {
 import { registries, type PageDef } from '@/lib/registry';
 
 const OverviewPage = lazy(() => import('./overview/OverviewPage'));
+const ExposurePage = lazy(() => import('./security/ExposurePage'));
+const AccessPathsPage = lazy(() => import('./security/AccessPathsPage'));
+const HardeningPage = lazy(() => import('./security/HardeningPage'));
+const CertificatesPage = lazy(() => import('./security/CertificatesPage'));
+const CompliancePage = lazy(() => import('./security/CompliancePage'));
 const DevicesPage = lazy(() => import('./inventory/DevicesPage'));
 const ServicesPage = lazy(() => import('./inventory/ServicesPage'));
 const SitesPage = lazy(() => import('./settings/SitesPage'));
@@ -332,29 +342,60 @@ export function registerBuiltins(): void {
     'security',
     'exposure',
     'Exposure',
-    { phase: 9, description: 'Everything reachable from the internet.' },
+    {
+      component: ExposurePage,
+      icon: Globe,
+      description: 'Everything reachable from the internet.',
+      keywords: ['port forward', 'upnp', 'dmz', 'tunnel', 'public', 'review'],
+    },
     10,
   );
-  page('security', 'access-paths', 'Access Paths', { phase: 9, description: '"Who can reach X?"' }, 20);
+  page(
+    'security',
+    'access-paths',
+    'Access Paths',
+    {
+      component: AccessPathsPage,
+      icon: Route,
+      description: '"Who can reach X?"',
+      keywords: ['reach', 'path', 'firewall', 'who can'],
+    },
+    20,
+  );
   page(
     'security',
     'hardening',
     'Hardening',
-    { phase: 9, description: 'Per-device checklists and security scores.' },
+    {
+      component: HardeningPage,
+      icon: ShieldCheck,
+      description: 'Per-device checklists, security scores and the MAC allowlist.',
+      keywords: ['checklist', 'score', 'grade', 'mac', 'allowlist', 'unknown device'],
+    },
     30,
   );
   page(
     'security',
     'certificates',
     'Certificates & Firmware',
-    { phase: 9, description: 'Expiry tracking and version drift.' },
+    {
+      component: CertificatesPage,
+      icon: FileKey2,
+      description: 'Expiry tracking and version drift.',
+      keywords: ['tls', 'ssl', 'expiry', 'firmware', 'update', 'version'],
+    },
     40,
   );
   page(
     'security',
     'compliance',
     'Compliance',
-    { phase: 9, description: 'CIS-style home baseline mapped to evidence.' },
+    {
+      component: CompliancePage,
+      icon: ClipboardCheck,
+      description: 'CIS-style home baseline mapped to evidence.',
+      keywords: ['cis', 'baseline', 'controls', 'framework', 'report'],
+    },
     50,
   );
 
@@ -550,13 +591,6 @@ export function registerBuiltins(): void {
 
   // ---- device tabs (live ones are registered in inventory/deviceTabs.tsx) ----
   const T = registries.deviceTabs;
-  T.register({
-    id: 'security',
-    order: 90,
-    label: 'Security',
-    phase: 9,
-    description: 'Hardening checks, firmware and certificates.',
-  });
   T.register({
     id: 'monitoring',
     order: 100,

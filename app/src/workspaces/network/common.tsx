@@ -88,13 +88,21 @@ export function FindingRow({ f, action }: { f: LintFinding; action?: ReactNode }
   );
 }
 
-function RefLink({ url, children }: { url: string | null; children: ReactNode }) {
+export function RefLink({
+  url,
+  children,
+  className = 'text-accent hover:underline',
+}: {
+  url: string | null;
+  children: ReactNode;
+  className?: string;
+}) {
   if (!url) return <span>{children}</span>;
   // Finding URLs are app routes with an optional query string (e.g. /network/ip-plan?subnet=…).
   const [path, query] = url.split('?');
   const search = Object.fromEntries(new URLSearchParams(query ?? ''));
   return (
-    <Link to={path as '/'} search={search as never} className="text-accent hover:underline">
+    <Link to={path as '/'} search={search as never} className={className}>
       {children}
     </Link>
   );

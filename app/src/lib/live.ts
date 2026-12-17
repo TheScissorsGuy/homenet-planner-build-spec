@@ -15,24 +15,26 @@ const PLAN = 'floorplan';
 const OPS = 'ops';
 // The Wi-Fi view simulates from floors, rooms, walls, AP positions, uplink VLANs, SSIDs and radios.
 const WIFI = 'wifi';
+// Security scores read devices, VLANs, policy, services, exposures, certificates and firmware.
+const SEC = 'security';
 const KEYS_BY_ENTITY: Record<string, string[]> = {
   site: ['sites'],
   floor: ['floors', 'map', PLAN, WIFI],
   room: ['rooms', 'map', PLAN, WIFI],
   rack: ['racks', 'device', 'map', 'build-report', PLAN, OPS],
-  device: ['devices', 'device', 'services', ...NET, 'build-report', PLAN, OPS, WIFI],
-  interface: ['device', ...NET, 'build-report', PLAN, OPS, WIFI],
+  device: ['devices', 'device', 'services', ...NET, 'build-report', PLAN, OPS, WIFI, SEC],
+  interface: ['device', ...NET, 'build-report', PLAN, OPS, WIFI, SEC],
   link: ['device', 'links', ...NET, PLAN, OPS],
   ip_assignment: ['device', ...NET, OPS],
   outlet: ['device', PLAN, OPS],
-  iot_details: ['device', 'access', 'map', 'build-report', PLAN],
-  service: ['services', 'device'],
+  iot_details: ['device', 'access', 'map', 'build-report', PLAN, SEC],
+  service: ['services', 'device', SEC],
   service_dep: ['service-deps', 'device'],
-  vlan: [...NET, 'build-report', OPS, WIFI],
+  vlan: [...NET, 'build-report', OPS, WIFI, SEC],
   subnet: [...NET, OPS],
   dhcp_range: NET,
-  firewall_policy: ['policy', 'access', 'map'],
-  policy_exception: ['policy', 'access', 'map'],
+  firewall_policy: ['policy', 'access', 'map', SEC],
+  policy_exception: ['policy', 'access', 'map', SEC],
   access_profile: ['access', 'policy'],
   schedule: ['policy', 'access'],
   user: ['users'],
@@ -61,6 +63,13 @@ const KEYS_BY_ENTITY: Record<string, string[]> = {
   cable_route: [PLAN, 'links', 'device'],
   ssid: [WIFI],
   wifi_radio: [WIFI, 'device'],
+  exposure: [SEC, 'lint'],
+  certificate: [SEC],
+  firmware_record: [SEC, 'device'],
+  hardening_check: [SEC],
+  compliance_control: [SEC],
+  mac_sighting: [SEC],
+  alert: ['alerts'],
 };
 const ALWAYS = ['audit', 'overview'];
 

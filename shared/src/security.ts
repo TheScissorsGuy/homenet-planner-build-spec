@@ -489,7 +489,7 @@ export function deviceScore(input: ScoreInput): Score | null {
   if (!applicable.length && !input.exposures.length && !input.certificates.length) return null;
   const reasons: ScoreReason[] = [];
   for (const c of applicable) {
-    if (c.status === 'fail') reasons.push({ text: c.title, points: c.weight * FAIL_POINTS });
+    if (c.status === 'fail') reasons.push({ text: `Not done: ${c.title}`, points: c.weight * FAIL_POINTS });
     else if (c.status === 'todo')
       reasons.push({ text: `Not checked: ${c.title}`, points: c.weight * TODO_POINTS });
   }

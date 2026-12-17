@@ -3,12 +3,12 @@
 A self-hosted, local-first app to **design, build, document, secure and run** a home network.
 Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no outbound calls at runtime.
 
-> **Status: Phase 8 (Wi-Fi & 3D) of 17.** Working today: app shell with every workspace, global search, sites, floors,
+> **Status: Phase 9 (Security) of 17.** Working today: app shell with every workspace, global search, sites, floors,
 > rooms and racks, devices (wizard, ports and cabling, clone, move with impact preview, decommission), services
 > (nested host tree, dependencies, exposure), audit log and history, and local accounts with roles. Phase 2 adds IPAM
 > (subnets, address grids, DHCP pools, next free IP, calculator, carving planner, IPv6 readiness), VLANs with a starter
 > template, the VLAN×VLAN policy matrix with per-device exceptions and schedules, effective access per device, switch
-> port faceplates with bulk VLAN edits, and a plan linter (46 rules as of Phase 8) shown on Overview → Issues, the dashboard and device
+> port faceplates with bulk VLAN edits, and a plan linter (51 rules as of Phase 9) shown on Overview → Issues, the dashboard and device
 > pages. Phase 3 adds the network map: top-down, physical, logical L2/L3 and IoT mesh views with ELK auto-layout, saved
 > manual positions, collapsible containers, filters, Issues and Path overlays, and SVG/PNG/draw.io/Mermaid export plus
 > large-format printing. Phase 4 adds the component catalog (22 categories with typed specs, a seed pack of generic
@@ -35,7 +35,14 @@ Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no ou
 > uplink carries the SSID's VLAN), per-AP radios (channel, width, power), a channel planner that keeps APs that hear
 > each other apart, a printable guest Wi-Fi QR card made in the browser, and in the Floor Planner a coverage heatmap
 > per band (path loss with wall attenuation by material), room coverage, weak spots, suggested AP moves, channel
-> overlap warnings and an optional 3D stacked-floor view. Later pages are stubs that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and
+> overlap warnings and an optional 3D stacked-floor view. Phase 9 adds Security: an exposure audit (port forwards,
+> tunnels, UPnP, DMZ and public services, each with an owner, reason and review date, plus public services nothing
+> records), "who can reach X?" access paths with the hops and the rule that allows each source, hardening checklists
+> per device type (answered from the plan where it can be), scores per device, VLAN and site with the reasons (on the
+> Overview too), a MAC allowlist that raises an alert for unknown MACs from a pasted lease or ARP table, a certificate
+> tracker (public PEM read locally, private keys refused) with expiry warnings, firmware current vs latest (typed in;
+> nothing is checked online), a CIS-style home baseline mapped to evidence with custom frameworks and Markdown/CSV
+> export, and alerts in the top bar (acknowledge, resolve, auto-resolve). Later pages are stubs that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and
 > [DECISIONS.md](DECISIONS.md) for why things are the way they are.
 
 ## Run it
@@ -193,7 +200,12 @@ The lint engine (Phase 2) hooks in there, and the timeline scrubber, plan branch
 - `core/wifi.ts`: builds the Wi-Fi scene for a site from the snapshot (APs with their radios, saved or automatic
   defaults from the catalog bands, and mount height; walls with openings; floors and rooms), and finds which SSID
   VLANs an AP's uplink doesn't carry.
-- `core/lint.ts` and `lint/rules.ts`: the lint engine (cache, debounce, suppressions) and the 46 built-in rules, which
+- `core/security.ts`: the security model over the snapshot: exposure views and unlisted public services, access paths
+  (internet via exposures, VLANs and devices via effective access), hardening checks (auto answers from the plan, else
+  the stored one), device/VLAN/site scores, certificate and firmware rows, and the home baseline's evidence.
+- `core/alerts.ts`: turns lint findings that need a nudge (certificate expiry, warranty, EOL, replacement) and unknown
+  MACs into alerts, one per cause, resolving them when the cause goes away. It runs after every lint report.
+- `core/lint.ts` and `lint/rules.ts`: the lint engine (cache, debounce, suppressions) and the 51 built-in rules, which
   register through the same `lintRules` registry extensions will use.
 - `modules/*`: feature routes.
   - `place`: sites, floors, rooms, racks
@@ -220,6 +232,9 @@ The lint engine (Phase 2) hooks in there, and the timeline scrubber, plan branch
     details, outlet batches, spares (with an atomic count adjust), lifecycle rows and replacements to a project BOM
   - `wifi`: the Wi-Fi view (SSIDs, APs and radios, conflicts, scene), SSIDs, radios per AP (validated per band and
     regulatory domain), the channel plan and applying it, and Wi-Fi settings
+  - `security`: exposures (CRUD, mark reviewed), access paths, scores and per-device checklists, certificates (and
+    local PEM parsing), firmware, compliance (report, export, baseline statuses, custom controls), MAC sightings
+    (record, approve, add as device), alert status and security settings
   - `attachments`: uploads (raw body, size-capped, stored by id in `DATA_DIR/uploads`), listing, safe download
     (inline only for images and PDF), delete
   - `misc`: health, audit, search, overview, settings, saved views
@@ -245,6 +260,8 @@ The lint engine (Phase 2) hooks in there, and the timeline scrubber, plan branch
   floor as plain SVG (used for the screen and for export), `PlanCanvas.tsx` adds pan/zoom, snapping, the drawing tools
   and dragging, `PlanTab.tsx` turns gestures into API calls, plus the palette, inspector, dialogs, the schedule and
   take-off tabs, and `trace.ts` (PDF page 1 → PNG with the bundled pdf.js, and calibration).
+- `workspaces/security/`: Exposure, Access Paths, Hardening (devices, VLANs, MAC allowlist, settings), Certificates &
+  Firmware and Compliance pages, the shared `Checklist.tsx`, and the device Security tab.
 - `components/common/Markdown.tsx`: safe Markdown rendering (GFM, no raw HTML, images only from local attachments).
 
 **Shared (`shared/src`)**: Zod schemas (one definition each for validation, OpenAPI and client types), enums, unit
@@ -262,7 +279,9 @@ and the materials take-off. `rack.ts` is rack fit analysis (overflow, overlap, d
 `power.ts` is downstream load through UPS/PDU chains, UPS runtime reports and energy cost with time-of-use;
 `lifecycle.ts` is date states, age and reminders, and spare stock state. `wifi.ts` is the Wi-Fi model: channels per
 band and regulatory domain, the path-loss model with wall and floor attenuation, the coverage grid, room coverage and
-suggested AP moves, channel conflicts, the channel planner and the `WIFI:` QR payload.
+suggested AP moves, channel conflicts, the channel planner and the `WIFI:` QR payload. `security.ts` is the hardening
+check catalog, version comparison, port-spec matching, lease/ARP table parsing, certificate and exposure states, the
+scoring formulas, the home baseline controls and the compliance report exporters.
 
 ### Data model notes
 

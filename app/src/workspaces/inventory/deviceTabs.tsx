@@ -20,6 +20,7 @@ import { Faceplate } from '@/workspaces/network/Faceplate';
 import { IpDialog } from '@/workspaces/network/IpDialog';
 import { DeviceAccessTab } from '@/workspaces/network/DeviceAccessTab';
 import { DevicePowerTab } from './power/DevicePowerTab';
+import { DeviceSecurityTab } from '@/workspaces/security/DeviceSecurityTab';
 import { useNetMutation } from '@/workspaces/network/common';
 import { AuditTrail } from '@/components/common/AuditTrail';
 import {
@@ -475,5 +476,6 @@ export function registerDeviceTabs(): void {
   T.register({ id: 'access', order: 60, label: 'Access', component: DeviceAccessTab });
   T.register({ id: 'power', order: 70, label: 'Power', component: DevicePowerTab });
   T.register({ id: 'iot', order: 80, label: 'IoT', component: IotTab });
+  T.register({ id: 'security', order: 90, label: 'Security', component: DeviceSecurityTab });
   T.register({ id: 'history', order: 140, label: 'History', component: HistoryTab });
 }

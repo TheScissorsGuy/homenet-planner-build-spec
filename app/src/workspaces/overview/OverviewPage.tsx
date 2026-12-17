@@ -13,7 +13,8 @@ import {
 import type { ReactNode } from 'react';
 import { formatMoney, round } from '@homenet/shared';
 import { useApp, useSiteId } from '@/lib/app-state';
-import { useLint, useOverview } from '@/lib/queries';
+import { useLint, useOverview, useSecuritySummary } from '@/lib/queries';
+import { GradeBadge, ScoreReasons } from '@/workspaces/security/common';
 import { relativeTime } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, Spinner } from '@/components/ui/misc';
@@ -89,6 +90,51 @@ function Tile({
       </div>
       <div className="mt-2 text-2xl font-semibold tabular-nums">{value}</div>
       {sub ? <div className="mt-1 text-xs text-muted">{sub}</div> : null}
+    </Card>
+  );
+}
+
+/** The site's security grade, what costs the most points and the weakest devices. */
+function SecurityCard({ siteId }: { siteId: string }) {
+  const q = useSecuritySummary(siteId);
+  if (!q.data?.site) return null;
+  const worst = q.data.devices
+    .filter((d) => d.score && d.score.score < 90)
+    .sort((a, b) => a.score!.score - b.score!.score)
+    .slice(0, 4);
+  return (
+    <Card className="mt-4" data-testid="security-card">
+      <CardHeader
+        title={
+          <span className="flex items-center gap-2">
+            Security <GradeBadge score={q.data.site} />
+          </span>
+        }
+        action={
+          <Link to="/security/hardening" className="text-xs text-accent">
+            Hardening
+          </Link>
+        }
+      />
+      <div className="grid gap-4 p-4 md:grid-cols-2">
+        <ScoreReasons score={q.data.site} limit={5} />
+        {worst.length ? (
+          <ul className="space-y-1 text-sm">
+            {worst.map((d) => (
+              <li key={d.deviceId} className="flex items-center justify-between gap-2">
+                <Link
+                  to="/security/hardening"
+                  search={{ device: d.deviceId }}
+                  className="truncate hover:text-accent"
+                >
+                  {d.name}
+                </Link>
+                <GradeBadge score={d.score} />
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
     </Card>
   );
 }
@@ -178,6 +224,7 @@ export default function OverviewPage() {
       </div>
 
       <IssuesCard siteId={siteId} />
+      <SecurityCard siteId={siteId} />
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-1">

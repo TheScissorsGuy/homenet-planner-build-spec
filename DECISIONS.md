@@ -813,3 +813,123 @@ the site>`, so it moves whenever the plan does and two printouts can be told apa
 - `ErrorBox` now shows validation details ("accountRef: Store a reference…") instead of only "Some fields are invalid".
   This affects every form.
 - Wiki and journal links inside Markdown navigate inside the app instead of reloading the page.
+
+## Phase 12: Import / Export and Core Services
+
+No question was asked this phase; the assumptions are below.
+
+### Everything is previewed, and preview and apply are stateless
+
+- Every import is two calls with the same body: `…/preview` parses and matches and changes nothing, and `…/apply`
+  parses again and applies the rows picked from the preview. Nothing is kept on the server between them, so there's no
+  import session to expire or clean up, and a plan that changed between the two is matched afresh.
+- Each row is applied inside its own savepoint, so one bad row (a duplicate name, an address in use) is reported and
+  skipped without losing the rest. The whole apply is still one audited change set.
+- Exporters return their files as JSON for the preview and the same files as a download (one file as is, several as a
+  zip). The zip writer is ~60 lines of stored (uncompressed) entries with a CRC; it saves a dependency, and configs are
+  small.
+
+### Backup and restore
+
+- **The backup is generic.** The tables in a site's backup are found from the schema: every branch-able table that is
+  reachable from `sites` by foreign keys, parents first. A table added in a later phase is backed up without touching
+  this code. Users, sessions, API tokens, audit history and the MAC sightings log are left out; catalog items the site
+  uses travel with it; global settings (standards, Wi-Fi, power, cabling, security) are included and applied on
+  restore only when asked. Uploaded files are embedded as base64 unless "Include uploaded files" is off.
+- **Restore always adds, never replaces.** Replacing a live site from a file is the kind of mistake that can't be
+  undone; adding one is. When the file's site id already exists here, every id in the file is remapped (including ids
+  inside JSON columns and JSON object keys) and the site gets "(restored)" on its name. The user can delete whichever
+  copy they don't want.
+- Catalog items map onto existing ones by id, then pack key, then vendor + model, so restoring onto an install with the
+  same seed pack adds nothing. Rows are fitted to the current columns (a file from an older or newer version restores
+  what it can); a reference to something outside the file is cleared, or the row skipped when the column is required,
+  with a warning. It runs in one transaction with deferred foreign keys; files written for a failed restore are removed.
+- The file records the number of migrations the exporting install had applied; a file from a newer schema restores with
+  a warning rather than a refusal.
+
+### Discovery: nmap and DHCP leases
+
+- Formats: nmap XML (`-oX`), dnsmasq leases, ISC `dhcpd.leases` (the last lease per address wins; expired and free
+  leases are dropped; `host` blocks count as reservations), Kea's lease CSV (state 0 only), and plain "MAC IP name"
+  lines (the parser the MAC allowlist already used). The format is detected from the text unless one is picked.
+- The nmap XML reader is a small attributes-only parser written for this, not an XML dependency: nmap's output is
+  regular, and it copes with a scan cut off mid-file.
+- A host matches a device by MAC (on the device or one of its ports), then IP, then host name. An update only adds:
+  the MAC, a missing host name, OS or vendor, and addresses the plan doesn't have. A new device's type is guessed from
+  open ports, vendor and name (RTSP → camera, 9100 → printer …) and can be changed per row. Open ports go into the new
+  device's notes rather than becoming services, since a port is not a service the user has described.
+- Address kind: "reservation" when the file says so (ISC `host` blocks), "dynamic" inside a DHCP pool or for any other
+  lease, and "static" for an nmap hit outside the pools. MACs in the file are recorded as sightings for the MAC allowlist by default, which also
+  raises the unknown-MAC alerts.
+
+### CSV
+
+- The column mapping is guessed from the header (names, labels and common aliases such as "Serial No", "Kind",
+  "Location") and can be changed column by column; the preview re-runs on each change. Delimiters (comma, semicolon,
+  tab) and a BOM are handled; quoting follows RFC 4180.
+- Rows match existing devices by serial, then MAC, then name. An update writes only cells that have a value (it never
+  blanks a field), merges tags, and sets type and status only when those columns are mapped. Rooms and racks are matched
+  by name; an unknown one is a warning and the device is left unplaced.
+- Only a missing name blocks a row. Bad cells (a price that isn't a number, a date it can't read) are reported and that
+  field is left empty. Apply reports every row's problems, including skipped rows.
+- The "Devices (CSV)" exporter writes exactly these columns, so an export edited in a spreadsheet re-imports.
+
+### Exporters and config generators
+
+- All exporters read one **export plan** built from the live plan (or the branch / moment on screen): VLANs, subnets
+  with gateway, DNS, NTP, domain, DHCP ranges and server, hosts with their addresses, interfaces, links, the policy
+  matrix, racks, services and SSIDs. Planned and active devices are included; spares and retired ones are not.
+- **Domain:** sites gained a DNS domain (default `lan` when empty) and subnets an optional per-subnet domain; every
+  generator also takes a domain option for one-off exports.
+- **DNS records** come from static and reservation addresses only (dynamic addresses change). Names are made DNS-safe
+  and unique; A and AAAA records share a name.
+- **Firewall rules** follow the plan's policy: established/related allowed, "limited" cells become per-port accepts,
+  then the cell's accept or drop, and a final drop between the plan's VLANs, because the plan's default between VLANs is
+  deny while RouterOS and others forward by default. OpenWrt zones for IoT, cameras, guest and DMZ reject input to the
+  router except DHCP and DNS. The interface to hang VLANs on (the MikroTik bridge, the OpenWrt bridge device, the OPNsense/pfSense parent
+  interface) is an option with a common default.
+- Generators write what the plan knows and say what they assume in a comment header. They are a starting point to
+  review, not something to paste into a live router blind; the page says so.
+- **Pi-hole:** v6 `pihole.toml` keys by default; v5's `custom.list` and `04-pihole-static-dhcp.conf` as an option.
+- **OPNsense / pfSense:** an XML fragment of VLANs, interfaces, DHCP static maps, Unbound host overrides and filter
+  rules to merge into a config backup; the two differ in the Unbound format, which is chosen by the variant option.
+- **NetBox:** one CSV per object type in import order (sites, manufacturers, roles, device types, racks, devices,
+  interfaces, VLANs, prefixes, IP addresses, cables) plus a README, with NetBox 4.0/4.1 headers. NetBox 4.2 moved MAC
+  addresses off interfaces; the README says which column to drop. Cables through patch panels are left out because
+  NetBox models those as front/rear ports, which the plan doesn't map one to one.
+- **Ansible:** YAML (or INI) with groups per type, VLAN, room and tag; `ansible_host` is the device's address in the plan.
+- **draw.io stays on the Map's export menu,** which has the laid-out positions; Import/Export offers Mermaid (the
+  logical view) for docs that render it. Markdown docs are one file plus, optionally, the wiki as `wiki/<slug>.md`.
+- Wi-Fi passphrases and device credentials are never stored, so no export can contain them.
+
+### Core Services
+
+- Services gained `provides` (DNS, DHCP, NTP, reverse proxy, VPN, sign-in). Subnets gained NTP servers, a DHCP server
+  (a device in the same site) and a DNS domain.
+- Who serves a subnet: an address on a device resolves to that device, or to a service on it marked with the role (so
+  "Pi-hole" rather than "pihole"). **A gateway address no device holds is assumed to be the first router or firewall**,
+  the same rule the map uses; DNS or NTP handed out at that address resolve the same way. DHCP is the chosen server,
+  else a DHCP service on a device in the subnet, else the gateway (and a DHCP service on it). Assumed answers are
+  labelled. A public address is "internet"; a private one not in the plan is "not in the plan".
+- "What breaks": every non-retired device in the subnets a provider serves (for DHCP, only clients with dynamic or
+  reserved addresses), and services that depend on a provider's service, transitively. Power comes from the host
+  device's outlet (UPS-backed or not).
+- New lint rules (57 in all): `core.dns-unknown` and `core.dns-blocked` (the policy stops the VLAN reaching its DNS
+  server on 53/udp; default deny between VLANs applies) are warnings, `core.provider-dynamic` (a provider on a dynamic
+  address) a warning, and `core.dhcp-missing` (a DHCP range nothing serves) info. A single DNS server is shown on the
+  page but isn't a lint finding: most homes have one.
+- **Naming:** Standards gained a pattern for new names (`{prefix}{room}-{n}` by default; tokens `{prefix}`, `{type}`,
+  `{room}`, `{floor}`, `{n}`, `{nn}`), and the device wizard has "Suggest a name". The suggestion is unique in the site
+  and follows the standard's case. The non-conforming check shipped in Phase 11.
+
+### Seed
+
+- The demo site's domain is `home.arpa`; services are marked (Pi-hole and Unbound DNS, Kea DHCP, OPNsense NTP,
+  Traefik reverse proxy, WireGuard VPN); guests get the firewall's resolver; every subnet's NTP is its gateway.
+- Two findings are planted: the DMZ is handed Pi-hole for DNS but the policy blocks it, and the IPv6 trusted subnet
+  lists a DNS address no device holds. The demo now has nineteen planted findings.
+
+### Deferred
+
+- Importing NetBox or Ansible files, and applying generated configs to a router over its API, are left to the
+  integrations of Phase 16.

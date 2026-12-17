@@ -72,6 +72,7 @@ export function seedDemo(db: Db): void {
       name: 'Home',
       address: '42 Example Lane',
       timezone: 'America/Chicago',
+      domain: 'home.arpa',
       notes: 'Demo site created on first run. Rename or delete it once you add your own.',
     });
     const siteId = site.id;
@@ -128,7 +129,10 @@ export function seedDemo(db: Db): void {
         cidr: `10.0.${t.vid}.0/24`,
         family: 4,
         gateway: `10.0.${t.vid}.1`,
-        dns: [`10.0.30.53`],
+        // Pi-hole for everyone except guests, who get the firewall's resolver. The DMZ is handed
+        // Pi-hole but the policy blocks it (a Core Services finding).
+        dns: t.vid === 60 ? ['10.0.60.1'] : [`10.0.30.53`],
+        ntp: [`10.0.${t.vid}.1`],
       }).id;
     }
     // IPv6 is being rolled out on the Servers VLAN first (ULA), so the readiness checklist has a mix.
@@ -731,22 +735,26 @@ export function seedDemo(db: Db): void {
       webUrl: 'https://10.0.10.1/',
       exposure: 'vlan',
       ports: [{ port: 443, protocol: 'tcp', label: 'Web UI' }],
+      provides: ['ntp'],
     });
     const unbound = svc('Unbound DNS', 'service', {
       hostDeviceId: fw.device.id,
       parentServiceId: opnsense,
       ports: [{ port: 53, protocol: 'udp' }],
+      provides: ['dns'],
     });
     const dhcp = svc('Kea DHCP', 'service', {
       hostDeviceId: fw.device.id,
       parentServiceId: opnsense,
       ports: [{ port: 67, protocol: 'udp' }],
+      provides: ['dhcp'],
     });
     const wireguard = svc('WireGuard', 'service', {
       hostDeviceId: fw.device.id,
       parentServiceId: opnsense,
       exposure: 'internet',
       ports: [{ port: 51820, protocol: 'udp', label: 'VPN' }],
+      provides: ['vpn'],
       notes: 'Remote access for phones and laptops.',
     });
     const piholeSvc = svc('Pi-hole', 'app', {
@@ -758,6 +766,7 @@ export function seedDemo(db: Db): void {
         { port: 53, protocol: 'tcp' },
         { port: 80, protocol: 'tcp', label: 'Admin' },
       ],
+      provides: ['dns'],
     });
     const pveOs = svc('Proxmox VE', 'os', {
       hostDeviceId: pve.device.id,
@@ -781,6 +790,7 @@ export function seedDemo(db: Db): void {
         { port: 80, protocol: 'tcp' },
       ],
       notes: 'Reverse proxy; port 443 forwarded from WAN.',
+      provides: ['reverse_proxy'],
     });
     const vaultwarden = svc('Vaultwarden', 'container', {
       parentServiceId: dockerVm,

@@ -4,6 +4,10 @@
  */
 import {
   Registry,
+  type ExporterCategory,
+  type ExporterOption,
+  type GeneratedFile,
+  type GeneratorOptions,
   type LintRef,
   type LintSeverity,
   type LiveEvent,
@@ -46,10 +50,17 @@ export interface EventHook extends RegistryEntry {
   handle: (events: LiveEvent[], ctx: { db: Db }) => void | Promise<void>;
 }
 
+/** An export or config generator on Connect › Import / Export. Its files are previewed before download. */
 export interface Exporter extends RegistryEntry {
   label: string;
-  mime: string;
-  run: (ctx: { db: Db; siteId: string }) => string | Promise<string>;
+  description: string;
+  category: ExporterCategory;
+  options: ExporterOption[];
+  run: (ctx: {
+    db: Db;
+    siteId: string;
+    options: GeneratorOptions;
+  }) => GeneratedFile[] | Promise<GeneratedFile[]>;
 }
 
 export interface Importer extends RegistryEntry {

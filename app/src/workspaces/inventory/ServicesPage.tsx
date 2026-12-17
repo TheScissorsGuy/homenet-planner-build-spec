@@ -5,6 +5,9 @@ import {
   EXPOSURE_LEVELS,
   EXPOSURE_LABELS,
   SERVICE_KINDS,
+  SERVICE_PROVIDES,
+  SERVICE_PROVIDES_LABELS,
+  type ServiceProvides,
   type Service,
   type ServicePort,
 } from '@homenet/shared';
@@ -15,7 +18,7 @@ import { useUrlState } from '@/lib/url-state';
 import { blankToNull, cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
-import { Input, Select, Textarea } from '@/components/ui/input';
+import { Checkbox, Input, Select, Textarea } from '@/components/ui/input';
 import { Badge, Card, Spinner } from '@/components/ui/misc';
 import {
   DeviceIcon,
@@ -49,6 +52,7 @@ interface FormState {
   exposure: string;
   ports: string;
   webUrl: string;
+  provides: ServiceProvides[];
   tags: string;
   notes: string;
 }
@@ -62,6 +66,7 @@ const toForm = (s?: Service): FormState => ({
   exposure: s?.exposure ?? 'lan',
   ports: s ? portsText(s.ports) : '',
   webUrl: s?.webUrl ?? '',
+  provides: s?.provides ?? [],
   tags: s?.tags.join(', ') ?? '',
   notes: s?.notes ?? '',
 });
@@ -99,6 +104,7 @@ function ServiceDialog({
     exposure: f.exposure,
     ports: parsePorts(f.ports),
     webUrl: blankToNull(f.webUrl),
+    provides: f.provides,
     tags: f.tags
       .split(',')
       .map((t) => t.trim())
@@ -240,6 +246,27 @@ function ServiceDialog({
               aria-label="Web UI URL"
             />
           </Field>
+          <Field
+            label="Provides"
+            className="sm:col-span-2"
+            hint="Core roles it serves for the network: shown in Core Services and used by the config generators."
+          >
+            <div className="flex flex-wrap gap-3 text-sm" data-testid="service-provides">
+              {SERVICE_PROVIDES.map((r) => (
+                <label key={r} className="flex items-center gap-1.5">
+                  <Checkbox
+                    checked={f.provides.includes(r)}
+                    onChange={(e) =>
+                      set({
+                        provides: e.target.checked ? [...f.provides, r] : f.provides.filter((x) => x !== r),
+                      })
+                    }
+                  />
+                  {SERVICE_PROVIDES_LABELS[r]}
+                </label>
+              ))}
+            </div>
+          </Field>
           <Field label="Tags" className="sm:col-span-2">
             <Input value={f.tags} onChange={(e) => set({ tags: e.target.value })} aria-label="Tags" />
           </Field>
@@ -340,6 +367,11 @@ function Tree({
               <span className="font-medium">{s.name}</span>
               {s.version ? <span className="text-xs text-muted">{s.version}</span> : null}
               <ExposureBadge exposure={s.exposure} />
+              {s.provides.map((r) => (
+                <Badge key={r} tone="accent">
+                  {SERVICE_PROVIDES_LABELS[r]}
+                </Badge>
+              ))}
               {s.ports.length ? (
                 <Mono className="hidden text-muted sm:inline">{portsText(s.ports)}</Mono>
               ) : null}
@@ -452,7 +484,7 @@ export default function ServicesPage() {
       <PageHeader
         title="Services"
         icon={Layers}
-        description="What runs where: OS, VMs, containers and apps, with their exposure and dependencies. Blast radius (what breaks if X dies) builds on this in a later phase."
+        description="What runs where: OS, VMs, containers and apps, with their exposure and dependencies. Mark what each one provides (DNS, DHCP …) to see what breaks if it stops in Network › Core Services."
         actions={
           app.can('editor') ? (
             <Button onClick={() => setUrl({ new: 1 }, false)}>

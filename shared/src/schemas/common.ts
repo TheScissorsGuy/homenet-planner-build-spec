@@ -8,6 +8,17 @@ export const zMac = z
   .trim()
   .regex(/^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$/, 'MAC must look like aa:bb:cc:dd:ee:ff')
   .transform((s) => s.toLowerCase().replace(/-/g, ':'));
+/** A DNS domain such as "lan" or "home.arpa" (empty → null). */
+export const zDomain = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(253)
+  .regex(
+    /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/,
+    'Domain: letters, digits, hyphens and dots',
+  )
+  .or(z.literal('').transform(() => null));
 export const zNullableStr = (max = 200) => z.string().trim().max(max).nullish();
 export const zNonNegInt = z.number().int().nonnegative();
 

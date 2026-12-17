@@ -12,6 +12,7 @@ import type {
   PortFace,
 } from './enums.js';
 import type { ServicePort } from './schemas/service.js';
+import type { ServiceProvides } from './coreservices.js';
 
 export interface Timestamps {
   createdAt: string;
@@ -23,6 +24,8 @@ export interface Site extends Timestamps {
   name: string;
   address: string | null;
   timezone: string | null;
+  /** Local DNS domain for exports and config generators (e.g. home.arpa). */
+  domain: string | null;
   notes: string | null;
 }
 
@@ -152,6 +155,8 @@ export interface Service extends Timestamps {
   ports: ServicePort[];
   exposure: Exposure;
   webUrl: string | null;
+  /** Core roles it provides (DNS, DHCP, NTP …), for Core Services and the generators. */
+  provides: ServiceProvides[];
   tags: string[];
   notes: string | null;
 }

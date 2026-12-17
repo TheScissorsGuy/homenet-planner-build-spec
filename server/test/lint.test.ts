@@ -33,12 +33,14 @@ function demo() {
 }
 
 describe('lint on the demo seed', () => {
-  it('finds exactly the seventeen planted problems', () => {
+  it('finds exactly the nineteen planted problems', () => {
     const { lint } = demo();
     const r = lint();
     expect(r.findings.map((f) => f.ruleId).sort()).toEqual([
       'cable.near-power',
       'cable.one-ended',
+      'core.dns-blocked',
+      'core.dns-unknown',
       'docs.contact-renewal',
       'iot.cloud-no-internet',
       'ip.static-in-pool',
@@ -55,7 +57,7 @@ describe('lint on the demo seed', () => {
       'wifi.channel-overlap',
       'wifi.ssid-vlan-missing',
     ]);
-    expect(r.counts).toMatchObject({ error: 1, warning: 13, info: 3 });
+    expect(r.counts).toMatchObject({ error: 1, warning: 15, info: 3 });
     expect(r.findings.find((f) => f.ruleId === 'standards.naming')!.message).toMatch(/^ISP modem: /);
     expect(r.findings.find((f) => f.ruleId === 'docs.contact-renewal')!.message).toMatch(
       /^FiberNet \(internet provider\) renews on \d{4}-\d{2}-\d{2}$/,

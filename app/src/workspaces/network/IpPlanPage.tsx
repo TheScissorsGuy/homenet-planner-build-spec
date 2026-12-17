@@ -23,7 +23,7 @@ import {
 } from '@homenet/shared';
 import { api, errorMessage } from '@/lib/api';
 import { useApp, useSiteId } from '@/lib/app-state';
-import { useIpv6, useSubnetDetail, useSubnets, useVlans } from '@/lib/queries';
+import { useDevices, useIpv6, useSubnetDetail, useSubnets, useVlans } from '@/lib/queries';
 import { useUrlState } from '@/lib/url-state';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -206,6 +206,8 @@ function SubnetPanel({ summary, onEdit }: { summary: SubnetSummary; onEdit: () =
             items={[
               ['Gateway', summary.gateway ? <Mono key="g">{summary.gateway}</Mono> : null],
               ['DNS', summary.dns.length ? <Mono key="d">{summary.dns.join(', ')}</Mono> : null],
+              ['NTP', summary.ntp.length ? <Mono key="t">{summary.ntp.join(', ')}</Mono> : null],
+              ['Domain', summary.domain ? <Mono key="dm">{summary.domain}</Mono> : null],
               ['Usable', summary.usable],
               ['Assigned', String(summary.assigned)],
               ['In DHCP pools', summary.pooled],
@@ -487,6 +489,10 @@ function SubnetDialog({ subnet, onClose }: { subnet: SubnetSummary | null; onClo
   const [vlanId, setVlanId] = useState(subnet?.vlanId ?? '');
   const [gateway, setGateway] = useState(subnet?.gateway ?? '');
   const [dns, setDns] = useState(subnet?.dns.join(', ') ?? '');
+  const [ntp, setNtp] = useState(subnet?.ntp.join(', ') ?? '');
+  const [dhcpServerId, setDhcpServerId] = useState(subnet?.dhcpServerId ?? '');
+  const [domain, setDomain] = useState(subnet?.domain ?? '');
+  const devices = useDevices(siteId);
   const [notes, setNotes] = useState(subnet?.notes ?? '');
   const parsed = parseCidr(cidr.trim());
   const info = parsed ? cidrInfo(parsed) : null;
@@ -500,6 +506,12 @@ function SubnetDialog({ subnet, onClose }: { subnet: SubnetSummary | null; onClo
         .split(/[\s,]+/)
         .map((x) => x.trim())
         .filter(Boolean),
+      ntp: ntp
+        .split(/[\s,]+/)
+        .map((x) => x.trim())
+        .filter(Boolean),
+      dhcpServerId: dhcpServerId || null,
+      domain: domain.trim() || null,
       notes: notes.trim() || null,
     };
     return subnet
@@ -568,6 +580,35 @@ function SubnetDialog({ subnet, onClose }: { subnet: SubnetSummary | null; onClo
           </Field>
           <Field label="DNS servers" htmlFor="sn-dns" hint="Comma-separated">
             <Input id="sn-dns" value={dns} onChange={(e) => setDns(e.target.value)} className="font-mono" />
+          </Field>
+          <Field label="NTP servers" htmlFor="sn-ntp" hint="Comma-separated; often the gateway">
+            <Input id="sn-ntp" value={ntp} onChange={(e) => setNtp(e.target.value)} className="font-mono" />
+          </Field>
+          <Field label="DHCP server" htmlFor="sn-dhcp" hint="Empty: the gateway is assumed">
+            <Select id="sn-dhcp" value={dhcpServerId} onChange={(e) => setDhcpServerId(e.target.value)}>
+              <option value="">— the gateway —</option>
+              {(devices.data ?? [])
+                .filter((d) => d.status !== 'retired')
+                .map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+            </Select>
+          </Field>
+          <Field
+            label="DNS domain"
+            htmlFor="sn-domain"
+            hint="Empty: the site's domain"
+            className="sm:col-span-2"
+          >
+            <Input
+              id="sn-domain"
+              value={domain}
+              placeholder="iot.home.arpa"
+              onChange={(e) => setDomain(e.target.value)}
+              className="font-mono"
+            />
           </Field>
           <Field label="Notes" htmlFor="sn-notes" className="sm:col-span-2">
             <Textarea id="sn-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />

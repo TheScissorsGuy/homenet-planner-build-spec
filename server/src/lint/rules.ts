@@ -39,8 +39,12 @@ import {
   spareState,
   type RackIssueCode,
   type VlanRole,
+  coreServices,
+  type CoreReport,
+  type CoreWarningCode,
 } from '@homenet/shared';
 import { floorLevels, runFacts } from '../core/cabling.js';
+import { coreInput } from '../core/exportplan.js';
 import { effectiveAccess, deviceVlans } from '../core/access.js';
 import { serverRegistries, type LintFindingInput, type LintRule } from '../core/registry.js';
 import type {
@@ -1363,6 +1367,76 @@ const docsRules: Rule[] = [
   },
 ];
 
+// ---------------------------------------------------------------- core services
+
+const coreCache = new WeakMap<SiteSnapshot, CoreReport>();
+const coreOf = (snap: SiteSnapshot): CoreReport => {
+  let r = coreCache.get(snap);
+  if (!r) coreCache.set(snap, (r = coreServices(coreInput(null, snap))));
+  return r;
+};
+
+const coreRule = (
+  id: string,
+  code: CoreWarningCode,
+  severity: 'warning' | 'info',
+  title: string,
+  description: string,
+  fixHint: string,
+): Rule => ({
+  id,
+  category: 'core',
+  title,
+  description,
+  run: (snap) =>
+    coreOf(snap).subnets.flatMap((sub) =>
+      sub.warnings
+        .filter((w) => w.code === code)
+        .map((w) => ({
+          severity,
+          message: `${sub.cidr}: ${w.message}`,
+          entity: { type: 'subnet', id: sub.id, label: sub.cidr },
+          keyParts: [w.message],
+          fixHint,
+        })),
+    ),
+});
+
+const coreRules: Rule[] = [
+  coreRule(
+    'core.dns-unknown',
+    'dns-unknown',
+    'warning',
+    'DNS server not in the plan',
+    'A subnet hands out a private DNS address that no device in the plan holds.',
+    "Assign the address to the DNS server (Network → IP Plan), or fix the subnet's DNS list.",
+  ),
+  coreRule(
+    'core.dns-blocked',
+    'dns-blocked',
+    'warning',
+    'Policy blocks DNS',
+    "The firewall policy doesn't let a VLAN reach the DNS server its subnet hands out (53/udp).",
+    "Allow 53/udp from this VLAN to the DNS server's VLAN on Network → VLANs & Policy.",
+  ),
+  coreRule(
+    'core.provider-dynamic',
+    'provider-dynamic',
+    'warning',
+    'Core service on a dynamic address',
+    'A gateway, DNS or DHCP server uses a dynamic address, but clients are told a fixed one.',
+    'Make its address static or a DHCP reservation.',
+  ),
+  coreRule(
+    'core.dhcp-missing',
+    'dhcp-missing',
+    'info',
+    'No DHCP server',
+    'A subnet has a DHCP range but no DHCP server or gateway in the plan.',
+    'Set the DHCP server on the subnet (Network → Core Services or IP Plan).',
+  ),
+];
+
 export const BUILTIN_RULES: Rule[] = [
   ...ipRules,
   ...subnetRules,
@@ -1376,6 +1450,7 @@ export const BUILTIN_RULES: Rule[] = [
   ...wifiRules,
   ...securityRules,
   ...docsRules,
+  ...coreRules,
 ];
 
 let registered = false;

@@ -513,6 +513,62 @@ export function checkName(name: string, type: DeviceType, naming: Standards['nam
   return issues;
 }
 
+export interface NameContext {
+  type: DeviceType;
+  room?: string | null;
+  floor?: string | null;
+}
+
+/** Default pattern when Standards leaves it empty. */
+export const DEFAULT_NAME_PATTERN = '{prefix}{room}-{n}';
+export const NAME_PATTERN_TOKENS = ['{prefix}', '{type}', '{room}', '{floor}', '{n}', '{nn}'] as const;
+
+/**
+ * A name for a new device from the naming pattern: {prefix} is the type's prefix (or the type
+ * itself followed by "-" when it has none), {room}/{floor} the location, {n}/{nn} the first number
+ * that makes the name unique. Empty tokens drop out with their separator.
+ */
+export function suggestName(naming: Standards['naming'], ctx: NameContext, taken: Iterable<string>): string {
+  const used = new Set([...taken].map((n) => n.toLowerCase()));
+  const word = (s: string | null | undefined) => (s ? toCase(s, 'kebab') : '');
+  const typeWord = word(DEVICE_TYPE_LABELS[ctx.type]);
+  const prefix = naming.prefixes[ctx.type] ?? `${typeWord}-`;
+  const pattern = naming.pattern?.trim() || DEFAULT_NAME_PATTERN;
+  const hasNumber = /\{nn?\}/.test(pattern);
+  const render = (n: number) => {
+    let out = pattern
+      .replace(/\{prefix\}/g, prefix)
+      .replace(/\{type\}/g, typeWord)
+      .replace(/\{room\}/g, word(ctx.room))
+      .replace(/\{floor\}/g, word(ctx.floor))
+      .replace(/\{nn\}/g, String(n).padStart(2, '0'))
+      .replace(/\{n\}/g, String(n));
+    // Collapse separators left behind by empty tokens.
+    out = out.replace(/([-_.])[-_.]+/g, '$1').replace(/^[-_.]+|[-_.]+$/g, '');
+    if (naming.case !== 'any') {
+      const keepPrefix = naming.prefixes[ctx.type];
+      const cased = toCase(out, naming.case);
+      out =
+        keepPrefix && out.startsWith(keepPrefix)
+          ? keepPrefix + toCase(out.slice(keepPrefix.length), naming.case)
+          : cased;
+    }
+    return out || typeWord;
+  };
+  if (!hasNumber) {
+    const base = render(1);
+    if (!used.has(base.toLowerCase())) return base;
+    for (let n = 2; ; n++) {
+      const v = `${base}${naming.case === 'snake' ? '_' : '-'}${n}`;
+      if (!used.has(v.toLowerCase())) return v;
+    }
+  }
+  for (let n = 1; ; n++) {
+    const v = render(n);
+    if (!used.has(v.toLowerCase())) return v;
+  }
+}
+
 const NAME_CASE_LABELS_SHORT: Record<NameCase, string> = {
   kebab: 'lowercase-with-dashes',
   snake: 'lowercase_with_underscores',

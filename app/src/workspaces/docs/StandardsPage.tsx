@@ -8,6 +8,8 @@ import { Link } from '@tanstack/react-router';
 import { Plus, Ruler, Save, Trash2 } from 'lucide-react';
 import {
   DEFAULT_LEGEND,
+  DEFAULT_NAME_PATTERN,
+  NAME_PATTERN_TOKENS,
   DEVICE_TYPES,
   DEVICE_TYPE_LABELS,
   NAME_CASES,
@@ -123,6 +125,20 @@ function Editor({ initial }: { initial: Standards }) {
                   </option>
                 ))}
               </Select>
+            </Field>
+            <Field
+              label="Pattern for new names"
+              htmlFor="std-pattern"
+              hint={`Used by "Suggest a name" when adding a device. Tokens: ${NAME_PATTERN_TOKENS.join(' ')}. Empty: ${DEFAULT_NAME_PATTERN}.`}
+            >
+              <Input
+                id="std-pattern"
+                disabled={!editable}
+                value={naming.pattern}
+                placeholder={DEFAULT_NAME_PATTERN}
+                className="font-mono"
+                onChange={(e) => setNaming({ pattern: e.target.value })}
+              />
             </Field>
             <Field
               label="Required prefix by type"

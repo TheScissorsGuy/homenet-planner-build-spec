@@ -36,6 +36,11 @@ export const subnets = sqliteTable(
     family: integer().notNull().default(4),
     gateway: text(),
     dns: json<string[]>().notNull().default([]),
+    ntp: json<string[]>().notNull().default([]),
+    /** Device serving DHCP here; null = the gateway when the subnet has a range. */
+    dhcpServerId: text().references(() => devices.id, { onDelete: 'set null' }),
+    /** Search domain when it differs from the site's. */
+    domain: text(),
     notes: text(),
     ...timestamps,
   },

@@ -105,12 +105,13 @@ test('phase 2 network: IP plan, policy matrix, faceplate VLANs, issues', async (
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/overview/);
 
-  // The seeded plan has exactly seventeen planted findings (four network/cabling, five from Phase 7's
+  // The seeded plan has exactly nineteen planted findings (four network/cabling, five from Phase 7's
   // racks, power, spares and lifecycle, two from Phase 8's Wi-Fi, four from Phase 9's security, two from
-  // Phase 11's contract renewal and naming standard), shown on Overview → Issues.
+  // Phase 11's contract renewal and naming standard, two from Phase 12's Core Services), shown on
+  // Overview → Issues.
   await page.goto('/overview/issues');
   const findings = page.getByTestId('lint-findings').locator(':scope > li');
-  await expect(findings).toHaveCount(17);
+  await expect(findings).toHaveCount(19);
   await expect(findings.filter({ hasText: 'tagged VLANs differ' })).toHaveCount(1);
 
   // IP Plan: pick the Servers subnet and assign its next free address.
@@ -152,13 +153,13 @@ test('phase 2 network: IP plan, policy matrix, faceplate VLANs, issues', async (
   await expect(page.getByRole('dialog')).toBeHidden();
 
   await page.goto('/overview/issues');
-  await expect(findings).toHaveCount(15);
+  await expect(findings).toHaveCount(17);
   await expect(findings.filter({ hasText: 'tagged VLANs differ' })).toHaveCount(0);
   // Suppress one; it drops off the list and shows under "suppressed".
   await findings.filter({ hasText: 'DHCP pool' }).getByRole('button', { name: 'Suppress' }).click();
-  await expect(findings).toHaveCount(14);
+  await expect(findings).toHaveCount(16);
   await page.getByLabel(/Show suppressed/).check();
-  await expect(findings).toHaveCount(15);
+  await expect(findings).toHaveCount(17);
 
   // The device Access tab explains the TV's scheduled internet.
   await page.goto('/inventory/devices');
@@ -1004,6 +1005,99 @@ test('phase 11 docs: wiki links and backlinks, journal, contacts, standards, Bib
   await expect(page.locator('#print-paper')).toHaveValue('tape');
   const rack = await pdfFrom(() => page.getByTestId('print-go').click());
   expect(rack.subarray(0, 5).toString()).toBe('%PDF-');
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});
+
+test('phase 12 import/export: core services, config generators, backup and restore, nmap/leases, CSV, name suggestion', async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  const foreign = trackForeignRequests(page, new URL(baseURL!).origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+  const download = async (click: () => Promise<void>) => {
+    const dl = page.waitForEvent('download');
+    await click();
+    const d = await dl;
+    return { name: d.suggestedFilename(), path: (await d.path())! };
+  };
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  // Core Services: Pi-hole answers DNS for most subnets, isn't on a UPS, and much depends on it.
+  await page.goto('/network/core-services');
+  const pihole = page.getByTestId('core-provider').filter({ hasText: 'Pi-hole' });
+  await expect(pihole).toContainText('DNS');
+  await expect(pihole).toContainText('no UPS');
+  await pihole.getByRole('button', { name: 'What breaks' }).click();
+  await expect(page.getByTestId('core-breaks')).toContainText('If Pi-hole stops');
+  await expect(page.getByTestId('core-subnets')).toContainText(
+    'The policy blocks this VLAN from reaching its DNS server',
+  );
+
+  // Config generators: preview, change an option, download one file and a zip.
+  await page.goto('/connect/import-export');
+  await page.getByTestId('exporter-dnsmasq').click();
+  await expect(page.getByTestId('export-preview')).toContainText('domain=home.arpa');
+  await page.getByTestId('export-opt-domain').fill('lab.test');
+  await page.getByTestId('export-opt-domain').press('Enter');
+  await expect(page.getByTestId('export-preview')).toContainText('domain=lab.test');
+  expect((await download(() => page.getByTestId('export-download').click())).name).toBe(
+    'homenet-dnsmasq.conf',
+  );
+  await page.getByTestId('exporter-netbox').click();
+  await expect(page.getByTestId('export-file-tab').first()).toBeVisible();
+  expect(await page.getByTestId('export-file-tab').count()).toBeGreaterThan(5);
+  expect((await download(() => page.getByTestId('export-download').click())).name).toBe('netbox.zip');
+
+  // Backup, then restore it: it comes back beside the original as a copy.
+  await page.getByTestId('io-tab-backup').click();
+  const backup = await download(() => page.getByTestId('backup-download').click());
+  expect(backup.name).toMatch(/^homenet-Home-\d{4}-\d\d-\d\d\.json$/);
+  await page.getByTestId('restore-file').setInputFiles(backup.path);
+  await expect(page.getByTestId('restore-summary')).toContainText('Home (restored)');
+  await page.getByTestId('restore-apply').click();
+  await expect(page.getByTestId('restore-result')).toContainText('Restored Home (restored)');
+
+  // DHCP leases: one new host to create, one known camera matched by MAC.
+  await page.getByTestId('io-tab-discovery').click();
+  await page.getByTestId('discovery-text').fill('1767225600 de:ad:be:ef:12:34 10.0.40.240 garage-sensor *\n');
+  await page.getByTestId('discovery-preview').click();
+  await expect(page.getByTestId('discovery-row')).toHaveCount(1);
+  await expect(page.getByTestId('discovery-format')).toHaveText('dnsmasq leases');
+  await page.getByTestId('discovery-apply').click();
+  await expect(page.getByTestId('discovery-result')).toContainText('1 created');
+
+  // CSV: the columns are guessed; a row with no name is reported, the rest import.
+  await page.getByTestId('io-tab-csv').click();
+  await page.getByTestId('csv-file').setInputFiles({
+    name: 'assets.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('Device Name,Kind,Serial No,Price\nups-garage,UPS,SN-E2E-1,$129.00\n,Server,,\n'),
+  });
+  await expect(page.getByTestId('csv-mapping').locator('select').first()).toHaveValue('name');
+  await expect(page.getByTestId('csv-rows')).toContainText('no name');
+  await page.getByTestId('csv-apply').click();
+  await expect(page.getByTestId('csv-result')).toContainText('1 created');
+  await expect(page.getByTestId('csv-result')).toContainText('Line 3: no name');
+
+  // The new devices are in the inventory.
+  await page.goto('/inventory/devices');
+  await expect(page.getByRole('link', { name: 'garage-sensor', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'ups-garage', exact: true })).toBeVisible();
+
+  // Add-device wizard: suggest a name from the naming standard.
+  await page.getByRole('button', { name: /Add device/ }).click();
+  await page.getByRole('option', { name: 'Camera', exact: true }).click();
+  await page.getByTestId('suggest-name').click();
+  await expect(page.locator('#dev-name')).toHaveValue(/^cam-\d+$/);
 
   expect(foreign, 'requests left the app origin').toEqual([]);
   expect(consoleErrors, 'console errors').toEqual([]);

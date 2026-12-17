@@ -11,7 +11,7 @@ import {
 } from '../enums.js';
 import { normalizeCidr, normalizeIp, parseCidr } from '../ipam.js';
 import { MAP_VIEWS } from '../map.js';
-import { zId, zNullableStr, toPatch } from './common.js';
+import { zDomain, zId, zNullableStr, toPatch } from './common.js';
 
 /** An IP address, stored in canonical form (IPv6 compressed and lowercase). */
 export const zIpAddress = z
@@ -73,6 +73,12 @@ const subnetFields = {
   cidr: zCidr,
   gateway: zIpAddress.nullish().or(z.literal('').transform(() => null)),
   dns: z.array(zIpAddress).max(8).default([]),
+  /** NTP servers handed out on this subnet (addresses). */
+  ntp: z.array(zIpAddress).max(8).default([]),
+  /** The device that serves DHCP here; empty = the gateway, if the subnet has a range. */
+  dhcpServerId: zId.nullish(),
+  /** Search domain for this subnet when it differs from the site's. */
+  domain: zDomain.nullish(),
   notes: zNullableStr(2000),
 };
 export const zSubnetCreate = z.object({ siteId: zId, ...subnetFields });

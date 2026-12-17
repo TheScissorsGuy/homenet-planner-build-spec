@@ -7,6 +7,8 @@ export const sites = sqliteTable('sites', {
   name: text().notNull(),
   address: text(),
   timezone: text(),
+  /** Local DNS domain ("lan", "home.arpa"); null = "lan". */
+  domain: text(),
   notes: text(),
   ...timestamps,
 });

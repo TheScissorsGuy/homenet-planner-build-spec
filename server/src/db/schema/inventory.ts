@@ -172,6 +172,8 @@ export const services = sqliteTable(
     version: text(),
     ports: json<ServicePort[]>().notNull().default([]),
     exposure: text().notNull().default('lan'),
+    /** Core roles it serves (dns, dhcp, ntp, reverse_proxy …) for Core Services. */
+    provides: json<string[]>().notNull().default([]),
     webUrl: text(),
     tags: tags(),
     notes: text(),

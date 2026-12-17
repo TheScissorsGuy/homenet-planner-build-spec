@@ -478,48 +478,9 @@ export async function securityRoutes(app: FastifyInstance): Promise<void> {
     const { siteId, source, sightings } = req.body;
     if (!app.db.select({ id: s.sites.id }).from(s.sites).where(eq(s.sites.id, siteId)).get())
       throw notFound('site', siteId);
-    const now = new Date().toISOString();
     let added = 0;
     const alerts = mutate(app.db, { actor: req.actor }, (m) => {
-      for (const x of sightings) {
-        const cur = m.tx
-          .select()
-          .from(s.macSightings)
-          .where(and(eq(s.macSightings.siteId, siteId), eq(s.macSightings.mac, x.mac)))
-          .get();
-        if (cur)
-          m.tx
-            .update(s.macSightings)
-            .set({
-              ip: x.ip ?? cur.ip,
-              hostname: x.hostname ?? cur.hostname,
-              source,
-              lastSeen: now,
-              seenCount: cur.seenCount + 1,
-              updatedAt: now,
-            })
-            .where(eq(s.macSightings.id, cur.id))
-            .run();
-        else {
-          added++;
-          m.tx
-            .insert(s.macSightings)
-            .values({
-              id: uuidv7(),
-              siteId,
-              mac: x.mac,
-              ip: x.ip ?? null,
-              hostname: x.hostname ?? null,
-              source,
-              firstSeen: now,
-              lastSeen: now,
-              createdAt: now,
-              updatedAt: now,
-            })
-            .run();
-        }
-      }
-      m.events.push({ type: 'entity', entityType: 'mac_sighting', entityId: siteId, op: 'update', siteId });
+      added = recordSightings(m, siteId, source, sightings);
       return syncMacAlerts(m, siteId);
     });
     const views = macViews(app.db, siteId);
@@ -621,4 +582,58 @@ export async function securityRoutes(app: FastifyInstance): Promise<void> {
       return next;
     },
   );
+}
+
+/**
+ * Record MACs seen on the network: new ones are added, known ones get their IP, host name and
+ * last-seen updated. Returns how many were new. The caller syncs MAC alerts afterwards.
+ */
+export function recordSightings(
+  m: Mutator,
+  siteId: string,
+  source: string,
+  sightings: ReadonlyArray<{ mac: string; ip?: string | null; hostname?: string | null }>,
+): number {
+  const now = new Date().toISOString();
+  let added = 0;
+  for (const x of sightings) {
+    const cur = m.tx
+      .select()
+      .from(s.macSightings)
+      .where(and(eq(s.macSightings.siteId, siteId), eq(s.macSightings.mac, x.mac)))
+      .get();
+    if (cur)
+      m.tx
+        .update(s.macSightings)
+        .set({
+          ip: x.ip ?? cur.ip,
+          hostname: x.hostname ?? cur.hostname,
+          source,
+          lastSeen: now,
+          seenCount: cur.seenCount + 1,
+          updatedAt: now,
+        })
+        .where(eq(s.macSightings.id, cur.id))
+        .run();
+    else {
+      added++;
+      m.tx
+        .insert(s.macSightings)
+        .values({
+          id: uuidv7(),
+          siteId,
+          mac: x.mac,
+          ip: x.ip ?? null,
+          hostname: x.hostname ?? null,
+          source,
+          firstSeen: now,
+          lastSeen: now,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .run();
+    }
+  }
+  m.events.push({ type: 'entity', entityType: 'mac_sighting', entityId: siteId, op: 'update', siteId });
+  return added;
 }

@@ -49,9 +49,13 @@ function siteSubnets(m: Mutator | { tx: Db }, siteId: string): SubnetRow[] {
 function checkSubnet(
   m: Mutator,
   siteId: string,
-  d: { cidr: string; gateway?: string | null; vlanId?: string | null },
+  d: { cidr: string; gateway?: string | null; vlanId?: string | null; dhcpServerId?: string | null },
   exceptId?: string,
 ) {
+  if (d.dhcpServerId) {
+    const dev = m.require<{ siteId: string }>('device', d.dhcpServerId);
+    if (dev.siteId !== siteId) throw badRequest('That DHCP server belongs to a different site');
+  }
   if (d.vlanId) {
     const v = m.require<{ siteId: string }>('vlan', d.vlanId);
     if (v.siteId !== siteId) throw badRequest('That VLAN belongs to a different site');
@@ -84,7 +88,7 @@ function checkRange(m: Mutator, subnetId: string, start: string, end: string, ex
   if (clash) throw conflict(`Overlaps the pool ${clash.start}–${clash.end}`);
 }
 
-interface IpInput {
+export interface IpInput {
   siteId: string;
   address: string;
   subnetId?: string | null;
@@ -93,7 +97,7 @@ interface IpInput {
 }
 
 /** Validate an assignment and fill in subnetId/deviceId where they can be derived. */
-function resolveIp(
+export function resolveIp(
   m: Mutator,
   d: IpInput,
   exceptId?: string,

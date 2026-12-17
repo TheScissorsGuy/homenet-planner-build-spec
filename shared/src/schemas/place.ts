@@ -1,11 +1,13 @@
 import { z } from 'zod';
 import { ROOM_KINDS } from '../enums.js';
-import { zId, zNullableStr, toPatch } from './common.js';
+import { zDomain, zId, zNullableStr, toPatch } from './common.js';
 
 export const zSiteCreate = z.object({
   name: z.string().trim().min(1).max(80),
   address: zNullableStr(200),
   timezone: zNullableStr(60),
+  /** Local DNS domain used by Core Services and the config generators ("lan", "home.arpa"). */
+  domain: zDomain.nullish(),
   notes: zNullableStr(5000),
 });
 export const zSiteUpdate = toPatch(zSiteCreate);

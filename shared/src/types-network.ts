@@ -39,6 +39,11 @@ export interface Subnet extends Timestamps {
   family: number;
   gateway: string | null;
   dns: string[];
+  ntp: string[];
+  /** The device that serves DHCP here; when empty, Core Services assumes the gateway. */
+  dhcpServerId: string | null;
+  /** DNS domain for this subnet's hosts; the site's domain when empty. */
+  domain: string | null;
   notes: string | null;
 }
 

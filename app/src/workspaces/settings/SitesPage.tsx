@@ -25,11 +25,15 @@ function InlineText({
   onSave,
   label,
   className,
+  allowEmpty = false,
+  placeholder,
 }: {
   value: string;
   onSave: (v: string) => void;
   label: string;
   className?: string;
+  allowEmpty?: boolean;
+  placeholder?: string;
 }) {
   const [v, setV] = useState(value);
   return (
@@ -38,7 +42,8 @@ function InlineText({
       value={v}
       className={className ?? 'h-8'}
       onChange={(e) => setV(e.target.value)}
-      onBlur={() => v.trim() && v !== value && onSave(v.trim())}
+      placeholder={placeholder}
+      onBlur={() => (v.trim() || allowEmpty) && v.trim() !== value && onSave(v.trim())}
       onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
     />
   );
@@ -101,6 +106,23 @@ export default function SitesPage() {
                     />
                   ) : (
                     s.name
+                  )}
+                </Td>
+                <Td
+                  className="min-w-48"
+                  title="Local DNS domain, used by the exporters and config generators"
+                >
+                  {canEdit ? (
+                    <InlineText
+                      label="DNS domain"
+                      value={s.domain ?? ''}
+                      placeholder="DNS domain (lan)"
+                      allowEmpty
+                      className="h-8 font-mono"
+                      onSave={(domain) => run(() => api.patch(`/sites/${s.id}`, { domain: domain || null }))}
+                    />
+                  ) : (
+                    <span className="font-mono">{s.domain ?? ''}</span>
                   )}
                 </Td>
                 <Td>

@@ -42,6 +42,8 @@ import {
   LifeBuoy,
   Tags,
   Contact,
+  Workflow,
+  ArrowLeftRight,
 } from 'lucide-react';
 import { registries, type PageDef } from '@/lib/registry';
 
@@ -78,6 +80,8 @@ const JournalPage = lazy(() => import('./docs/JournalPage'));
 const BiblePage = lazy(() => import('./docs/BiblePage'));
 const LabelsPage = lazy(() => import('./docs/LabelsPage'));
 const ContactsPage = lazy(() => import('./docs/ContactsPage'));
+const CoreServicesPage = lazy(() => import('./network/CoreServicesPage'));
+const ImportExportPage = lazy(() => import('./connect/ImportExportPage'));
 const StandardsPage = lazy(() => import('./docs/StandardsPage'));
 
 let done = false;
@@ -296,7 +300,12 @@ export function registerBuiltins(): void {
     'network',
     'core-services',
     'Core Services',
-    { phase: 12, description: 'DNS/NTP/DHCP dependency map and hostname conventions.' },
+    {
+      component: CoreServicesPage,
+      icon: Workflow,
+      description: 'Who serves DNS, DHCP, NTP and routing, what they run on, and what breaks if they stop.',
+      keywords: ['dns', 'dhcp', 'ntp', 'gateway', 'resolver', 'pihole', 'dependencies', 'reverse proxy'],
+    },
     50,
   );
 
@@ -535,7 +544,31 @@ export function registerBuiltins(): void {
   );
 
   page('connect', 'integrations', 'Integrations', { phase: 16 }, 10);
-  page('connect', 'import-export', 'Import / Export', { phase: 12 }, 20);
+  page(
+    'connect',
+    'import-export',
+    'Import / Export',
+    {
+      component: ImportExportPage,
+      icon: ArrowLeftRight,
+      description:
+        'Backups, config generators (dnsmasq, Pi-hole, MikroTik, OpenWrt, OPNsense), nmap, leases and CSV.',
+      keywords: [
+        'backup',
+        'restore',
+        'export',
+        'import',
+        'csv',
+        'nmap',
+        'dhcp',
+        'leases',
+        'ansible',
+        'netbox',
+        'config',
+      ],
+    },
+    20,
+  );
   page('connect', 'agents', 'Agents', { phase: 14 }, 30);
   page('connect', 'extensions', 'Extensions', { phase: 13 }, 40);
   page(

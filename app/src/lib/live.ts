@@ -7,7 +7,9 @@ import type { QueryClient } from '@tanstack/react-query';
 import { MAIN_BRANCH, type LiveEvent } from '@homenet/shared';
 import { planContext } from './api';
 
-const NET = ['vlans', 'subnets', 'subnet', 'ips', 'policy', 'access', 'faceplate', 'ipv6', 'map'];
+// Core Services reads devices, services, subnets, addresses, policy and power (UPS outlets).
+const CORE = 'core-services';
+const NET = ['vlans', 'subnets', 'subnet', 'ips', 'policy', 'access', 'faceplate', 'ipv6', 'map', CORE];
 // Build reports read racks, VLANs and (for upgrade builds) owned devices, so those refresh them too.
 const BUILD = ['builds', 'build-report'];
 // Cable lengths depend on floors, rooms, racks and device positions, so those refresh the plan.
@@ -19,7 +21,7 @@ const WIFI = 'wifi';
 // Security scores read devices, VLANs, policy, services, exposures, certificates and firmware.
 const SEC = 'security';
 const KEYS_BY_ENTITY: Record<string, string[]> = {
-  site: ['sites'],
+  site: ['sites', CORE],
   floor: ['floors', 'map', PLAN, WIFI],
   room: ['rooms', 'map', PLAN, WIFI],
   rack: ['racks', 'device', 'map', 'build-report', PLAN, OPS],
@@ -27,15 +29,15 @@ const KEYS_BY_ENTITY: Record<string, string[]> = {
   interface: ['device', ...NET, 'build-report', PLAN, OPS, WIFI, SEC],
   link: ['device', 'links', ...NET, PLAN, OPS],
   ip_assignment: ['device', ...NET, OPS],
-  outlet: ['device', PLAN, OPS],
+  outlet: ['device', PLAN, OPS, CORE],
   iot_details: ['device', 'access', 'map', 'build-report', PLAN, SEC],
-  service: ['services', 'device', SEC],
-  service_dep: ['service-deps', 'device'],
+  service: ['services', 'device', SEC, CORE],
+  service_dep: ['service-deps', 'device', CORE],
   vlan: [...NET, 'build-report', OPS, WIFI, SEC],
   subnet: [...NET, OPS],
   dhcp_range: NET,
-  firewall_policy: ['policy', 'access', 'map', SEC],
-  policy_exception: ['policy', 'access', 'map', SEC],
+  firewall_policy: ['policy', 'access', 'map', SEC, CORE],
+  policy_exception: ['policy', 'access', 'map', SEC, CORE],
   access_profile: ['access', 'policy'],
   schedule: ['policy', 'access'],
   user: ['users'],
@@ -56,7 +58,7 @@ const KEYS_BY_ENTITY: Record<string, string[]> = {
   attachment: ['project', 'attachments'],
   spare: ['project', OPS],
   rack_item: [OPS, 'racks'],
-  ups: [OPS],
+  ups: [OPS, CORE],
   pdu: [OPS],
   wall: [PLAN, WIFI],
   opening: [PLAN, WIFI],

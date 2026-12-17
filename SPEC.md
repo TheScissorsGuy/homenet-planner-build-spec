@@ -199,6 +199,7 @@ Each project is a full page:
 - **DNS/NTP/DHCP dependency map:** which devices and services rely on your Pi-hole, DHCP server, NTP source, reverse proxy and so on, showing what silently breaks if one goes down
 - **Hostname conventions:** define naming patterns per type or location. The app suggests names for new devices and flags non-conforming ones.
 - Config generators (dnsmasq, Pi-hole, hosts file, MikroTik, OpenWrt, OPNsense/pfSense) live under Connect → Import/Export
+- *(Phase 12 ships all of 7.5. Services are marked with the roles they provide (DNS, DHCP, NTP, reverse proxy, VPN, sign-in); subnets gained NTP servers, a DHCP server and a DNS domain, and sites a DNS domain. A gateway address no device holds is taken to be the first router or firewall, and DHCP falls back to the gateway; both are shown as "assumed". Four lint rules cover unknown or blocked DNS, providers on dynamic addresses and DHCP ranges nobody serves. Naming checks shipped in Phase 11; Phase 12 adds the pattern for new names and "Suggest a name" in the device wizard. See DECISIONS.md.)*
 
 ---
 
@@ -248,7 +249,7 @@ Each project is a full page:
 ## 10. Cross-cutting features
 
 ### 10.1 Linting / validation engine
-A modular rules engine that runs on save. Results appear on the Overview, inline next to the problem, and in the build compatibility panel. It includes every check mentioned in this spec (IP conflicts, VLAN/trunk consistency, PoE, rack, IoT placement, cloud-dependency vs VLAN, orphaned objects, missing UPS, duplicate MAC/hostname, naming conventions, cable limits, expiring certificates). Extensions can add rules. *(Phase 2 ships the network, inventory, PoE, rack, IoT, power, cable and policy rules; naming conventions arrive with Core Services in Phase 12, certificate expiry with Security in Phase 9, and the build compatibility panel with the Part Picker in Phase 4, which runs its own compatibility rule registry over a build rather than the plan.)*
+A modular rules engine that runs on save. Results appear on the Overview, inline next to the problem, and in the build compatibility panel. It includes every check mentioned in this spec (IP conflicts, VLAN/trunk consistency, PoE, rack, IoT placement, cloud-dependency vs VLAN, orphaned objects, missing UPS, duplicate MAC/hostname, naming conventions, cable limits, expiring certificates). Extensions can add rules. *(Phase 2 ships the network, inventory, PoE, rack, IoT, power, cable and policy rules; naming conventions arrived with Standards in Phase 11 (and Core Services' DNS/DHCP rules in Phase 12), certificate expiry with Security in Phase 9, and the build compatibility panel with the Part Picker in Phase 4, which runs its own compatibility rule registry over a build rather than the plan.)*
 
 ### 10.2 Plan branches & migration planner
 - Git-style branches of the whole plan: create, edit, **diff** against main (devices, IPs, VLANs, links, rules) and **merge** (resolving conflicts if needed). Projects can own a branch.
@@ -312,6 +313,7 @@ A modular rules engine that runs on save. Results appear on the Overview, inline
 - JSON full backup/restore, CSV with column mapping, nmap XML, DHCP lease files
 - Exporters: Ansible inventory, NetBox-compatible export, draw.io/Mermaid, Markdown documentation, and config generators (dnsmasq, Pi-hole, hosts, MikroTik, OpenWrt, OPNsense/pfSense)
 - Everything is previewed before you download or apply it
+- *(Phase 12 ships all of 13.2. Restore always adds a site (with new ids when it already exists) instead of replacing one. draw.io stays on the Map's export menu, which has the layout; Import/Export has Mermaid. The NetBox export is CSV for NetBox 4's bulk import, one file per object type in import order. Generated configs assume the plan's default-deny between VLANs and are meant to be reviewed, not pasted blind. See DECISIONS.md.)*
 
 ### 13.3 Agents: see §15
 

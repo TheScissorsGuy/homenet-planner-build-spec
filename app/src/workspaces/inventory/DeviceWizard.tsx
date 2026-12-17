@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Wand2 } from 'lucide-react';
 import { DEVICE_TYPES, PASSIVE_DEVICE_TYPES, type Device, type DeviceType } from '@homenet/shared';
 import { api, errorMessage } from '@/lib/api';
 import { useApp } from '@/lib/app-state';
@@ -38,6 +38,16 @@ export function DeviceWizard({ open, onOpenChange }: { open: boolean; onOpenChan
     () =>
       api.post<Device>('/devices', { siteId: app.site!.id, ...toPayload(f), interfaces: buildPorts(ports) }),
     [['devices'], ['overview']],
+  );
+
+  // A name from the naming standard's pattern, unique in the site (Docs › Standards).
+  const suggest = useApiMutation(() =>
+    api.get<{ name: string }>('/naming/suggest', {
+      siteId: app.site!.id,
+      type: f.type,
+      roomId: f.roomId || undefined,
+      rackId: f.rackId || undefined,
+    }),
   );
 
   const reset = () => {
@@ -146,7 +156,26 @@ export function DeviceWizard({ open, onOpenChange }: { open: boolean; onOpenChan
             ))}
           </div>
         ) : null}
-        {step === 1 ? <IdentityFields f={f} set={set} /> : null}
+        {step === 1 ? (
+          <IdentityFields
+            f={f}
+            set={set}
+            nameAction={
+              <Button
+                type="button"
+                variant="secondary"
+                size="icon"
+                title="Suggest a name from the naming standard"
+                aria-label="Suggest a name"
+                data-testid="suggest-name"
+                disabled={suggest.isPending}
+                onClick={() => suggest.mutate(undefined, { onSuccess: (r) => set({ name: r.name }) })}
+              >
+                <Wand2 />
+              </Button>
+            }
+          />
+        ) : null}
         {step === 2 ? <LocationFields f={f} set={set} /> : null}
         {step === 3 ? (
           <>

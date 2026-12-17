@@ -3,12 +3,12 @@
 A self-hosted, local-first app to **design, build, document, secure and run** a home network.
 Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no outbound calls at runtime.
 
-> **Status: Phase 11 (Docs) of 17.** Working today: app shell with every workspace, global search, sites, floors,
+> **Status: Phase 12 (Import/Export) of 17.** Working today: app shell with every workspace, global search, sites, floors,
 > rooms and racks, devices (wizard, ports and cabling, clone, move with impact preview, decommission), services
 > (nested host tree, dependencies, exposure), audit log and history, and local accounts with roles. Phase 2 adds IPAM
 > (subnets, address grids, DHCP pools, next free IP, calculator, carving planner, IPv6 readiness), VLANs with a starter
 > template, the VLAN×VLAN policy matrix with per-device exceptions and schedules, effective access per device, switch
-> port faceplates with bulk VLAN edits, and a plan linter (53 rules as of Phase 11) shown on Overview → Issues, the dashboard and device
+> port faceplates with bulk VLAN edits, and a plan linter (57 rules as of Phase 12) shown on Overview → Issues, the dashboard and device
 > pages. Phase 3 adds the network map: top-down, physical, logical L2/L3 and IoT mesh views with ELK auto-layout, saved
 > manual positions, collapsible containers, filters, Issues and Path overlays, and SVG/PNG/draw.io/Mermaid export plus
 > large-format printing. Phase 4 adds the component catalog (22 categories with typed specs, a seed pack of generic
@@ -54,7 +54,15 @@ Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no ou
 > built from the plan on every download), label sheets for common Avery sizes (asset labels with a QR code to the device
 > page, cable labels for both ends, patch panel labels, guest Wi-Fi cards), and print presets (Letter, A4, Tabloid, A3,
 > poster, tape-to-the-rack) with a title block, date, plan revision and legend for the map, floor plan, rack and Part
-> Picker report. PDFs are made on the server with pdfkit and a bundled font. Later pages are stubs that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and
+> Picker report. PDFs are made on the server with pdfkit and a bundled font. Phase 12 adds Import / Export: a full JSON
+> backup of one site or all (with uploaded files) and a restore that always adds the site alongside, never over, what's
+> there; device import from nmap XML scans and DHCP lease files (dnsmasq, ISC, Kea, or plain MAC/IP/name lines), matched
+> by MAC, IP, then name, with a per-row create/update/skip choice; CSV import with a guessed, editable column mapping
+> and per-row errors; exporters for Markdown docs, a devices CSV that round-trips, an Ansible inventory, NetBox CSVs
+> and Mermaid; and config generators for dnsmasq, Pi-hole, a hosts file, MikroTik RouterOS, OpenWrt UCI and
+> OPNsense/pfSense, each previewed file by file before you copy or download it. Network › Core Services shows who
+> answers DNS, DHCP, NTP and routing for each subnet, what each provider runs on, whether it's on a UPS and what breaks
+> if it stops, and the device wizard can suggest a name from the naming standard. Later pages are stubs that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and
 > [DECISIONS.md](DECISIONS.md) for why things are the way they are.
 
 ## Run it

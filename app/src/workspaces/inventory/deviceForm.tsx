@@ -2,6 +2,7 @@
  * Device form state + field groups, shared by the add-device wizard and the edit dialog.
  * Inputs hold strings; toPayload() converts to the API's typed shape (cents, numbers, nulls).
  */
+import type { ReactNode } from 'react';
 import {
   DEVICE_STATUSES,
   DEVICE_TYPES,
@@ -208,17 +209,21 @@ export function toPayload(f: DeviceFormState) {
 
 type FieldsProps = { f: DeviceFormState; set: (patch: Partial<DeviceFormState>) => void };
 
-export function IdentityFields({ f, set }: FieldsProps) {
+/** `nameAction` sits beside the name box (the wizard's "Suggest a name"). */
+export function IdentityFields({ f, set, nameAction }: FieldsProps & { nameAction?: ReactNode }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <Field label="Name *" htmlFor="dev-name">
-        <Input
-          id="dev-name"
-          value={f.name}
-          onChange={(e) => set({ name: e.target.value })}
-          autoFocus
-          required
-        />
+        <div className="flex gap-1">
+          <Input
+            id="dev-name"
+            value={f.name}
+            onChange={(e) => set({ name: e.target.value })}
+            autoFocus
+            required
+          />
+          {nameAction}
+        </div>
       </Field>
       <Field label="Type">
         <Select

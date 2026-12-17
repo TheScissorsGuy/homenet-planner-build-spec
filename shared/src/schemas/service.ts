@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { EXPOSURE_LEVELS, SERVICE_KINDS } from '../enums.js';
+import { SERVICE_PROVIDES } from '../coreservices.js';
 import { zId, zNullableStr, zTags, toPatch } from './common.js';
 
 export const zServicePort = z.object({
@@ -17,6 +18,8 @@ const serviceFields = {
   version: zNullableStr(40),
   ports: z.array(zServicePort).max(64).default([]),
   exposure: z.enum(EXPOSURE_LEVELS).default('lan'),
+  /** Core roles it serves to the network (Pi-hole: dns, dhcp), used by Core Services. */
+  provides: z.array(z.enum(SERVICE_PROVIDES)).max(SERVICE_PROVIDES.length).default([]),
   webUrl: z
     .string()
     .trim()

@@ -124,6 +124,8 @@ export const zStandards = z.object({
       prefixes: z.partialRecord(z.enum(DEVICE_TYPES), z.string().trim().max(20)).default({}),
       /** Device types the rule ignores (client gadgets nobody names on purpose). */
       ignoreTypes: z.array(z.enum(DEVICE_TYPES)).default(['phone', 'tablet', 'laptop', 'tv', 'iot_device']),
+      /** Pattern for suggested names; tokens {prefix} {type} {room} {floor} {n} {nn}. Empty = the default. */
+      pattern: z.string().trim().max(80).default(''),
     })
     .prefault({}),
   /** Diagram legend printed in every title block, and shown on the Standards page. */

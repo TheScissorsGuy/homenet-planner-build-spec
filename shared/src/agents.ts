@@ -12,6 +12,7 @@
  */
 import { z } from 'zod';
 import { cidrContains, normalizeIp, parseCidr } from './ipam.js';
+import { zActionParams, zAgentControls, zConfigPullParams, zDiscoveryParams, zSweepHost } from './ops.js';
 
 export const AGENT_PROTOCOL = 1;
 
@@ -277,6 +278,8 @@ export const zAgentReport = z.object({
   wan: z.array(zProbe).max(16).default([]),
   /** Reachability of other devices, by IP (opt-in). */
   reach: z.array(zProbe).max(1024).default([]),
+  /** What the host's local actions.json allows (Phase 15). Absent/null: control isn't set up. */
+  controls: zAgentControls.nullish(),
 });
 export type AgentReport = z.infer<typeof zAgentReport>;
 export type AgentReportInput = z.input<typeof zAgentReport>;
@@ -292,7 +295,15 @@ export const zAgentPollResponse = z.object({
 // Jobs: iperf3, traceroute, speed test
 // ---------------------------------------------------------------------------------------------
 
-export const AGENT_JOB_KINDS = ['iperf3', 'iperf3-server', 'traceroute', 'speedtest'] as const;
+export const AGENT_JOB_KINDS = [
+  'iperf3',
+  'iperf3-server',
+  'traceroute',
+  'speedtest',
+  'action',
+  'discovery',
+  'config-pull',
+] as const;
 export type AgentJobKind = (typeof AGENT_JOB_KINDS)[number];
 
 export const zJobParams = z.discriminatedUnion('kind', [
@@ -313,6 +324,10 @@ export const zJobParams = z.discriminatedUnion('kind', [
     maxHops: z.number().int().min(1).max(64).default(20),
   }),
   z.object({ kind: z.literal('speedtest'), url: str(500) }),
+  // Phase 15: control & ops (see ops.ts).
+  zActionParams,
+  zDiscoveryParams,
+  zConfigPullParams,
 ]);
 export type JobParams = z.infer<typeof zJobParams>;
 
@@ -337,6 +352,13 @@ export const zJobResult = z.object({
   /** Speed test. */
   downBps: z.number().nonnegative().nullish(),
   bytes: z.number().nonnegative().nullish(),
+  /** Action: a short line of output (exit status, `systemctl` message). */
+  output: str(2000).nullish(),
+  /** Discovery sweep. */
+  hosts: z.array(zSweepHost).max(4096).nullish(),
+  /** Config pull: the masked config, and the SSH host key / TLS certificate SHA-256 seen. */
+  config: z.string().max(4_000_000).nullish(),
+  fingerprint: str(200).nullish(),
 });
 export type JobResult = z.infer<typeof zJobResult>;
 

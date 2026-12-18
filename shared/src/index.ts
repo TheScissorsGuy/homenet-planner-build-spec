@@ -40,3 +40,4 @@ export * from './coreservices.js';
 export * from './schemas/io.js';
 export * from './extensions.js';
 export * from './agents.js';
+export * from './ops.js';

@@ -1,6 +1,7 @@
 // Package jobs runs the work the server hands out: iperf3 (client, or a one-shot server when this
-// agent allows it), traceroute and an HTTP download speed test. Each uses the system tool where one
-// exists (iperf3, traceroute/tracert); nothing else is ever executed.
+// agent allows it), traceroute and an HTTP download speed test, each with the system tool where one
+// exists (iperf3, traceroute/tracert). Control actions, discovery sweeps and config pulls (package
+// ops) run only what the host's own actions.json and credentials.json allow.
 package jobs
 
 import (
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/homenet/agent/internal/collect"
+	"github.com/homenet/agent/internal/ops"
 	"github.com/homenet/agent/internal/protocol"
 )
 
@@ -23,10 +25,18 @@ var hostRe = regexp.MustCompile(`^[A-Za-z0-9.:-]{1,253}$`)
 
 func fail(err error) protocol.JobResult { return protocol.JobResult{OK: false, Error: err.Error()} }
 
-// Run executes one job. allowIperfServer is this agent's own setting (re-checked here).
-func Run(j protocol.Job, cfg protocol.Config) protocol.JobResult {
+// Run executes one job. allowIperfServer is this agent's own setting (re-checked here). dir holds
+// the host's actions.json and credentials.json, which decide the Phase 15 jobs; arp reads the ARP
+// cache for discovery sweeps.
+func Run(j protocol.Job, cfg protocol.Config, dir string, arp func() []protocol.ARPEntry) protocol.JobResult {
 	p := j.Params
 	switch p.Kind {
+	case "action":
+		return ops.Action(dir, p)
+	case "discovery":
+		return ops.Discovery(dir, p, arp)
+	case "config-pull":
+		return ops.ConfigPull(dir, p)
 	case "iperf3":
 		return iperfClient(p)
 	case "iperf3-server":

@@ -13,6 +13,7 @@ import (
 	"github.com/homenet/agent/internal/client"
 	"github.com/homenet/agent/internal/collect"
 	"github.com/homenet/agent/internal/jobs"
+	"github.com/homenet/agent/internal/local"
 	"github.com/homenet/agent/internal/probe"
 	"github.com/homenet/agent/internal/protocol"
 	"github.com/homenet/agent/internal/state"
@@ -83,7 +84,7 @@ func (r *Runner) startJob(ctx context.Context, j protocol.Job) {
 		}
 		defer func() { <-r.jobsSem }()
 		r.Log.Printf("job %s: %s", j.ID, j.Params.Kind)
-		res := jobs.Run(j, r.config())
+		res := jobs.Run(j, r.config(), local.Dir(r.StatePath), r.coll.ARP)
 		if !res.OK {
 			r.Log.Printf("job %s failed: %s", j.ID, res.Error)
 		}
@@ -119,6 +120,7 @@ func (r *Runner) BuildReport() protocol.Report {
 	if cfg.Reachability && len(targets) > 0 {
 		rep.Reach = probe.Ping(targets, 16)
 	}
+	rep.Controls = local.Controls(local.Dir(r.StatePath))
 	rep.Normalize()
 	return rep
 }

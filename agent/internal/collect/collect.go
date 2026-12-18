@@ -36,6 +36,9 @@ type Collector struct {
 
 func New() *Collector { return &Collector{prevNet: map[string][2]uint64{}} }
 
+// ARP reads the host's ARP cache (for discovery sweeps).
+func (c *Collector) ARP() []protocol.ARPEntry { return c.arp() }
+
 // run executes a command with a timeout and returns its stdout.
 func run(timeout time.Duration, name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)

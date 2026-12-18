@@ -5,8 +5,10 @@
 //	homenet-agent run              # foreground (what the service runs)
 //	homenet-agent status | report | uninstall | version
 //
-// Read-only monitoring: it reports system info and metrics, and runs iperf3/traceroute/speed tests
-// the server asks for. It accepts no inbound connections and runs no arbitrary commands.
+// Read-only monitoring by default: it reports system info and metrics, and runs iperf3/traceroute/
+// speed tests the server asks for. Control actions, discovery sweeps and config pulls run only what
+// this host's actions.json and credentials.json allow. It accepts no inbound connections and runs
+// no arbitrary commands.
 package main
 
 import (
@@ -24,6 +26,7 @@ import (
 	"syscall"
 
 	"github.com/homenet/agent/internal/client"
+	"github.com/homenet/agent/internal/local"
 	"github.com/homenet/agent/internal/protocol"
 	"github.com/homenet/agent/internal/runner"
 	"github.com/homenet/agent/internal/service"
@@ -39,6 +42,7 @@ Usage:
   homenet-agent run [--state FILE]
   homenet-agent status [--state FILE]
   homenet-agent report             print one report as JSON (nothing is sent)
+  homenet-agent controls           check actions.json and credentials.json, print what the server sees
   homenet-agent uninstall
   homenet-agent version
 
@@ -73,6 +77,8 @@ func main() {
 		os.Exit(statusCmd(args))
 	case "report":
 		os.Exit(reportCmd(args))
+	case "controls":
+		os.Exit(controlsCmd(args))
 	case "version", "--version", "-v":
 		fmt.Printf("homenet-agent %s (%s/%s)\n", protocol.Version, runtime.GOOS, runtime.GOARCH)
 	case "help", "--help", "-h":
@@ -222,6 +228,29 @@ func statusCmd(args []string) int {
 	}
 	fmt.Println("reach:    ok (signed poll accepted, reply verified)")
 	return 0
+}
+
+// controlsCmd validates the two local files and prints the names the server will see (never a
+// secret or a script path).
+func controlsCmd(args []string) int {
+	fs, path := flags("controls")
+	_ = fs.Parse(args)
+	dir := local.Dir(*path)
+	code := 0
+	if _, err := local.LoadActions(dir); err != nil {
+		fmt.Fprintln(os.Stderr, "actions.json:", err)
+		if !errors.Is(err, local.ErrNoActions) {
+			code = 1
+		}
+	}
+	if _, err := local.LoadCredentials(dir); err != nil {
+		fmt.Fprintln(os.Stderr, "credentials.json:", err)
+		code = 1
+	}
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	_ = enc.Encode(local.Controls(dir))
+	return code
 }
 
 func reportCmd(args []string) int {

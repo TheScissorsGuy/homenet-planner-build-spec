@@ -228,6 +228,25 @@ type Report struct {
 	Backups    []Backup       `json:"backups"`
 	WAN        []Probe        `json:"wan"`
 	Reach      []Probe        `json:"reach"`
+	// What the host's local actions.json allows (names only). Nil: control isn't set up here.
+	Controls *Controls `json:"controls,omitempty"`
+}
+
+// Controls is the part of actions.json the server may know: never script paths or credentials.
+type Controls struct {
+	Reboot      bool         `json:"reboot"`
+	Shutdown    bool         `json:"shutdown"`
+	WOL         bool         `json:"wol"`
+	Services    []string     `json:"services"`
+	Containers  []string     `json:"containers"`
+	Scripts     []ScriptInfo `json:"scripts"`
+	Discovery   bool         `json:"discovery"`
+	Credentials []string     `json:"credentials"`
+}
+
+type ScriptInfo struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
 }
 
 // ---- poll / jobs ----
@@ -241,6 +260,22 @@ type JobParams struct {
 	Target  string `json:"target,omitempty"`
 	MaxHops int    `json:"maxHops,omitempty"`
 	URL     string `json:"url,omitempty"`
+
+	// action (Target is the service/container name, MAC or script id)
+	Action    string `json:"action,omitempty"`
+	Broadcast string `json:"broadcast,omitempty"`
+	DelaySec  int    `json:"delaySec,omitempty"`
+	// discovery
+	CIDRs []string `json:"cidrs,omitempty"`
+	Ping  bool     `json:"ping,omitempty"`
+	MDNS  bool     `json:"mdns,omitempty"`
+	// config-pull (Host and Port above)
+	Method        string   `json:"method,omitempty"`
+	Command       string   `json:"command,omitempty"`
+	Path          string   `json:"path,omitempty"`
+	CredentialRef string   `json:"credentialRef,omitempty"`
+	Fingerprint   string   `json:"fingerprint,omitempty"`
+	Mask          []string `json:"mask,omitempty"`
 }
 
 type Job struct {
@@ -269,6 +304,22 @@ type JobResult struct {
 	Hops        []Hop    `json:"hops,omitempty"`
 	DownBps     *float64 `json:"downBps,omitempty"`
 	Bytes       *float64 `json:"bytes,omitempty"`
+	// action
+	Output string `json:"output,omitempty"`
+	// discovery
+	Hosts []SweepHost `json:"hosts,omitempty"`
+	// config-pull: the masked config, and the SSH host key / TLS certificate fingerprint seen
+	Config      *string `json:"config,omitempty"`
+	Fingerprint string  `json:"fingerprint,omitempty"`
+}
+
+// SweepHost is one host a discovery sweep found.
+type SweepHost struct {
+	IP       string   `json:"ip"`
+	MAC      string   `json:"mac,omitempty"`
+	Hostname string   `json:"hostname,omitempty"`
+	Services []string `json:"services"`
+	RttMs    *float64 `json:"rttMs,omitempty"`
 }
 
 // F returns a pointer to f (for optional JSON numbers).

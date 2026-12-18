@@ -1,6 +1,6 @@
 # HomeNet agent
 
-A small Go program (one static binary, about 6 MB, no dependencies) that runs on a host in your
+A small Go program (one static binary, about 7 MB, no dependencies) that runs on a host in your
 network and reports to **your** HomeNet Planner server. It never talks to anything else unless you
 switch on a feature that needs to (the WAN probe and speed test, both off by default).
 
@@ -20,6 +20,10 @@ What it does:
   - Acting as an iperf3 endpoint.
 - **On-demand jobs** that the server asks for: iperf3 throughput between two agents, traceroute
   from an agent, speed test.
+- **Control and ops (off unless the host's own files allow it).** Allowlisted actions (reboot,
+  shutdown, Wake-on-LAN, restart a service or container, run a named script), LAN discovery
+  sweeps, and config backups of other devices over SSH, HTTPS or a local file. See
+  [Control and ops](#control-and-ops).
 
 ## How it talks to the server
 
@@ -101,6 +105,91 @@ The script installs to `C:\Program Files\HomeNet\homenet-agent.exe` and keeps it
 
 Options: `-Insecure` and `-NoService`.
 
+## Control and ops
+
+Nothing here works until **two** switches are both on:
+
+1. **On the host:** `actions.json` in the agent's folder (`/etc/homenet-agent/` on Linux,
+   `%ProgramData%\HomeNet\` on Windows) lists exactly what this host may do.
+2. **On the server:** an Owner turns on "Allow control" for the agent in Connect → Agents.
+
+The server can only *ask* for something. The agent checks every job against `actions.json` again
+before it runs. A compromised server therefore can't make the agent do anything you haven't
+listed, and it can never run an arbitrary command.
+
+```json
+{
+  "reboot": false,
+  "shutdown": true,
+  "wol": true,
+  "services": ["pihole-FTL", "nginx"],
+  "containers": ["homeassistant"],
+  "scripts": {
+    "flush-dns": { "label": "Flush DNS cache", "path": "/usr/local/bin/flush-dns.sh", "args": [], "timeoutSec": 30 }
+  },
+  "discovery": true,
+  "files": ["/etc/pihole/pihole.toml"]
+}
+```
+
+- `services` and `containers` hold exact names. `"*"` allows any name that is a plain
+  identifier, so shell metacharacters are always refused.
+- Each script's `path` must be absolute. The server sees only its id and label.
+- `files` holds exact absolute paths that config backups may read. Wildcards aren't accepted,
+  and the agent's own folder is always refused.
+- `actions.json` must not be writable by group or others.
+
+### Credentials for config backups
+
+Config backups use the **agent-pulls** model. The server stores no passwords, keys or tokens.
+It stores only a *credential reference*, which is a name. That name points into
+`credentials.json`, which sits next to `actions.json` on the agent host:
+
+```json
+{
+  "core-switch": { "host": "10.0.10.2", "username": "backup", "privateKeyFile": "/etc/homenet-agent/backup_ed25519", "commands": ["/export"] },
+  "opnsense":    { "host": "10.0.10.1", "token": "…" }
+}
+```
+
+```bash
+sudo chmod 600 /etc/homenet-agent/credentials.json
+```
+
+How credentials are protected:
+
+- **Permissions.** The agent refuses a `credentials.json` that group or others can read. When
+  the agent runs as root, the file must also be owned by root.
+- **Host binding.** Each credential is bound to one `host`. A job that asks to use it against any
+  other address fails.
+- **Command allowlist.** `commands` optionally limits which SSH commands may run with that
+  credential.
+- **LAN only.** Pulls go to LAN addresses only. The name is resolved once, and the agent connects
+  to that exact IP.
+- **First-use pinning.** The first SSH host key or HTTPS certificate seen is pinned on the server.
+  If it changes later, the pull fails until an Owner clicks "Unpin".
+- **Masking.** Secrets in a pulled config (passwords, keys, SNMP communities, PSKs, private key
+  blocks) are masked on the agent before upload and masked again on the server.
+
+To see what the agent will report to the server (names only, never secrets), run:
+
+```bash
+sudo homenet-agent controls
+```
+
+This also checks both files and exits non-zero if either is invalid.
+
+### Discovery
+
+With `"discovery": true`, the server can ask for a sweep of private IPv4 ranges, /22 or smaller.
+The sweep uses ping, one mDNS query and the ARP cache. Hosts it finds that HomeNet doesn't know
+land in the Discovery queue, where you approve them as devices or ignore them.
+
+### Power-loss playbook
+
+The server's playbook uses the same `shutdown` and `wol` actions, in tiers (clients → servers →
+storage → network). Each step is still checked against the host's `actions.json`.
+
 ## Optional tools
 
 The agent works without these. A job that needs a missing tool fails with a clear message.
@@ -125,6 +214,7 @@ homenet-agent install | uninstall         # service (systemd / Windows SCM)
 homenet-agent run                         # foreground
 homenet-agent status                      # paired server, agent id, last contact
 homenet-agent report                      # print one report as JSON; sends nothing
+homenet-agent controls                    # check actions.json/credentials.json, print what's allowed
 homenet-agent version
 ```
 
@@ -144,7 +234,9 @@ Override the state file with `--state` or `HOMENET_AGENT_STATE`.
     `9.9.9.9:53`).
   - The speed test downloads from a URL _you_ enter.
 - **Server traffic:** apart from the opt-in features above, the agent only connects to your
-  HomeNet server.
+  HomeNet server. With control on, it also connects to the LAN hosts that the jobs you allowed
+  name (config pulls, Wake-on-LAN broadcasts, discovery sweeps). It never connects to public
+  addresses for these.
 
 ## Building
 

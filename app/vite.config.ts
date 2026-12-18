@@ -13,6 +13,8 @@ export default defineConfig({
     proxy: {
       '/api': { target: api, changeOrigin: false },
       '/ws': { target: api.replace(/^http/, 'ws'), ws: true },
+      // Extension frames and the UI kit they load.
+      '^/ext(-sdk)?/': { target: api, changeOrigin: false },
     },
   },
   build: { outDir: 'dist', sourcemap: true, chunkSizeWarningLimit: 1200 },

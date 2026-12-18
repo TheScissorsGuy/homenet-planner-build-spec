@@ -38,3 +38,4 @@ export * from './importers.js';
 export * from './generators.js';
 export * from './coreservices.js';
 export * from './schemas/io.js';
+export * from './extensions.js';

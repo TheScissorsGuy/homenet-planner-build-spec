@@ -50,6 +50,12 @@ export const extensions = sqliteTable('extensions', {
   manifest: json<Record<string, unknown>>().notNull(),
   settings: json<Record<string, unknown>>().notNull().default({}),
   grantedPermissions: json<string[]>().notNull().default([]),
+  /** installed (files copied into the data volume), bundled or dev (used in place from `path`). */
+  source: text().notNull().default('installed'),
+  /** Folder holding the extension's files. */
+  path: text(),
+  /** Why it was disabled (a crash, timeouts) or why it can't load. */
+  lastError: text(),
   ...timestamps,
 });
 

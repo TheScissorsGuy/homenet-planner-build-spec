@@ -1,0 +1,105 @@
+/* HomeNet Planner extension UI kit: the app's colours and a few basics for frames. */
+:root,
+[data-theme='dark'] {
+  --hn-bg: #0b1020;
+  --hn-panel: #111827;
+  --hn-panel-2: #1a2333;
+  --hn-border: #263043;
+  --hn-fg: #e5e7eb;
+  --hn-muted: #94a3b8;
+  --hn-accent: #3b82f6;
+  --hn-ok: #22c55e;
+  --hn-warn: #f59e0b;
+  --hn-danger: #ef4444;
+  color-scheme: dark;
+}
+[data-theme='light'] {
+  --hn-bg: #f8fafc;
+  --hn-panel: #ffffff;
+  --hn-panel-2: #f1f5f9;
+  --hn-border: #e2e8f0;
+  --hn-fg: #0f172a;
+  --hn-muted: #64748b;
+  --hn-accent: #2563eb;
+  color-scheme: light;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  background: var(--hn-panel);
+  color: var(--hn-fg);
+  font:
+    14px/1.45 system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+}
+body {
+  padding: 12px;
+}
+h1,
+h2,
+h3 {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+h1 {
+  font-size: 16px;
+}
+h2 {
+  font-size: 14px;
+}
+.muted {
+  color: var(--hn-muted);
+}
+.mono {
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 12px;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--hn-border);
+}
+th {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--hn-muted);
+}
+button {
+  font: inherit;
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--hn-border);
+  background: var(--hn-panel-2);
+  color: var(--hn-fg);
+  cursor: pointer;
+}
+button.primary {
+  background: var(--hn-accent);
+  border-color: var(--hn-accent);
+  color: #fff;
+}
+.bar {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--hn-accent);
+}
+.chip {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 9999px;
+  font-size: 11px;
+  background: var(--hn-panel-2);
+  border: 1px solid var(--hn-border);
+}

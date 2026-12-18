@@ -1,0 +1,15 @@
+{
+  "manifestVersion": 1,
+  "id": "homenet.vlan-devices",
+  "name": "Devices per VLAN",
+  "version": "1.0.0",
+  "description": "A dashboard widget that counts devices on each VLAN (by their addresses). UI only: no backend.",
+  "author": "HomeNet Planner examples",
+  "minAppVersion": "0.1.0",
+  "permissions": ["plan:read"],
+  "contributes": {
+    "widgets": [
+      { "id": "per-vlan", "title": "Devices per VLAN", "entry": "ui/widget.html", "span": 1, "height": 240 }
+    ]
+  }
+}

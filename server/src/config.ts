@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 
 /** Runtime configuration, all from env vars so `docker compose` is the only config surface. */
@@ -19,6 +20,16 @@ export interface Config {
   logLevel: string;
   /** Extra non-LAN hosts the net guard allows (comma-separated). Empty by default. */
   allowOutboundHosts: string[];
+  /** Where installed extensions are unpacked (DATA_DIR/extensions). */
+  extensionsDir: string;
+  /** Example extensions shipped with the app, offered on the Extensions page (EXTENSIONS_BUNDLED_DIR). */
+  bundledExtensionsDir: string | null;
+  /** A folder of extensions under development (EXTENSIONS_DEV_DIR): used in place and hot-reloaded. */
+  devExtensionsDir: string | null;
+  /** The extension UI kit (homenet-ui.js / .css) served at /ext-sdk/. */
+  extSdkDir: string;
+  /** Run extension backends at all (EXTENSIONS_ENABLED, default true). */
+  extensionsEnabled: boolean;
 }
 
 const bool = (v: string | undefined, dflt: boolean): boolean =>
@@ -47,6 +58,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
       .split(',')
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean),
+    extensionsDir: path.join(dataDir, 'extensions'),
+    // Same depth trick as the catalog: the repo's extensions/ and sdk/ui.
+    bundledExtensionsDir:
+      env.EXTENSIONS_BUNDLED_DIR === ''
+        ? null
+        : path.resolve(env.EXTENSIONS_BUNDLED_DIR ?? path.resolve(here, '..', '..', 'extensions')),
+    devExtensionsDir: env.EXTENSIONS_DEV_DIR ? path.resolve(env.EXTENSIONS_DEV_DIR) : null,
+    extSdkDir: env.EXT_SDK_DIR
+      ? path.resolve(env.EXT_SDK_DIR)
+      : ([path.resolve(here, 'ext-sdk'), path.resolve(here, '..', '..', 'sdk', 'ui')].find((d) =>
+          fs.existsSync(d),
+        ) ?? path.resolve(here, '..', '..', 'sdk', 'ui')),
+    extensionsEnabled: bool(env.EXTENSIONS_ENABLED, true),
     ...overrides,
   };
 }

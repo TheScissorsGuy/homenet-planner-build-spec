@@ -1,7 +1,7 @@
 // Bundle the server into dist/index.js. Workspace packages (@homenet/*) are inlined;
 // npm dependencies stay external and are installed with `pnpm install --prod` in the image.
 import { build } from 'esbuild';
-import { readFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync } from 'node:fs';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 const external = Object.keys(pkg.dependencies ?? {}).filter((d) => !d.startsWith('@homenet/'));
@@ -20,3 +20,8 @@ await build({
   },
   logLevel: 'info',
 });
+
+// Extension backends run the sandbox bootstrap as their own process, so it ships as a file next to
+// the bundle; the UI kit that extension frames load is served from dist/ext-sdk.
+cpSync('src/extensions/bootstrap.mjs', 'dist/bootstrap.mjs');
+if (existsSync('../sdk/ui')) cpSync('../sdk/ui', 'dist/ext-sdk', { recursive: true });

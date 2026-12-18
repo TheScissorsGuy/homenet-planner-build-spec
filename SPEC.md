@@ -361,6 +361,8 @@ A modular rules engine that runs on save. Results appear on the Overview, inline
 - **Developer kit:** the `@homenet/extension-sdk` typed package, a `create-extension` scaffold, hot reload in dev mode, and docs. **Example extensions:** (1) a devices-per-VLAN widget, (2) a lint rule plus a config generator, (3) the opt-in price lookup.
 - Local files only, with no remote marketplace
 
+*(Phase 13 ships the runtime, permissions (`plan:read`, `plan:write`, `catalog:read`, `catalog:write`, `alerts`, `network`), the management UI, the SDK, the scaffold, hot reload and the three examples. Extension points today: pages, device tabs, dashboard widgets, palette commands, map overlays, lint rules, exporters/config generators, event hooks and scheduled jobs. Catalog categories, compatibility rules, importers, node renderers, integrations, agent collectors and AI tools become extension points with the phases that build them (14–17). UI runs in sandboxed iframes; backends in a separate sandboxed Node process. See DECISIONS.md, Phase 13.)*
+
 ---
 
 ## 17. Phases

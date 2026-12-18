@@ -13,6 +13,7 @@ import {
 import type { ReactNode } from 'react';
 import { formatMoney, round } from '@homenet/shared';
 import { useApp, useSiteId } from '@/lib/app-state';
+import { registries, useRegistry } from '@/lib/registry';
 import { useLint, useOverview, useSecuritySummary } from '@/lib/queries';
 import { GradeBadge, ScoreReasons } from '@/workspaces/security/common';
 import { relativeTime } from '@/lib/utils';
@@ -158,6 +159,26 @@ function Bars({ data, total }: { data: Array<[string, number]>; total: number })
   );
 }
 
+const SPAN = { 1: 'lg:col-span-1', 2: 'lg:col-span-2', 3: 'lg:col-span-3' } as const;
+
+/** Dashboard widgets from the registry (extensions add theirs here). */
+function Widgets() {
+  const widgets = useRegistry(registries.widgets);
+  if (!widgets.length) return null;
+  return (
+    <div className="mt-4 grid gap-4 lg:grid-cols-3" data-testid="widgets">
+      {widgets.map((w) => (
+        <Card key={w.id} className={SPAN[w.span ?? 1]}>
+          <CardHeader title={w.title} />
+          <div className="p-2">
+            <w.component />
+          </div>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
 export default function OverviewPage() {
   const siteId = useSiteId();
   const app = useApp();
@@ -225,6 +246,7 @@ export default function OverviewPage() {
 
       <IssuesCard siteId={siteId} />
       <SecurityCard siteId={siteId} />
+      <Widgets />
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-1">

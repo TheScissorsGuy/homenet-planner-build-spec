@@ -18,7 +18,9 @@
     "test:watch": "vitest",
     "e2e": "pnpm --filter @homenet/e2e test",
     "db:generate": "pnpm --filter @homenet/server db:generate",
-    "seed": "pnpm --filter @homenet/server seed"
+    "seed": "pnpm --filter @homenet/server seed",
+    "create-extension": "node sdk/bin/create-extension.mjs",
+    "pack-extension": "node sdk/bin/pack-extension.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

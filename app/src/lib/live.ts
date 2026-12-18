@@ -77,10 +77,18 @@ const KEYS_BY_ENTITY: Record<string, string[]> = {
   alert: ['alerts'],
   plan_branch: ['branches', 'project', 'projects'],
   template: ['templates'],
+  extension: ['extensions', 'lint'],
 };
 const ALWAYS = ['audit', 'overview'];
 /** Kept on main only: their changes show whichever branch or moment is on screen. */
-const GLOBAL = new Set(['alert', 'plan_branch', 'template', 'user', 'saved_view']);
+const GLOBAL = new Set(['alert', 'plan_branch', 'template', 'user', 'saved_view', 'extension']);
+
+/** Extension frames re-read the plan when it changes. */
+const planListeners = new Set<() => void>();
+export function onPlanChange(fn: () => void): () => void {
+  planListeners.add(fn);
+  return () => planListeners.delete(fn);
+}
 
 export function connectLive(qc: QueryClient, onStatus?: (up: boolean) => void): () => void {
   let ws: WebSocket | null = null;
@@ -117,6 +125,8 @@ export function connectLive(qc: QueryClient, onStatus?: (up: boolean) => void): 
         else for (const k of KEYS_BY_ENTITY[e.entityType] ?? []) keys.add(k);
       }
       for (const k of keys) void qc.invalidateQueries({ queryKey: [k] });
+      if (events.some((e) => e.type === 'entity' && !GLOBAL.has(e.entityType)))
+        for (const fn of planListeners) fn();
     };
     ws.onclose = () => {
       onStatus?.(false);

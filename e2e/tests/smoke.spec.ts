@@ -1102,3 +1102,80 @@ test('phase 12 import/export: core services, config generators, backup and resto
   expect(foreign, 'requests left the app origin').toEqual([]);
   expect(consoleErrors, 'console errors').toEqual([]);
 });
+
+test('phase 13 extensions: install with approval, sandboxed widget and page, command, disable, uninstall', async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  const foreign = trackForeignRequests(page, new URL(baseURL!).origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  // The examples are offered, not installed.
+  await page.goto('/connect/extensions');
+  const widget = page.getByTestId('ext-homenet.vlan-devices');
+  const dns = page.getByTestId('ext-homenet.dns-hygiene');
+  const price = page.getByTestId('ext-homenet.price-lookup');
+  for (const card of [widget, dns, price]) await expect(card).toContainText('Not installed');
+
+  // Install with the permissions shown first.
+  await widget.getByTestId('ext-install').click();
+  await expect(page.getByTestId('perm-plan:read')).toContainText('Read your plan');
+  await page.getByTestId('approve-install').click();
+  await expect(widget.getByTestId('ext-state')).toHaveText('Enabled');
+
+  // Its widget runs in a sandboxed frame on Overview and reads the plan through the bridge.
+  await page.goto('/overview');
+  const frame = page.frameLocator('[data-testid="ext-frame-homenet.vlan-devices-per-vlan"]');
+  await expect(frame.locator('.row').first()).toBeVisible();
+  await expect(frame.locator('body')).toContainText('No address');
+  await expect(page.getByTestId('ext-frame-homenet.vlan-devices-per-vlan')).toHaveAttribute(
+    'sandbox',
+    'allow-scripts',
+  );
+  // A click in the frame asks the app to navigate.
+  await frame.locator('.row').first().click();
+  await expect(page).toHaveURL(/\/network\/vlans/);
+
+  // The price lookup asks to reach the internet: shown as high risk. Its page works with nothing set.
+  await page.goto('/connect/extensions');
+  await price.getByTestId('ext-install').click();
+  await expect(page.getByTestId('perm-network')).toContainText('high');
+  await page.getByTestId('approve-install').click();
+  await expect(price.getByTestId('ext-state')).toHaveText('Enabled');
+  await page.goto('/build/homenet-price-lookup-status');
+  const pf = page.frameLocator('[data-testid="ext-frame-homenet.price-lookup-status"]');
+  await expect(pf.locator('#rows')).toContainText('No product pages yet');
+
+  // DNS hygiene: a command in the palette, and its generator on Import / Export.
+  await page.goto('/connect/extensions');
+  await dns.getByTestId('ext-install').click();
+  await page.getByTestId('approve-install').click();
+  await expect(dns.getByTestId('ext-state')).toHaveText('Enabled');
+  await page.keyboard.press('Control+k');
+  await page.getByPlaceholder(/Search devices, services/).fill('Open DNS issues');
+  await page.getByRole('option', { name: /Open DNS issues/ }).click();
+  await expect(page).toHaveURL(/\/overview\/issues/);
+
+  // Disable: the widget goes away. Uninstall deleting its data.
+  await page.goto('/connect/extensions');
+  await widget.getByTestId('ext-disable').click();
+  await expect(widget.getByTestId('ext-state')).toHaveText('Disabled');
+  await page.goto('/overview');
+  await expect(page.getByTestId('ext-frame-homenet.vlan-devices-per-vlan')).toHaveCount(0);
+  await page.goto('/connect/extensions');
+  await dns.getByTestId('ext-uninstall').click();
+  await page.getByLabel(/Keep its settings/).uncheck();
+  await page.getByTestId('confirm-uninstall').click();
+  await expect(dns).toContainText('Not installed');
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});

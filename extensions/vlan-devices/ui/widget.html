@@ -1,0 +1,116 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="/ext-sdk/homenet-ui.css" />
+    <script src="/ext-sdk/homenet-ui.js"></script>
+    <style>
+      body {
+        padding: 8px 12px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 9rem 1fr 2.5rem;
+        gap: 8px;
+        align-items: center;
+        margin: 4px 0;
+        cursor: pointer;
+      }
+      .row:hover .name {
+        color: var(--hn-accent);
+      }
+      .name {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .n {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="out" class="muted">Loading…</div>
+    <script>
+      /** A device is on a VLAN when one of its addresses is in a subnet of that VLAN. */
+      function countPerVlan(snap) {
+        var subnetVlan = {};
+        snap.subnets.forEach(function (s) {
+          subnetVlan[s.id] = s.vlanId;
+        });
+        var seen = {};
+        snap.ips.forEach(function (ip) {
+          if (!ip.deviceId) return;
+          var v = (ip.subnetId && subnetVlan[ip.subnetId]) || 'none';
+          (seen[v] = seen[v] || {})[ip.deviceId] = true;
+        });
+        var withIp = {};
+        Object.keys(seen).forEach(function (v) {
+          Object.keys(seen[v]).forEach(function (d) {
+            withIp[d] = true;
+          });
+        });
+        var rows = snap.vlans
+          .slice()
+          .sort(function (a, b) {
+            return a.vid - b.vid;
+          })
+          .map(function (v) {
+            return { label: v.vid + ' · ' + v.name, color: v.color, n: Object.keys(seen[v.id] || {}).length };
+          });
+        var none = Object.keys(seen.none || {}).length;
+        var noIp = snap.devices.filter(function (d) {
+          return d.status !== 'retired' && !withIp[d.id];
+        }).length;
+        if (none) rows.push({ label: 'No VLAN', n: none });
+        rows.push({ label: 'No address', n: noIp, muted: true });
+        return rows;
+      }
+      async function render() {
+        var out = document.getElementById('out');
+        try {
+          var rows = countPerVlan(await homenet.plan.snapshot());
+          var max = Math.max.apply(
+            null,
+            rows
+              .map(function (r) {
+                return r.n;
+              })
+              .concat([1]),
+          );
+          out.className = '';
+          out.innerHTML = rows
+            .map(function (r) {
+              return (
+                '<div class="row" title="Open VLANs"><span class="name' +
+                (r.muted ? ' muted' : '') +
+                '">' +
+                homenet.esc(r.label) +
+                '</span><div><div class="bar" style="width:' +
+                Math.max(2, (100 * r.n) / max) +
+                '%;' +
+                (r.color ? 'background:' + homenet.esc(r.color) : '') +
+                '"></div></div><span class="n">' +
+                r.n +
+                '</span></div>'
+              );
+            })
+            .join('');
+          out.querySelectorAll('.row').forEach(function (el) {
+            el.addEventListener('click', function () {
+              homenet.navigate('/network/vlans');
+            });
+          });
+          homenet.resize();
+        } catch (e) {
+          out.className = 'muted';
+          out.textContent = e.message;
+        }
+      }
+      homenet.ready.then(render);
+      homenet.on('changed', render);
+      homenet.on('context', render);
+    </script>
+  </body>
+</html>

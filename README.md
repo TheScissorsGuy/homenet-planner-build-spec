@@ -3,7 +3,7 @@
 A self-hosted, local-first app to **design, build, document, secure and run** a home network.
 Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no outbound calls at runtime.
 
-> **Status: Phase 12 (Import/Export) of 17.** Working today: app shell with every workspace, global search, sites, floors,
+> **Status: Phase 13 (Extensions) of 17.** Working today: app shell with every workspace, global search, sites, floors,
 > rooms and racks, devices (wizard, ports and cabling, clone, move with impact preview, decommission), services
 > (nested host tree, dependencies, exposure), audit log and history, and local accounts with roles. Phase 2 adds IPAM
 > (subnets, address grids, DHCP pools, next free IP, calculator, carving planner, IPv6 readiness), VLANs with a starter
@@ -62,7 +62,14 @@ Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no ou
 > and Mermaid; and config generators for dnsmasq, Pi-hole, a hosts file, MikroTik RouterOS, OpenWrt UCI and
 > OPNsense/pfSense, each previewed file by file before you copy or download it. Network › Core Services shows who
 > answers DNS, DHCP, NTP and routing for each subnet, what each provider runs on, whether it's on a UPS and what breaks
-> if it stops, and the device wizard can suggest a name from the naming standard. Later pages are stubs that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and
+> if it stops, and the device wizard can suggest a name from the naming standard. Phase 13 adds Extensions: install
+> one from a zip or a folder after approving the permissions it asks for, then enable/disable, configure, update or
+> uninstall it (keeping or deleting its data) on Connect › Extensions. An extension can add pages, device tabs,
+> dashboard widgets, palette commands, map overlays, lint rules, exporters, change-event hooks and scheduled jobs. Its
+> backend runs in its own sandboxed Node process (no files, no network, no child processes; a crash disables it, the app
+> keeps running) and its UI in sandboxed frames that reach the plan only through the app. There's a typed SDK, a
+> `create-extension` scaffold, hot reload from a dev folder, and three examples: devices per VLAN, DNS hygiene (a lint
+> rule plus an Unbound generator) and the opt-in price lookup. Later pages are stubs that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and
 > [DECISIONS.md](DECISIONS.md) for why things are the way they are.
 
 ## Run it
@@ -78,27 +85,30 @@ Data (`homenet.db` and uploads) lives in the `homenet-data` volume. Updates run 
 
 All config is environment variables, set in `docker-compose.yml` or a `.env` file next to it.
 
-| Variable               | Default            | What it does                                                                                   |
-| ---------------------- | ------------------ | ---------------------------------------------------------------------------------------------- |
-| `AUTH_DISABLED`        | `false`            | `true` skips login entirely; everyone is treated as Owner. Only for a trusted single-user LAN. |
-| `SEED_DEMO`            | `true`             | Seed the demo house when the database has no sites. `false` starts with one empty site.        |
-| `COOKIE_SECURE`        | `false`            | Set `true` when serving over HTTPS (e.g. behind a reverse proxy).                              |
-| `LOG_LEVEL`            | `info`             | `trace` … `fatal`, or `silent`.                                                                |
-| `PORT` / `HOST`        | `8080` / `0.0.0.0` | Listen address inside the container.                                                           |
-| `DATA_DIR`             | `/data`            | Database and uploads. `DB_FILE` overrides the database path.                                   |
-| `ALLOW_OUTBOUND_HOSTS` | _(empty)_          | Comma-separated non-LAN hosts the server may contact. Empty means none (see _Privacy_).        |
-| `CATALOG_DIR`          | `<app>/catalog`    | Folder of built-in catalog packs loaded on boot (see [catalog/README.md](catalog/README.md)).  |
-| `UPLOAD_MAX_MB`        | `25`               | Largest attachment (receipt, photo, file) accepted, in MB. Files live in `DATA_DIR/uploads`.   |
+| Variable                 | Default            | What it does                                                                                   |
+| ------------------------ | ------------------ | ---------------------------------------------------------------------------------------------- |
+| `AUTH_DISABLED`          | `false`            | `true` skips login entirely; everyone is treated as Owner. Only for a trusted single-user LAN. |
+| `SEED_DEMO`              | `true`             | Seed the demo house when the database has no sites. `false` starts with one empty site.        |
+| `COOKIE_SECURE`          | `false`            | Set `true` when serving over HTTPS (e.g. behind a reverse proxy).                              |
+| `LOG_LEVEL`              | `info`             | `trace` … `fatal`, or `silent`.                                                                |
+| `PORT` / `HOST`          | `8080` / `0.0.0.0` | Listen address inside the container.                                                           |
+| `DATA_DIR`               | `/data`            | Database and uploads. `DB_FILE` overrides the database path.                                   |
+| `ALLOW_OUTBOUND_HOSTS`   | _(empty)_          | Comma-separated non-LAN hosts the server may contact. Empty means none (see _Privacy_).        |
+| `CATALOG_DIR`            | `<app>/catalog`    | Folder of built-in catalog packs loaded on boot (see [catalog/README.md](catalog/README.md)).  |
+| `UPLOAD_MAX_MB`          | `25`               | Largest attachment (receipt, photo, file) accepted, in MB. Files live in `DATA_DIR/uploads`.   |
+| `EXTENSIONS_ENABLED`     | `true`             | `false` installs and lists extensions but never runs them.                                     |
+| `EXTENSIONS_DEV_DIR`     | _(empty)_          | A folder of extensions under development: offered on Connect › Extensions and hot-reloaded.    |
+| `EXTENSIONS_BUNDLED_DIR` | `<app>/extensions` | The examples offered (not installed) on Connect › Extensions. Empty offers none.               |
 
 ### Accounts and roles
 
 With auth on (the default), the first visit creates the **Owner**. The Owner adds users in Settings → Users & Sharing.
 
-| Role   | Can                                                        |
-| ------ | ---------------------------------------------------------- |
-| Viewer | Read everything                                            |
-| Editor | Read and change the plan                                   |
-| Owner  | Everything, plus users, site deletion and display defaults |
+| Role   | Can                                                                    |
+| ------ | ---------------------------------------------------------------------- |
+| Viewer | Read everything                                                        |
+| Editor | Read and change the plan                                               |
+| Owner  | Everything, plus users, site deletion, display defaults and extensions |
 
 Device credentials are **never stored**. A device has only a _credential reference_, a note such as
 `Vaultwarden: Switch-Core` that says where the secret lives.
@@ -109,6 +119,8 @@ Device credentials are **never stored**. A device has only a _credential referen
 - The server wraps `fetch` and `http(s)` and blocks non-LAN destinations unless they're in `ALLOW_OUTBOUND_HOSTS`.
   `GET /api/v1/health` reports `outboundBlocked`, the number of attempts it has blocked.
 - The end-to-end test fails if the browser makes any request outside the app's origin.
+- Extensions can't reach the network either. One that asks for the `network` permission (shown as high risk when you
+  install it) may fetch only from the hosts of the addresses you type into its settings, through the server.
 
 ## Develop
 
@@ -134,15 +146,17 @@ pnpm --filter @homenet/app dev
 
 `pnpm dev` runs both at once. Other scripts:
 
-| Command            | Does                                                                    |
-| ------------------ | ----------------------------------------------------------------------- |
-| `pnpm typecheck`   | `tsc` in every package                                                  |
-| `pnpm lint`        | ESLint (flat config)                                                    |
-| `pnpm test`        | Vitest unit and API tests (shared + server)                             |
-| `pnpm build`       | Build the SPA (`app/dist`) and the server bundle (`server/dist`)        |
-| `pnpm e2e`         | Playwright smoke test against the built bundle (run `pnpm build` first) |
-| `pnpm db:generate` | Generate a migration after editing `server/src/db/schema`               |
-| `pnpm seed`        | Seed the demo data into `DATA_DIR`                                      |
+| Command                       | Does                                                                     |
+| ----------------------------- | ------------------------------------------------------------------------ |
+| `pnpm typecheck`              | `tsc` in every package                                                   |
+| `pnpm lint`                   | ESLint (flat config)                                                     |
+| `pnpm test`                   | Vitest unit and API tests (shared + server)                              |
+| `pnpm build`                  | Build the SPA (`app/dist`) and the server bundle (`server/dist`)         |
+| `pnpm e2e`                    | Playwright smoke test against the built bundle (run `pnpm build` first)  |
+| `pnpm db:generate`            | Generate a migration after editing `server/src/db/schema`                |
+| `pnpm seed`                   | Seed the demo data into `DATA_DIR`                                       |
+| `pnpm create-extension <dir>` | Scaffold an extension (see [extensions/README.md](extensions/README.md)) |
+| `pnpm pack-extension <dir>`   | Zip an extension folder for "Install from zip"                           |
 
 To run the e2e test against a running container instead, use a fresh volume and set the base URL:
 
@@ -158,10 +172,10 @@ API docs (OpenAPI + Swagger UI) are at `/api/docs` once you're signed in.
 app/         Vite + React SPA (TanStack Router/Query, Tailwind v4, Radix)
 server/      Fastify API, SQLite via Drizzle, WebSocket live updates
 shared/      Zod schemas, DTO types, enums, units, the Registry class (used by app and server)
-sdk/         @homenet/extension-sdk: the contract extensions build against (fleshed out in Phase 13)
+sdk/         @homenet/extension-sdk: types, the frame UI kit (sdk/ui) and the scaffold/pack scripts (sdk/bin)
 e2e/         Playwright smoke test
 agent/       Go device agent (Phase 14)
-extensions/  Example extensions (Phase 13)
+extensions/  The example extensions and the guide to writing one
 catalog/     Built-in catalog packs (JSON), loaded on boot
 ```
 
@@ -202,6 +216,11 @@ difference. Accounts, settings, alerts, templates and the branch list itself alw
 - `core/net-guard.ts`: the outbound-request guard.
 - `core/search.ts`: FTS5 query building plus the search-provider registry.
 - `core/registry.ts`: server extension points (lint rules, search providers, importers, exporters, event hooks).
+- `extensions/`: the extension runtime. `manager.ts` installs, approves, enables and runs extensions and registers
+  their contributions; `process.ts` runs a backend in its own Node process under the permission model, with call
+  timeouts; `bootstrap.mjs` is that process's entry (it locks the network and relays calls); `host.ts` answers the
+  extension's calls (plan, catalog, alerts, storage, fetch), checking its approved permissions. Routes are in
+  `modules/extensions.ts`; frame files are served at `/ext/<id>/…` with a sandboxing CSP.
 - `core/ws.ts`: the authenticated WebSocket hub.
 - `core/snapshot.ts`: loads one site into indexed in-memory maps (devices, ports, links, VLANs, subnets, IPs, …).
   Lint rules, access analysis and faceplates read this instead of issuing their own queries.
@@ -283,6 +302,8 @@ difference. Accounts, settings, alerts, templates and the branch list itself alw
 - `lib/registry.ts`: client extension points (workspaces, pages, device tabs, widgets, commands, map overlays). The sidebar,
   router, device page and command palette render whatever is registered.
 - `workspaces/builtin.ts`: registers all built-in features through those registries, exactly as an extension will.
+- `lib/extensions.tsx`: registers enabled extensions' contributions into the same registries, and `ExtensionFrame`,
+  the sandboxed iframe plus the postMessage bridge that relays a frame's calls to the server.
 - `lib/queries.ts`, `lib/api.ts`, `lib/live.ts`: typed API client, query hooks, and WebSocket cache invalidation.
 - `lib/app-state.tsx`: the current user and role, site, units, closet mode and theme.
 - `components/shell/`: sidebar, top bar (site, branch and timeline switchers, units, closet mode, alerts), Ctrl+K palette.

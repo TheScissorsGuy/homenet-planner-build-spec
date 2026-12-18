@@ -10,6 +10,8 @@ import { CommandPalette } from './CommandPalette';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 import { PlanBanner } from './PlanControls';
+import { ExtensionsHost } from '@/lib/extensions';
+import { Toaster } from '@/lib/toast';
 
 /** Authenticated layout: redirects to setup/login when needed, then renders sidebar + top bar + page. */
 export function AppShell() {
@@ -68,6 +70,8 @@ export function AppShell() {
         </main>
       </div>
       <CommandPalette open={palette} onOpenChange={setPalette} />
+      <ExtensionsHost />
+      <Toaster />
     </div>
   );
 }

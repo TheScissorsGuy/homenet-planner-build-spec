@@ -4,6 +4,7 @@ import type { Config } from '../config.js';
 import type { Db } from '../db/client.js';
 import type { BranchStore } from './branches.js';
 import type { LintEngine } from './lint.js';
+import type { ExtensionManager } from '../extensions/manager.js';
 import type { Actor } from './mutate.js';
 
 declare module 'fastify' {
@@ -15,6 +16,7 @@ declare module 'fastify' {
     branches: BranchStore;
     config: Config;
     lint: LintEngine;
+    extensions: ExtensionManager;
   }
   interface FastifyRequest {
     user: User | null;

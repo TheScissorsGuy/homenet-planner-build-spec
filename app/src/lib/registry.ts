@@ -36,6 +36,8 @@ export interface DeviceTabDef extends RegistryEntry {
   component?: ComponentType<{ detail: DeviceDetail }>;
   phase?: number;
   description?: string;
+  /** Only on these device types (all when left out). */
+  deviceTypes?: string[];
 }
 
 export interface WidgetDef extends RegistryEntry {
@@ -47,6 +49,8 @@ export interface WidgetDef extends RegistryEntry {
 
 export interface CommandContext {
   navigate: (to: string) => void;
+  /** The site on screen. */
+  siteId: string;
   toggleUnits: () => void;
   toggleCloset: () => void;
 }

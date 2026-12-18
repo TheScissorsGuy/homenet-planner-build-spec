@@ -1,0 +1,78 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="/ext-sdk/homenet-ui.css" />
+    <script src="/ext-sdk/homenet-ui.js"></script>
+  </head>
+  <body>
+    <p class="muted">
+      It reads only the pages listed in its settings (Connect › Extensions › Price lookup › Settings) and
+      records each price on the matching catalog item.
+    </p>
+    <p><button class="primary" id="check">Check now</button> <span id="msg" class="muted"></span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th>Page</th>
+          <th>Last result</th>
+        </tr>
+      </thead>
+      <tbody id="rows">
+        <tr>
+          <td colspan="3" class="muted">Loading…</td>
+        </tr>
+      </tbody>
+    </table>
+    <script>
+      var esc = homenet.esc;
+      function money(c, cur) {
+        return (c / 100).toFixed(2) + ' ' + esc(cur || '');
+      }
+      function render(st) {
+        var last = {};
+        ((st.last && st.last.results) || []).forEach(function (r) {
+          last[r.ref + '|' + r.url] = r;
+        });
+        var rows = st.pages.map(function (p) {
+          var r = last[p.ref + '|' + p.url];
+          var res = !r
+            ? '<span class="muted">not checked yet</span>'
+            : r.ok
+              ? money(r.cents, r.currency)
+              : '<span style="color:var(--hn-warn)">' + esc(r.message) + '</span>';
+          return (
+            '<tr><td>' +
+            esc(p.ref) +
+            '</td><td class="mono">' +
+            esc(new URL(p.url).hostname) +
+            '</td><td>' +
+            res +
+            '</td></tr>'
+          );
+        });
+        document.getElementById('rows').innerHTML =
+          rows.join('') ||
+          '<tr><td colspan="3" class="muted">No product pages yet. Add some in its settings.</td></tr>';
+        document.getElementById('msg').textContent = st.last
+          ? 'Last checked ' + new Date(st.last.at).toLocaleString()
+          : '';
+        homenet.resize();
+      }
+      function load() {
+        homenet.rpc('status').then(render, function (e) {
+          document.getElementById('msg').textContent = e.message;
+        });
+      }
+      document.getElementById('check').addEventListener('click', function () {
+        document.getElementById('msg').textContent = 'Checking…';
+        homenet.rpc('check').then(load, function (e) {
+          document.getElementById('msg').textContent = e.message;
+        });
+      });
+      homenet.ready.then(load);
+      homenet.on('context', load);
+    </script>
+  </body>
+</html>

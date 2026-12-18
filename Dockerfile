@@ -31,6 +31,7 @@ WORKDIR /app
 COPY --from=build /out ./server
 COPY --from=build /src/app/dist ./public
 COPY --from=build /src/catalog ./catalog
+COPY --from=build /src/extensions ./extensions
 RUN mkdir -p /data && chown node:node /data
 USER node
 VOLUME ["/data"]

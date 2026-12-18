@@ -44,10 +44,12 @@ import {
   Contact,
   Workflow,
   ArrowLeftRight,
+  Puzzle,
 } from 'lucide-react';
 import { registries, type PageDef } from '@/lib/registry';
 
 const OverviewPage = lazy(() => import('./overview/OverviewPage'));
+const ExtensionsPage = lazy(() => import('./connect/ExtensionsPage'));
 const ExposurePage = lazy(() => import('./security/ExposurePage'));
 const AccessPathsPage = lazy(() => import('./security/AccessPathsPage'));
 const HardeningPage = lazy(() => import('./security/HardeningPage'));
@@ -570,7 +572,18 @@ export function registerBuiltins(): void {
     20,
   );
   page('connect', 'agents', 'Agents', { phase: 14 }, 30);
-  page('connect', 'extensions', 'Extensions', { phase: 13 }, 40);
+  page(
+    'connect',
+    'extensions',
+    'Extensions',
+    {
+      component: ExtensionsPage,
+      icon: Puzzle,
+      description: 'Install, approve, configure and remove extensions.',
+      keywords: ['extension', 'plugin', 'add-on', 'install'],
+    },
+    40,
+  );
   page(
     'connect',
     'api',

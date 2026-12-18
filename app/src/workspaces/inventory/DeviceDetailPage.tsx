@@ -13,13 +13,14 @@ import { SaveTemplateButton } from '@/components/common/SaveTemplateButton';
 export default function DeviceDetailPage() {
   const { deviceId } = useParams({ strict: false }) as { deviceId: string };
   const q = useDevice(deviceId);
-  const tabs = useRegistry(registries.deviceTabs);
+  const allTabs = useRegistry(registries.deviceTabs);
   const [url, setUrl] = useUrlState();
   const tab = String(url.tab ?? 'overview');
 
   if (q.isLoading) return <Spinner />;
   if (q.error || !q.data) return <ErrorBox error={q.error ?? 'Device not found'} />;
   const { device } = q.data;
+  const tabs = allTabs.filter((t) => !t.deviceTypes || t.deviceTypes.includes(device.type));
 
   return (
     <div>

@@ -55,6 +55,9 @@ import { branchRoutes } from './modules/branches.js';
 import { docsRoutes } from './modules/docs.js';
 import { ioRoutes } from './modules/io.js';
 import { templateRoutes } from './modules/templates.js';
+import { extensionRoutes, extensionStaticRoutes } from './modules/extensions.js';
+import { ExtensionManager } from './extensions/manager.js';
+import { bus } from './core/bus.js';
 
 /** Routes that always work on main: accounts, the branch and timeline lists, global settings. */
 const MAIN_ONLY = [
@@ -95,7 +98,35 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
   lint.onReport((r) => syncAlerts(db, r)); // main only
   // Alerts that came due while the app was down (a certificate expiring overnight).
   app.addHook('onReady', async () => lint.refreshAll());
+  // Extensions: their backends write through this app's own routes (in-process requests).
+  const extensions = new ExtensionManager({
+    mainDb: db,
+    db: app.db,
+    config,
+    lint,
+    inject: async (req) => {
+      const res = await app.inject({ ...req, payload: JSON.stringify(req.payload ?? {}) });
+      return { statusCode: res.statusCode, body: res.body };
+    },
+    log: (msg) => app.log.warn(msg),
+  });
+  app.decorate('extensions', extensions);
+  app.addHook('onReady', async () => extensions.start());
+  // Event hooks (extensions' and any built-in's) hear about every committed change.
+  const offHooks = bus.onEntities((events) => {
+    for (const hook of serverRegistries.eventHooks.list()) {
+      try {
+        void Promise.resolve(hook.handle(events, { db })).catch((e: Error) =>
+          app.log.warn(`[event hook ${hook.id}] ${e.message}`),
+        );
+      } catch (e) {
+        app.log.warn(`[event hook ${hook.id}] ${(e as Error).message}`);
+      }
+    }
+  });
   app.addHook('onClose', async () => {
+    offHooks();
+    await extensions.close();
     lint.close();
     branches.close();
   });
@@ -110,6 +141,25 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
   // ---- authentication & role guard ----
   app.addHook('onRequest', async (req) => {
     if (!req.url.startsWith('/api/') && !req.url.startsWith('/ws')) return;
+    const extToken = header(req.headers['x-homenet-extension']);
+    if (extToken) {
+      // An extension's backend writing through the API (an in-process request; the token is
+      // random per run and never leaves the server). It acts as an editor, named in the audit log.
+      const ext = extensions.extensionForToken(extToken);
+      if (!ext) throw unauthorized('Unknown extension');
+      req.user = {
+        id: `ext:${ext.id}`,
+        username: `ext:${ext.id}`,
+        displayName: `Extension ${ext.name}`,
+        role: 'editor',
+        disabled: false,
+        createdAt: '',
+      };
+      req.actor = { id: null, name: `Extension ${ext.name}`, role: 'editor' };
+      const need = requiredRole(req.method, req.routeOptions.config?.role);
+      if (need !== 'public' && !hasRole('editor', need)) throw forbidden();
+      return;
+    }
     if (config.authDisabled) {
       req.user = {
         id: 'local',
@@ -226,10 +276,12 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
       await api.register(templateRoutes);
       await api.register(docsRoutes);
       await api.register(ioRoutes);
+      await api.register(extensionRoutes);
     },
     { prefix: '/api/v1' },
   );
   await app.register(wsRoutes);
+  await app.register(extensionStaticRoutes);
 
   // ---- SPA static files (production) ----
   if (config.staticDir && fs.existsSync(path.join(config.staticDir, 'index.html'))) {

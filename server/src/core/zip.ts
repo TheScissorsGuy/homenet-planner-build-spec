@@ -2,6 +2,8 @@
  * A minimal ZIP writer: stored (uncompressed) entries with UTF-8 names. Exports are a few small
  * text files, so compression isn't worth a dependency; every unzip tool reads stored entries.
  */
+import { inflateRawSync } from 'node:zlib';
+
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
   for (let n = 0; n < 256; n++) {
@@ -73,4 +75,66 @@ export function zip(files: Array<{ name: string; data: string | Uint8Array }>, w
   end.writeUInt32LE(cd.length, 12);
   end.writeUInt32LE(offset, 16);
   return Buffer.concat([...locals, cd, end]);
+}
+
+export interface UnzippedFile {
+  name: string;
+  data: Buffer;
+}
+
+/**
+ * Read a ZIP archive (stored or deflated entries) from its central directory. Limits guard against
+ * zip bombs: entry count, each entry's size and the total. Directory entries are skipped.
+ */
+export function unzip(
+  buf: Buffer,
+  limits: { maxFiles?: number; maxFileBytes?: number; maxTotalBytes?: number } = {},
+): UnzippedFile[] {
+  const maxFiles = limits.maxFiles ?? 500;
+  const maxFile = limits.maxFileBytes ?? 10 * 1024 * 1024;
+  const maxTotal = limits.maxTotalBytes ?? 50 * 1024 * 1024;
+  // End of central directory: the last 0x06054b50 signature within the final 64 KiB + 22 bytes.
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65_557); i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) throw new Error('Not a ZIP file');
+  const count = buf.readUInt16LE(eocd + 10);
+  let p = buf.readUInt32LE(eocd + 16);
+  if (count > maxFiles) throw new Error(`The archive has more than ${maxFiles} files`);
+  const out: UnzippedFile[] = [];
+  let total = 0;
+  for (let n = 0; n < count; n++) {
+    if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) throw new Error('Corrupt ZIP directory');
+    const flags = buf.readUInt16LE(p + 8);
+    const method = buf.readUInt16LE(p + 10);
+    const crc = buf.readUInt32LE(p + 16);
+    const csize = buf.readUInt32LE(p + 20);
+    const usize = buf.readUInt32LE(p + 24);
+    const nameLen = buf.readUInt16LE(p + 28);
+    const extraLen = buf.readUInt16LE(p + 30);
+    const commentLen = buf.readUInt16LE(p + 32);
+    const local = buf.readUInt32LE(p + 42);
+    const name = buf.subarray(p + 46, p + 46 + nameLen).toString(flags & 0x800 ? 'utf8' : 'latin1');
+    p += 46 + nameLen + extraLen + commentLen;
+    if (name.endsWith('/')) continue;
+    if (flags & 0x1) throw new Error(`${name}: encrypted entries aren't supported`);
+    if (usize > maxFile) throw new Error(`${name} is larger than ${Math.round(maxFile / 1048576)} MB`);
+    total += usize;
+    if (total > maxTotal)
+      throw new Error(`The archive unpacks to more than ${Math.round(maxTotal / 1048576)} MB`);
+    if (buf.readUInt32LE(local) !== 0x04034b50) throw new Error(`${name}: corrupt entry`);
+    const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+    const raw = buf.subarray(start, start + csize);
+    let data: Buffer;
+    if (method === 0) data = Buffer.from(raw);
+    else if (method === 8) data = inflateRawSync(raw, { maxOutputLength: maxFile });
+    else throw new Error(`${name}: compression method ${method} isn't supported`);
+    if (data.length !== usize || crc32(data) !== crc) throw new Error(`${name}: checksum mismatch`);
+    out.push({ name: name.replace(/\\/g, '/'), data });
+  }
+  return out;
 }

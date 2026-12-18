@@ -13,10 +13,19 @@ import net from 'node:net';
 const extraAllowed = new Set<string>();
 const blocked: Array<{ host: string; at: string }> = [];
 let installed = false;
+let rawFetch: typeof fetch = (...a) => globalThis.fetch(...a);
 let logger: (msg: string) => void = (m) => console.warn(m);
 
 export function allowOutboundHost(host: string): void {
   extraAllowed.add(host.toLowerCase());
+}
+
+/**
+ * fetch without the guard, for the extension host only: it checks the destination against the hosts
+ * the user approved for that extension before calling this.
+ */
+export function unguardedFetch(input: string | URL, init?: RequestInit): Promise<Response> {
+  return rawFetch(input, init);
 }
 
 export function blockedAttempts(): ReadonlyArray<{ host: string; at: string }> {
@@ -89,6 +98,7 @@ export function installNetGuard(log?: (msg: string) => void): void {
   if (log) logger = log;
 
   const origFetch = globalThis.fetch;
+  rawFetch = origFetch;
   globalThis.fetch = (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     check(new URL(url).hostname);

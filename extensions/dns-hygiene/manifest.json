@@ -1,0 +1,65 @@
+{
+  "manifestVersion": 1,
+  "id": "homenet.dns-hygiene",
+  "name": "DNS hygiene",
+  "version": "1.0.0",
+  "description": "A lint rule for DNS names (missing on fixed addresses, duplicated, invalid), an Unbound local-data generator, and a map overlay of unnamed devices.",
+  "author": "HomeNet Planner examples",
+  "minAppVersion": "0.1.0",
+  "permissions": ["plan:read"],
+  "settings": {
+    "type": "object",
+    "properties": {
+      "ignoreTypes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Device types that don't need a name",
+        "description": "One per line, e.g. patch_panel.",
+        "default": ["patch_panel", "wall_plate", "keystone"]
+      }
+    }
+  },
+  "backend": "backend.mjs",
+  "contributes": {
+    "lintRules": [
+      {
+        "id": "names",
+        "title": "DNS names",
+        "category": "dns",
+        "description": "Fixed addresses without a name, names used twice, and names DNS won't accept."
+      }
+    ],
+    "exporters": [
+      {
+        "id": "unbound",
+        "label": "Unbound local-data",
+        "description": "local-data and local-data-ptr lines for every named fixed address.",
+        "category": "dns-dhcp",
+        "options": [
+          {
+            "key": "ptr",
+            "label": "Reverse (PTR) records",
+            "kind": "boolean",
+            "default": true
+          }
+        ]
+      }
+    ],
+    "mapOverlays": [
+      {
+        "id": "unnamed",
+        "label": "Unnamed devices",
+        "description": "Devices with a fixed address but no DNS name."
+      }
+    ],
+    "commands": [
+      {
+        "id": "open",
+        "label": "Open DNS issues",
+        "navigate": "/overview/issues"
+      }
+    ]
+  }
+}

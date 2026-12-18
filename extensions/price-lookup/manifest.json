@@ -1,0 +1,45 @@
+{
+  "manifestVersion": 1,
+  "id": "homenet.price-lookup",
+  "name": "Price lookup",
+  "version": "1.0.0",
+  "description": "Opt-in: once a day (or when you ask) it reads the product pages you list and records their prices on catalog items. It reaches only the sites in its settings.",
+  "author": "HomeNet Planner examples",
+  "minAppVersion": "0.1.0",
+  "permissions": ["catalog:read", "catalog:write", "network"],
+  "networkSetting": "pages",
+  "settings": {
+    "type": "object",
+    "properties": {
+      "pages": {
+        "type": "array",
+        "items": { "type": "string" },
+        "title": "Product pages",
+        "description": "One per line: a catalog item's model (or id), a |, then the page's address. Example: USW-Lite-8-PoE | https://store.example.com/usw-lite-8-poe",
+        "default": []
+      },
+      "store": {
+        "type": "string",
+        "title": "Store name",
+        "description": "Recorded with each price. Leave empty to use the site's host name."
+      },
+      "currency": { "type": "string", "title": "Currency when the page doesn't say", "default": "USD" }
+    }
+  },
+  "backend": "backend.mjs",
+  "contributes": {
+    "pages": [
+      {
+        "id": "status",
+        "workspace": "build",
+        "label": "Price lookup",
+        "description": "The product pages it checks and what it found last time.",
+        "entry": "ui/status.html"
+      }
+    ],
+    "jobs": [{ "id": "daily", "label": "Check prices", "everyMinutes": 1440 }],
+    "commands": [
+      { "id": "check", "label": "Check prices now", "handler": true, "keywords": ["price", "catalog"] }
+    ]
+  }
+}

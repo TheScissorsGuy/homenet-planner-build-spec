@@ -933,3 +933,88 @@ No question was asked this phase; the assumptions are below.
 
 - Importing NetBox or Ansible files, and applying generated configs to a router over its API, are left to the
   integrations of Phase 16.
+
+## Phase 13: Extensions
+
+### Isolation
+
+- **UI runs in sandboxed iframes** (your choice at the start of the phase). Each page, device tab and widget is an
+  iframe with `sandbox="allow-scripts"`, so it has an opaque origin: it can't read the app's cookies, storage or DOM.
+  Its files are served from `/ext/<id>/…` with a CSP of `sandbox allow-scripts; default-src 'none'; connect-src 'none'`
+  (plus `'self'` for scripts, styles, images and fonts, and inline code), so it can't make any network request. It
+  reaches the plan only by postMessage to the app, which checks that the message came from that frame's window and
+  forwards the call to `POST /api/v1/extensions/:id/ui`, where the permissions are checked. Map overlays and commands
+  are declarative: the extension's backend returns highlights or `{ message, navigate }`, and the app draws them.
+- `/ext/` and `/ext-sdk/` are public (no session): an opaque-origin frame's requests don't carry the SameSite=Lax
+  cookie. They serve only the files of enabled extensions and hold no plan data; the plan is behind the bridge.
+  Module scripts from an opaque origin are CORS requests, so those responses carry `Access-Control-Allow-Origin: *`.
+- **Backends run in their own Node process**, forked with `--permission`, read access to the bootstrap and the
+  extension's folder only, a 96 MB heap and an empty environment. The permission model blocks file reads elsewhere,
+  all writes, child processes, worker threads, native addons and the inspector. It doesn't cover the network in Node
+  22, so the bootstrap locks `net`, `tls`, `http2`, `dgram`, `dns` (module functions and resolver prototypes) and the
+  global `fetch`/`WebSocket`/`EventSource` before the extension's code loads. Tests prove each of these fails.
+- A worker thread was the other option; a process was chosen because the permission model applies per process and a
+  crash or out-of-memory can't take the server with it.
+- **Crash → disabled**, with the reason shown and kept (`last_error`). **Timeout → the call fails and the process
+  restarts**; three timeouts in ten minutes disable it. Errors thrown by an extension are reported as 502 (504 for a
+  timeout) with its message, so they don't read as server faults.
+
+### Permissions and data
+
+- Six permissions: `plan:read`, `plan:write`, `catalog:read`, `catalog:write`, `alerts`, `network`, each with a label
+  and a risk level shown at install. Approval is **all or nothing** at install; an update that asks for more is held
+  (state "needs approval", disabled) until the owner approves. Managing extensions needs the **owner** role, since it
+  runs code on the server.
+- **Writes go through the app's own API.** The backend's `plan.create/update` and `catalog.addPrice` become in-process
+  requests (`app.inject`) to the normal routes with a random per-run token (`x-homenet-extension`) that never leaves
+  the server. The request acts as an editor named "Extension <name>", so the change is validated, audited, searchable
+  and live like a user's. Writable entities: devices, services, journal entries and wiki pages.
+- Backend calls read and write **main**. Frames, exporters and overlays read the plan version on screen (branch or
+  past moment), because they run inside the user's request.
+- The plan an extension sees leaves out device **credential references**; secrets are never stored anyway.
+- **Network:** only with the `network` permission, only to the hosts of the http(s) URLs in the setting the manifest
+  names (`networkSetting`), through the server with the net guard bypassed for that one request. Redirects are
+  followed by hand (three at most) and each hop is checked; no cookies or authorization headers are passed; 10 s and
+  1 MB limits.
+- **Settings** use a small JSON Schema subset (string, number, integer, boolean, list of strings) so the management
+  page can draw the form. They're stored in plain text, so values that look like passwords or keys are refused (the
+  same check as elsewhere).
+- **Storage:** a key/value store per extension in the settings table (scope `ext:<id>`). Uninstall asks whether to keep
+  its data: kept, the settings and storage stay and a reinstall picks them up; deleted, both go and its open alerts are
+  resolved. Plan changes it made always stay (they're in the audit log).
+
+### Runtime
+
+- **Lint rules are asynchronous** (they run in another process) but the engine is synchronous. The registered rule
+  returns the findings it has for this exact plan (keyed by a SHA-1 of the snapshot it would send), else its last
+  findings while it asks the extension; when the answer changes the report, the engine refreshes and the counts
+  update live. On the read-only timeline extension rules return nothing.
+- Exporters register into the same exporter registry and appear on Import / Export with the built-ins.
+- **Event hooks:** the app now dispatches every committed change to `serverRegistries.eventHooks` (nothing did
+  before). An extension's hook batches main-branch changes for a second.
+- **Jobs** are timers (every 5 minutes at least); they start when the extension is enabled.
+- **Sources:** an upload is staged (token, 30 minutes) so the owner sees the permissions before anything is written,
+  then copied to `DATA_DIR/extensions/<id>`. Bundled examples (`extensions/`) and the dev folder
+  (`EXTENSIONS_DEV_DIR`) are used in place; the manifest on disk is the source of truth, read on every start.
+- **Hot reload:** the dev folder is watched; a change reloads the manifest, restarts the backend and bumps a revision
+  that frames carry in their URL, so they reload too. Open browsers hear about it through a live `extension` event.
+- Contribution ids are `<extension id>:<id>` (a slash would break the exporter routes).
+
+### Examples
+
+- **Devices per VLAN** (widget, no backend): a device is on a VLAN when one of its addresses is in a subnet of it.
+- **DNS hygiene**: fixed addresses (static or reservation) with no name (warning), names DNS won't accept (warning),
+  and one name on two devices in the same domain (error); a device answering on several addresses under one name is
+  fine. The name is the address's DNS name, else the device's hostname; the domain is the subnet's, else the site's,
+  else `home.arpa`. Patch panels, wall plates and keystones are skipped (a setting). Generates Unbound
+  `local-data`/`local-data-ptr` lines and a map overlay of unnamed devices.
+- **Price lookup** (opt-in twice: install it, then list pages): lines of `item | URL`; the item is matched by id, then
+  model, then name. Prices are read from schema.org JSON-LD, then microdata, then Open Graph/product meta tags, with
+  both decimal styles (`1,299.00` and `1.299,00`). Daily job, a "Check prices now" command and a status page.
+- The seed installs none of them, so the demo's lint counts don't change.
+
+### Deferred
+
+- Catalog categories, compatibility rules, importers, node renderers, integrations, agent collectors/actions and AI
+  tools become extension points with the phases that build them.
+- Signing extensions. Everything is local and the owner approves each install.

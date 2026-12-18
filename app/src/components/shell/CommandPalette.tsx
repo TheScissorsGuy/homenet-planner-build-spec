@@ -70,6 +70,7 @@ export function CommandPalette({
   };
   const ctx: CommandContext = {
     navigate: go,
+    siteId,
     toggleUnits: () => app.setUnits(app.units === 'metric' ? 'imperial' : 'metric'),
     toggleCloset: () => app.setCloset(!app.closet),
   };

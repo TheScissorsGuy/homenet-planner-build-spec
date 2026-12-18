@@ -1,5 +1,12 @@
-import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
-import type { AgentConfig, AgentReport, JobParams, JobResult } from '@homenet/shared';
+import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import type {
+  AgentConfig,
+  AgentReport,
+  BackupCopy,
+  JobParams,
+  JobResult,
+  PlaybookRunState,
+} from '@homenet/shared';
 import { devices } from './inventory.js';
 import { sites } from './place.js';
 import { json, pk, timestamps } from './_helpers.js';
@@ -157,4 +164,168 @@ export const alerts = sqliteTable(
     ...timestamps,
   },
   (t) => [index('alerts_status_idx').on(t.status)],
+);
+
+// ---------------------------------------------------------------------------------------------
+// Phase 15: control & ops
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Hosts an active discovery sweep found that the inventory doesn't know: the approval queue.
+ * Observations, like MAC sightings: not audited until approved (which creates a device).
+ */
+export const discoveredHosts = sqliteTable(
+  'discovered_hosts',
+  {
+    id: pk(),
+    siteId: text()
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    /** The MAC, or `ip:<address>` when the sweep saw no MAC (another subnet). */
+    key: text().notNull(),
+    mac: text(),
+    ip: text(),
+    hostname: text(),
+    services: json<string[]>().notNull().default([]),
+    typeHint: text(),
+    agentId: text(),
+    firstSeen: text().notNull(),
+    lastSeen: text().notNull(),
+    seenCount: integer().notNull().default(1),
+    /** new → approved | ignored */
+    status: text().notNull().default('new'),
+    deviceId: text().references(() => devices.id, { onDelete: 'set null' }),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('discovered_hosts_site_key_uq').on(t.siteId, t.key),
+    index('discovered_hosts_status_idx').on(t.siteId, t.status),
+  ],
+);
+
+/** What to pull a device's config from, and which agent pulls it. Holds no secret (§1). */
+export const configTargets = sqliteTable(
+  'config_targets',
+  {
+    id: pk(),
+    siteId: text()
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    deviceId: text()
+      .notNull()
+      .references(() => devices.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    preset: text().notNull().default('ssh'),
+    method: text().notNull(),
+    /** Not a foreign key: agents aren't in site backups, so a restored target may name none. */
+    agentId: text(),
+    host: text().notNull().default(''),
+    port: integer().notNull().default(22),
+    command: text().notNull().default(''),
+    path: text().notNull().default(''),
+    /** A key in the agent host's credentials file, never the secret itself. */
+    credentialRef: text().notNull().default(''),
+    everyHours: integer().notNull().default(24),
+    ignore: json<string[]>().notNull().default([]),
+    mask: json<string[]>().notNull().default([]),
+    enabled: integer({ mode: 'boolean' }).notNull().default(true),
+    /** SSH host key / TLS certificate SHA-256, pinned on the first successful pull. */
+    fingerprint: text(),
+    notes: text(),
+    ...timestamps,
+  },
+  (t) => [index('config_targets_site_idx').on(t.siteId), index('config_targets_device_idx').on(t.deviceId)],
+);
+
+/**
+ * Pull status per target: observations, kept apart from the audited target row (like agent_state).
+ */
+export const configTargetState = sqliteTable('config_target_state', {
+  targetId: text()
+    .primaryKey()
+    .references(() => configTargets.id, { onDelete: 'cascade' }),
+  lastAttemptAt: text(),
+  lastSuccessAt: text(),
+  lastChangeAt: text(),
+  lastJobId: text(),
+  /** ok | unchanged | failed | pending */
+  lastStatus: text(),
+  lastError: text(),
+});
+
+/** Stored config versions: one row per change (an unchanged pull only touches the state row). */
+export const configVersions = sqliteTable(
+  'config_versions',
+  {
+    id: pk(),
+    siteId: text()
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    targetId: text()
+      .notNull()
+      .references(() => configTargets.id, { onDelete: 'cascade' }),
+    deviceId: text(),
+    pulledAt: text().notNull(),
+    /** sha256 of the normalized text (volatile lines dropped). */
+    hash: text().notNull(),
+    /** The masked config as pulled. */
+    content: text().notNull(),
+    bytes: integer().notNull(),
+    lines: integer().notNull(),
+    added: integer().notNull().default(0),
+    removed: integer().notNull().default(0),
+    /** Inside a maintenance window covering the device (so no alert). */
+    expected: integer({ mode: 'boolean' }).notNull().default(false),
+    windowId: text(),
+    jobId: text(),
+  },
+  (t) => [index('config_versions_target_idx').on(t.targetId, t.pulledAt)],
+);
+
+/** Where a device's or service's backups go, for 3-2-1 coverage. */
+export const backupPlans = sqliteTable(
+  'backup_plans',
+  {
+    id: pk(),
+    siteId: text()
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    subjectType: text().notNull(),
+    subjectId: text().notNull(),
+    copies: json<BackupCopy[]>().notNull().default([]),
+    schedule: text().notNull().default(''),
+    maxAgeHours: integer().notNull().default(26),
+    /** Not a foreign key, as for config targets. */
+    watchAgentId: text(),
+    watchName: text(),
+    lastRunAt: text(),
+    restoreTestedAt: text(),
+    notes: text(),
+    ...timestamps,
+  },
+  (t) => [index('backup_plans_site_idx').on(t.siteId), index('backup_plans_subject_idx').on(t.subjectId)],
+);
+
+/** A run of the power-loss playbook (shutdown or boot), advanced by the monitor loop. */
+export const playbookRuns = sqliteTable(
+  'playbook_runs',
+  {
+    id: pk(),
+    siteId: text()
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    kind: text().notNull(),
+    mode: text().notNull(),
+    /** running → done | cancelled */
+    status: text().notNull().default('running'),
+    /** manual | ups */
+    trigger: text().notNull().default('manual'),
+    state: json<PlaybookRunState>().notNull(),
+    startedBy: text(),
+    startedAt: text().notNull(),
+    finishedAt: text(),
+    ...timestamps,
+  },
+  (t) => [index('playbook_runs_site_idx').on(t.siteId, t.startedAt)],
 );

@@ -66,7 +66,7 @@ const BIG = 256 * 1024 * 1024;
 
 const safeName = (n: string) => n.replace(/[^\w.@-]+/g, '-').replace(/^-+|-+$/g, '') || 'export';
 
-function planIndex(snap: SiteSnapshot): PlanIndex {
+export function planIndex(snap: SiteSnapshot): PlanIndex {
   return {
     devices: snap.devices.map((d) => ({
       id: d.id,
@@ -100,7 +100,7 @@ function attempt(m: Mutator, onError: (msg: string) => void, work: () => void): 
 }
 
 /** Add an address to a device unless the site already has it; returns a warning when it can't. */
-function addIp(
+export function addIp(
   m: Mutator,
   snap: SiteSnapshot,
   siteId: string,

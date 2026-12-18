@@ -51,7 +51,7 @@ export async function agentWireRoutes(app: FastifyInstance): Promise<void> {
   // Keep the exact bytes: the signature covers them.
   app.addContentTypeParser(
     'application/json',
-    { parseAs: 'string', bodyLimit: 4 * 1024 * 1024 },
+    { parseAs: 'string', bodyLimit: 8 * 1024 * 1024 },
     (req, body, done) => {
       (req as FastifyRequest).rawBody = body as string;
       try {
@@ -135,6 +135,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
           name: z.string().trim().min(1).max(80).optional(),
           deviceId: zId.nullish(),
           config: zAgentConfigPatch.optional(),
+          controlEnabled: z.boolean().optional(),
         }),
       },
     },

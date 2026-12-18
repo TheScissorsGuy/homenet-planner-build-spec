@@ -21,6 +21,7 @@ import { mutate, type Actor } from '../core/mutate.js';
 import { bus } from '../core/bus.js';
 import { agentConfigOf, monitoringSettings, type AgentService } from './service.js';
 import { deliver, notifySettings, type Notice } from './notify.js';
+import type { OpsService } from './ops.js';
 
 export const MONITOR_SOURCES = ['agent', 'wan'] as const;
 const MONITOR_ACTOR: Actor = { id: null, name: 'Monitor', role: 'owner' };
@@ -36,6 +37,8 @@ export class MonitorEngine {
   private offBus: (() => void) | null = null;
   private readonly notified = new Map<string, string>();
   private running: Promise<void> | null = null;
+  /** Phase 15: config pull schedules, playbook runs, maintenance-window muting. */
+  private ops: OpsService | null = null;
 
   constructor(
     private readonly db: Db,
@@ -43,6 +46,10 @@ export class MonitorEngine {
     private readonly log: (m: string) => void = () => {},
     private readonly env: NodeJS.ProcessEnv = process.env,
   ) {}
+
+  attachOps(ops: OpsService) {
+    this.ops = ops;
+  }
 
   start(intervalMs = 30_000) {
     this.offBus = bus.onEntities((events) => {
@@ -71,6 +78,7 @@ export class MonitorEngine {
     if (this.running) return this.running;
     this.running = (async () => {
       this.agents.housekeeping(now);
+      this.ops?.tick(now);
       this.evaluate(now);
       if (now - this.lastRetention >= HOUR) {
         this.retention(now);
@@ -82,7 +90,7 @@ export class MonitorEngine {
 
   // ---------------------------------------------------------------- live alerts
 
-  evaluate(now = Date.now()): { raised: number; resolved: number } {
+  evaluate(now = Date.now()): { raised: number; resolved: number; muted: number } {
     const settings = monitoringSettings(this.db);
     const t = settings.thresholds;
     const want = new Map<string, LiveAlert & { siteId: string; source: string }>();
@@ -151,6 +159,17 @@ export class MonitorEngine {
         });
     }
 
+    // Maintenance windows: a muted condition isn't raised (and an open alert for it is left alone);
+    // it doesn't count as active either, so it alerts once the window ends if it's still there.
+    const muted = new Set<string>();
+    if (this.ops) {
+      const isMuted = this.ops.muter(now);
+      for (const [k, w] of want)
+        if (isMuted(w.siteId, w.deviceId)) {
+          muted.add(k);
+          want.delete(k);
+        }
+    }
     const open = this.db
       .select()
       .from(s.alerts)
@@ -158,7 +177,7 @@ export class MonitorEngine {
       .all();
     const openByKey = new Map(open.map((a) => [a.entityId ?? '', a]));
     const toCreate = [...want.values()].filter((w) => !openByKey.has(w.key) && !this.prevActive.has(w.key));
-    const toResolve = open.filter((a) => !want.has(a.entityId ?? ''));
+    const toResolve = open.filter((a) => !want.has(a.entityId ?? '') && !muted.has(a.entityId ?? ''));
     // A condition that was already active when its alert got resolved by hand stays quiet.
     this.prevActive = new Set(want.keys());
     if (toCreate.length || toResolve.length)
@@ -175,7 +194,7 @@ export class MonitorEngine {
           });
         for (const a of toResolve) m.update('alert', a.id, { status: 'resolved', resolvedAt: nowIso() });
       });
-    return { raised: toCreate.length, resolved: toResolve.length };
+    return { raised: toCreate.length, resolved: toResolve.length, muted: muted.size };
   }
 
   // ---------------------------------------------------------------- retention
@@ -216,7 +235,10 @@ export class MonitorEngine {
     const cfg = notifySettings(this.db);
     if (!cfg.ntfy.enabled && !cfg.gotify.enabled && !cfg.webhook.enabled && !cfg.smtp.enabled) return;
     const rows = this.db.select().from(s.alerts).where(inArray(s.alerts.id, ids)).all();
+    // Site-wide maintenance windows that mute alerts also hold back notifications.
+    const isMuted = this.ops?.muter() ?? (() => false);
     for (const a of rows) {
+      if (a.status !== 'resolved' && isMuted(a.siteId, null)) continue;
       const state = a.status === 'resolved' ? 'resolved' : a.status === 'open' ? 'raised' : null;
       if (!state || this.notified.get(a.id) === state) continue;
       this.notified.set(a.id, state);

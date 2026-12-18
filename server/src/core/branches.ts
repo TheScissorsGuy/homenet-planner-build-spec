@@ -46,6 +46,7 @@ const NOT_BRANCHED = new Set([
   'alert',
   'mac_sighting',
   'agent',
+  'playbook_run',
   'catalog_price',
   'catalog_pack',
   'template',

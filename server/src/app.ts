@@ -60,7 +60,9 @@ import { ExtensionManager } from './extensions/manager.js';
 import { bus } from './core/bus.js';
 import { AgentService } from './agents/service.js';
 import { MonitorEngine } from './agents/monitor.js';
+import { OpsService } from './agents/ops.js';
 import { agentPublicRoutes, agentRoutes, agentWireRoutes } from './modules/agents.js';
+import { opsRoutes } from './modules/ops.js';
 
 /** Routes that always work on main: accounts, the branch and timeline lists, global settings. */
 const MAIN_ONLY = [
@@ -73,6 +75,7 @@ const MAIN_ONLY = [
   '/api/v1/alerts',
   '/api/v1/agent', // agents and /agents: the real network, not a plan
   '/api/v1/monitor',
+  '/api/v1/ops', // Phase 15: incidents, maintenance, config backups, playbook, backup plans
 ];
 
 const header = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || undefined;
@@ -134,6 +137,10 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
   app.decorate('agents', agents);
   const monitor = new MonitorEngine(db, agents, (m) => app.log.warn(m));
   app.decorate('monitor', monitor);
+  // Phase 15: actions, discovery, config backups, the power playbook, backup coverage.
+  const ops = new OpsService(db, agents, (m) => app.log.warn(m));
+  app.decorate('ops', ops);
+  monitor.attachOps(ops);
   app.addHook('onReady', async () => monitor.start(config.monitorIntervalMs));
   app.addHook('onClose', async () => {
     monitor.close();
@@ -290,6 +297,7 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
       await api.register(ioRoutes);
       await api.register(extensionRoutes);
       await api.register(agentRoutes);
+      await api.register(opsRoutes);
       await api.register(agentWireRoutes);
     },
     { prefix: '/api/v1' },

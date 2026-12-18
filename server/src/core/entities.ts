@@ -223,6 +223,36 @@ export const ENTITIES = {
     url: () => `/connect/agents`,
   },
   alert: { table: s.alerts, label: (r) => str(r.message).slice(0, 80), url: () => `/overview` },
+  // Phase 15: operations. Edited on main only (/api/v1/ops), see app.ts.
+  incident: {
+    table: s.incidents,
+    label: (r) => str(r.title),
+    search: (r) => ({ title: str(r.title), body: join('Incident', r.cause, r.fix) }),
+    url: (r) => `/operations/incidents?incident=${str(r.id)}`,
+  },
+  maintenance_window: {
+    table: s.maintenanceWindows,
+    label: (r) => str(r.title),
+    search: (r) => ({ title: str(r.title), body: join('Maintenance window', r.startsAt, r.notes) }),
+    url: () => `/operations/incidents?tab=maintenance`,
+  },
+  config_target: {
+    table: s.configTargets,
+    label: (r) => str(r.name),
+    search: (r) => ({ title: str(r.name), body: join('Config backup', r.preset, r.host, r.notes) }),
+    url: (r) => `/operations/config-backups?target=${str(r.id)}`,
+  },
+  backup_plan: {
+    table: s.backupPlans,
+    label: (r) => str(r.name),
+    search: (r) => ({ title: str(r.name), body: join('Backup plan', r.schedule, r.notes) }),
+    url: () => `/operations/backups`,
+  },
+  playbook_run: {
+    table: s.playbookRuns,
+    label: (r) => `${str(r.kind)} playbook run`,
+    url: () => `/operations/power-playbook`,
+  },
   outlet: { table: s.outlets, label: (r) => str(r.label), url: () => `/inventory/power` },
   ups: { table: s.upses, label: () => 'UPS details', url: () => `/inventory/power` },
   pdu: { table: s.pdus, label: () => 'PDU details', url: () => `/inventory/power` },

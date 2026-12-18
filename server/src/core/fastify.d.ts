@@ -8,6 +8,7 @@ import type { ExtensionManager } from '../extensions/manager.js';
 import type { Actor } from './mutate.js';
 import type { AgentService } from '../agents/service.js';
 import type { MonitorEngine } from '../agents/monitor.js';
+import type { OpsService } from '../agents/ops.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -21,6 +22,7 @@ declare module 'fastify' {
     extensions: ExtensionManager;
     agents: AgentService;
     monitor: MonitorEngine;
+    ops: OpsService;
   }
   interface FastifyRequest {
     user: User | null;

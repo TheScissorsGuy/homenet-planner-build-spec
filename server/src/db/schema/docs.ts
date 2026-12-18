@@ -60,6 +60,8 @@ export const maintenanceWindows = sqliteTable('maintenance_windows', {
   startsAt: text().notNull(),
   endsAt: text().notNull(),
   muteAlerts: integer({ mode: 'boolean' }).notNull().default(true),
+  /** Devices the work touches; empty means the whole site (Phase 15). */
+  deviceIds: json<string[]>().notNull().default([]),
   notes: text(),
   ...timestamps,
 });

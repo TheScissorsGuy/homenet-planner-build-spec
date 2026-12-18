@@ -12,7 +12,14 @@
  */
 import { z } from 'zod';
 import { cidrContains, normalizeIp, parseCidr } from './ipam.js';
-import { zActionParams, zAgentControls, zConfigPullParams, zDiscoveryParams, zSweepHost } from './ops.js';
+import {
+  zActionParams,
+  zAgentControls,
+  type AgentControls,
+  zConfigPullParams,
+  zDiscoveryParams,
+  zSweepHost,
+} from './ops.js';
 
 export const AGENT_PROTOCOL = 1;
 
@@ -1017,6 +1024,10 @@ export interface AgentView {
   status: AgentStatus;
   lastSeen: string | null;
   config: AgentConfig;
+  /** Control actions are allowed from the server's side (Phase 15; off by default). */
+  controlEnabled: boolean;
+  /** What the host's actions.json allows, as last reported; null when control isn't set up there. */
+  controls: AgentControls | null;
   createdAt: string;
   summary: {
     cpuPct: number | null;

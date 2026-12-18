@@ -243,7 +243,7 @@ describe('maintenance windows and incidents', () => {
     const at = Date.parse('2026-03-01T11:00:00Z');
     expect(mutingWindow([w], at, 'sw1')).toBe(w);
     expect(mutingWindow([w], at, 'nas')).toBeNull();
-    expect(mutingWindow([w], at, null)).toBe(w);
+    expect(mutingWindow([w], at, null)).toBeNull();
     expect(mutingWindow([w], Date.parse('2026-03-01T12:00:00Z'), 'sw1')).toBeNull();
     expect(mutingWindow([{ ...w, muteAlerts: false }], at, 'sw1')).toBeNull();
     expect(mutingWindow([{ ...w, deviceIds: [] }], at, 'nas')).not.toBeNull();

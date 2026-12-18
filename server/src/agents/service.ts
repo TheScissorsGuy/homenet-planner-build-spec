@@ -54,7 +54,7 @@ import { bus } from '../core/bus.js';
 import { ServerKey, sha256Hex, verifyEd25519 } from './keys.js';
 
 export type AgentRow = typeof s.agents.$inferSelect;
-type JobRow = typeof s.agentJobs.$inferSelect;
+export type JobRow = typeof s.agentJobs.$inferSelect;
 
 /** How long a handed-out job may run before it's marked expired. */
 const JOB_TIMEOUT_MS = 3 * 60_000;
@@ -76,6 +76,8 @@ export class AgentService {
   /** Signatures seen in the skew window: a replayed request is refused. */
   private readonly seenSigs = new Map<string, number>();
   private readonly lastArp = new Map<string, { at: number; sig: string }>();
+  /** Called after a job's result is stored (Phase 15 ops: actions, discovery, config pulls). */
+  private readonly resultListeners: Array<(job: JobRow, result: JobResult) => void> = [];
 
   constructor(
     private readonly db: Db,
@@ -434,7 +436,19 @@ export class AgentService {
     return this.db.select().from(s.agentJobs).where(eq(s.agentJobs.id, row.id)).get()!;
   }
 
-  private liveAgent(id: string): AgentRow {
+  onJobResult(fn: (job: JobRow, result: JobResult) => void) {
+    this.resultListeners.push(fn);
+  }
+
+  /** Queue a job for any agent that isn't revoked; one that's offline lets it expire. */
+  enqueue(agentId: string, params: JobParams, by: string, extra: Partial<JobRow> = {}): JobRow {
+    const a = this.get(agentId);
+    if (a.revoked) throw badRequest(`${a.name} is revoked`);
+    return this.queue(a, params, by, extra);
+  }
+
+  /** The agent, if it's paired, not revoked and reporting. */
+  liveAgent(id: string): AgentRow {
     const a = this.db.select().from(s.agents).where(eq(s.agents.id, id)).get();
     if (!a) throw notFound('agent', id);
     if (a.revoked) throw badRequest(`${a.name} is revoked`);
@@ -544,6 +558,13 @@ export class AgentService {
     bus.publish([
       { type: 'entity', entityType: 'agent_job', entityId: j.id, op: 'update', siteId: j.siteId },
     ]);
+    for (const fn of this.resultListeners) {
+      try {
+        fn(j, result);
+      } catch (e) {
+        this.log(`[jobs] ${j.kind} result: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
     return { ok: true };
   }
 
@@ -714,6 +735,8 @@ export class AgentService {
             : 'offline',
       lastSeen: a.lastSeen,
       config: cfg,
+      controlEnabled: a.controlEnabled,
+      controls: r?.controls ?? null,
       createdAt: a.createdAt,
       summary: r
         ? {
@@ -890,7 +913,12 @@ export class AgentService {
 
   update(
     id: string,
-    patch: { name?: string; deviceId?: string | null; config?: Partial<AgentConfig> },
+    patch: {
+      name?: string;
+      deviceId?: string | null;
+      config?: Partial<AgentConfig>;
+      controlEnabled?: boolean;
+    },
     actor: Actor,
   ) {
     const a = this.get(id);
@@ -904,6 +932,7 @@ export class AgentService {
         name: patch.name,
         deviceId: patch.deviceId,
         config,
+        controlEnabled: patch.controlEnabled,
         // A different device means different auto-fill items.
         ...(patch.deviceId !== undefined && patch.deviceId !== a.deviceId ? { autofillIgnored: [] } : {}),
       }),

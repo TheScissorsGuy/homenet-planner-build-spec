@@ -729,8 +729,9 @@ export interface WindowLike {
 /** Does the window cover this moment (and this device, when one is given)? */
 export function windowCovers(w: WindowLike, at: number, deviceId?: string | null): boolean {
   if (at < Date.parse(w.startsAt) || at >= Date.parse(w.endsAt)) return false;
-  if (!w.deviceIds.length || !deviceId) return true;
-  return w.deviceIds.includes(deviceId);
+  // A site-wide window covers everything; a device-scoped one only alerts about its devices.
+  if (!w.deviceIds.length) return true;
+  return !!deviceId && w.deviceIds.includes(deviceId);
 }
 
 /** The first window that mutes alerts for this device at this moment. */

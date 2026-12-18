@@ -58,6 +58,9 @@ import { templateRoutes } from './modules/templates.js';
 import { extensionRoutes, extensionStaticRoutes } from './modules/extensions.js';
 import { ExtensionManager } from './extensions/manager.js';
 import { bus } from './core/bus.js';
+import { AgentService } from './agents/service.js';
+import { MonitorEngine } from './agents/monitor.js';
+import { agentPublicRoutes, agentRoutes, agentWireRoutes } from './modules/agents.js';
 
 /** Routes that always work on main: accounts, the branch and timeline lists, global settings. */
 const MAIN_ONLY = [
@@ -68,6 +71,8 @@ const MAIN_ONLY = [
   '/api/v1/health',
   '/api/v1/settings',
   '/api/v1/alerts',
+  '/api/v1/agent', // agents and /agents: the real network, not a plan
+  '/api/v1/monitor',
 ];
 
 const header = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || undefined;
@@ -124,7 +129,14 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
       }
     }
   });
+  // Agents and the monitor loop (live alerts, retention, notifications). Always on main.
+  const agents = new AgentService(db, config.dataDir, (m) => app.log.warn(m));
+  app.decorate('agents', agents);
+  const monitor = new MonitorEngine(db, agents, (m) => app.log.warn(m));
+  app.decorate('monitor', monitor);
+  app.addHook('onReady', async () => monitor.start(config.monitorIntervalMs));
   app.addHook('onClose', async () => {
+    monitor.close();
     offHooks();
     await extensions.close();
     lint.close();
@@ -277,11 +289,14 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
       await api.register(docsRoutes);
       await api.register(ioRoutes);
       await api.register(extensionRoutes);
+      await api.register(agentRoutes);
+      await api.register(agentWireRoutes);
     },
     { prefix: '/api/v1' },
   );
   await app.register(wsRoutes);
   await app.register(extensionStaticRoutes);
+  await app.register(agentPublicRoutes);
 
   // ---- SPA static files (production) ----
   if (config.staticDir && fs.existsSync(path.join(config.staticDir, 'index.html'))) {

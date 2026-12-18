@@ -24,6 +24,7 @@ import { seedDemoWifi } from './wifi.js';
 import { seedDemoSecurity } from './security.js';
 import { seedDemoDocs } from './docs.js';
 import { seedDemoHistory } from './history.js';
+import { seedDemoAgents } from './agents.js';
 import * as s from '../schema/index.js';
 
 const SEED_ACTOR = { id: null, name: 'Seed data', role: 'owner' as const };
@@ -864,6 +865,7 @@ export function seedDemo(db: Db): void {
     seedNote(m);
   });
   seedDemoHistory(db);
+  seedDemoAgents(db);
 }
 
 /**

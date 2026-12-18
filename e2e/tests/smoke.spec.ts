@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 
 const OWNER = { user: 'owner', pass: 'correct horse battery' };
@@ -1175,6 +1176,141 @@ test('phase 13 extensions: install with approval, sandboxed widget and page, com
   await page.getByLabel(/Keep its settings/).uncheck();
   await page.getByTestId('confirm-uninstall').click();
   await expect(dns).toContainText('Not installed');
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});
+
+test('phase 14 agents: auto-fill, pairing, signed report, live monitor, WAN, overlays, alerts settings, revoke', async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  const origin = new URL(baseURL!).origin;
+  const foreign = trackForeignRequests(page, origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  // The demo agents, and the differences pve-01 reports against the plan: approve them all.
+  await page.goto('/connect/agents');
+  await expect(page.getByTestId('agent-row')).toHaveCount(2);
+  await page.getByTestId('agent-row').filter({ hasText: 'pve-01' }).click();
+  await expect(page.getByTestId('autofill-item').first()).toBeVisible();
+  await expect(page.getByTestId('autofill')).toContainText('enp2s0f1np1');
+  await page.getByTestId('autofill-apply').click();
+  await expect(page.getByTestId('autofill-empty')).toBeVisible();
+  await expect(page.getByTestId('agent-downloads')).toBeVisible();
+
+  // Pair a new agent for nas-01: the dialog shows a one-time code and install commands for this server.
+  await page.getByTestId('pair-agent').click();
+  const dev = page.getByLabel('Device', { exact: true });
+  await dev.selectOption((await dev.locator('option', { hasText: 'nas-01' }).getAttribute('value'))!);
+  await page.getByTestId('pair-create').click();
+  const code = (await page.getByTestId('pair-code').textContent())!.trim();
+  await expect(page.getByTestId('cmd-linux')).toContainText(`--server ${origin} --code ${code}`);
+  await expect(page.getByTestId('cmd-windows')).toContainText(`-Code ${code}`);
+  await page.getByRole('button', { name: 'Done' }).click();
+
+  // The agent side, done here with the real protocol: pair with an Ed25519 key, then a signed report.
+  const keys = crypto.generateKeyPairSync('ed25519');
+  const pub = keys.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64');
+  const paired = await page.request.post('/api/v1/agent/pair', {
+    data: { code, publicKey: pub, hostname: 'nas-01', platform: 'linux', arch: 'amd64', version: '0.1.0' },
+  });
+  expect(paired.status()).toBe(200);
+  const agentId = (await paired.json()).agentId as string;
+  const signed = (path: string, payload: unknown) => {
+    const body = JSON.stringify(payload);
+    const ts = String(Date.now());
+    const hash = crypto.createHash('sha256').update(body).digest('hex');
+    const sig = crypto
+      .sign(null, Buffer.from(`HOMENET-AGENT-1\nPOST\n${path}\n${ts}\n${hash}`), keys.privateKey)
+      .toString('base64');
+    return page.request.post(path, {
+      headers: {
+        'content-type': 'application/json',
+        'x-homenet-agent': agentId,
+        'x-homenet-ts': ts,
+        'x-homenet-sig': sig,
+      },
+      data: body,
+    });
+  };
+  const report = await signed('/api/v1/agent/report', {
+    ts: new Date().toISOString(),
+    system: {
+      hostname: 'nas-01',
+      os: 'DSM',
+      osVersion: '7.2',
+      platform: 'linux',
+      arch: 'amd64',
+      agentVersion: '0.1.0',
+    },
+    metrics: {
+      cpuPct: 31,
+      memUsedPct: 44,
+      disks: [{ mount: '/volume1', totalBytes: 8e12, usedBytes: 5e12 }],
+      nets: [{ name: 'LAN 1', rxBps: 720e6, txBps: 90e6 }],
+    },
+    interfaces: [
+      { name: 'LAN 1', mac: '00:11:32:aa:bb:01', up: true, speedMbps: 1000, addrs: ['10.0.30.20/24'] },
+    ],
+  });
+  expect(report.status()).toBe(200);
+  expect(report.headers()['x-homenet-sig']).toBeTruthy();
+
+  await page.reload();
+  const nasRow = page.getByTestId('agent-row').filter({ hasText: 'nas-01' });
+  await expect(nasRow.getByTestId('agent-status')).toHaveText('Online');
+
+  // Live Monitor: agents, charts, alerts panel.
+  await page.goto('/operations/monitor');
+  await expect(page.getByTestId('monitor-agent')).toHaveCount(3);
+  await expect(page.getByTestId('chart-cpu')).toBeVisible();
+
+  // WAN: the seeded outage and the latency chart.
+  await page.goto('/operations/wan');
+  await expect(page.getByTestId('outages').locator('tbody tr')).toHaveCount(1);
+  await expect(page.getByTestId('wan-chart')).toBeVisible();
+
+  // Map overlays: the measured cable is 72% busy; nas-01 is up; the seeded tests draw paths.
+  await page.goto('/network/map?overlay=utilization');
+  await expect(page.getByTestId('map-utilization')).toContainText('72%');
+  await page.goto('/network/map?overlay=status');
+  await expect(page.getByTestId('map-status')).toContainText(/[1-9]\d* up/);
+  await page.goto('/network/map?overlay=traceroute');
+  await expect(page.getByTestId('map-traceroute')).toContainText('ha-green');
+  await page.goto('/network/map?overlay=throughput');
+  await expect(page.getByTestId('map-throughput')).toContainText('Received');
+
+  // The device page: live status, charts, nothing left to approve on what was just applied.
+  await page.goto('/inventory/devices');
+  await page.getByRole('link', { name: 'nas-01' }).first().click();
+  await page.getByRole('tab', { name: 'Monitoring' }).click();
+  await expect(page.getByTestId('device-live')).toHaveText('Up');
+  await expect(page.getByTestId('agent-charts')).toBeVisible();
+
+  // Alert channels: tokens are named environment variables, never stored values.
+  await page.goto('/settings/monitoring');
+  await page.getByLabel('Enable ntfy').check();
+  await page.getByLabel('ntfy URL').fill('http://ntfy.lan/homenet');
+  await page.getByTestId('notify-ntfy').getByPlaceholder('e.g. NTFY_TOKEN').fill('NTFY_TOKEN');
+  await page.getByTestId('notify-save').click();
+  await expect(page.getByTestId('notify-ntfy')).toContainText("NTFY_TOKEN isn't set on the server");
+
+  // Revoke: the key stops working at once.
+  await page.goto('/connect/agents');
+  await page.getByTestId('agent-row').filter({ hasText: 'nas-01' }).click();
+  await page.getByRole('button', { name: 'Revoke' }).click();
+  await page.getByTestId('confirm-agent').click();
+  await expect(nasRow.getByTestId('agent-status')).toHaveText('Revoked');
+  expect((await signed('/api/v1/agent/poll', {})).status()).toBeGreaterThanOrEqual(400);
 
   expect(foreign, 'requests left the app origin').toEqual([]);
   expect(consoleErrors, 'console errors').toEqual([]);

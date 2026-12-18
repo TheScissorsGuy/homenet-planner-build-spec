@@ -172,7 +172,7 @@ Each project is a full page:
 ### 7.1 Map (all topology views)
 - **Top-down network map (the primary view):** Internet → modem/ONT → router/firewall → each VLAN/subnet as a labeled, color-coded container → switches/APs → devices. Edges show physical links (port, speed) and logical paths (trunks, inter-VLAN routing allowed by policy). Each container shows its VLAN ID, CIDR, gateway, DHCP range and device count. Containers collapse and expand, and an "expand all" mode prints at large-format size.
 - **Physical**, **Logical L2/L3** and **IoT mesh** (Zigbee/Thread/Z-Wave) views
-- **Overlays:** live status (green/red), link utilization coloring, **traceroute path** between two devices, **LAN throughput results** (from agent iperf3 tests), and **blast radius** (§8.2) *(Phase 3 ships Issues and a planned cable-path overlay; live status, utilization, traceroute and throughput arrive with the agent in Phase 14, and blast radius with power data in Phase 7; see DECISIONS.md)*
+- **Overlays:** live status (green/red), link utilization coloring, **traceroute path** between two devices, **LAN throughput results** (from agent iperf3 tests), and **blast radius** (§8.2) *(Phase 3 ships Issues and a planned cable-path overlay; Phase 14 adds live status, utilization, traceroute and throughput from agents; blast radius comes with power data; see DECISIONS.md)*
 - Auto-layout with ELK, manual positions that are saved, filters (VLAN/type/location/tag), click-through to devices, export to SVG/PNG/draw.io/Mermaid
 
 ### 7.2 IP Plan (IPAM)
@@ -284,6 +284,8 @@ A modular rules engine that runs on save. Results appear on the Overview, inline
 - **Power-loss playbook:** a shutdown order when the UPS gets low (via NUT/agents) and a boot order with dependencies when power returns (modem → firewall → switches → DNS/DHCP → NAS → hypervisors → services). It can run automatically through agent actions if you enable that.
 - **Backup coverage (3-2-1):** which devices and services are backed up, where, when last, and how many copies/off-site. Flags any gaps.
 
+*(Phase 14 ships Live Monitor, WAN/ISP and LAN throughput: iperf3 and traceroute run on request between agents and show on the map; speed tests run on request or every N minutes from an agent, downloading a URL you choose. Throughput "over time" is the test history, not a schedule. Config backups, incidents, maintenance windows, the power-loss playbook and backup coverage are Phase 15. See DECISIONS.md, Phase 14.)*
+
 ---
 
 ## 12. 📚 Docs
@@ -351,6 +353,8 @@ A modular rules engine that runs on save. Results appear on the Overview, inline
 - **Control (off by default, opt in per agent):** an allowlist of named actions only (restart service/container, reboot, Wake-on-LAN, graceful shutdown for the power playbook, pre-approved scripts by ID). Each command is signed by the server, checked against the agent's local config, and recorded in the audit log. No arbitrary shell.
 - **Metrics retention** is configurable, and the server optionally exposes a Prometheus `/metrics` endpoint
 - **Alerts** go to in-app notifications and optionally ntfy, Gotify, webhooks or SMTP
+
+*(Phase 14 ships build, pairing, the connection, monitoring, auto-fill, retention, Prometheus and alerts. The identity is an Ed25519 key per agent: every request is signed, and replies that carry jobs are signed by the server. The connection is HTTPS polling (every 5 s), not a WebSocket. Discovery is passive for now (ARP cache → MAC sightings, and opt-in pings of known devices); active ARP/ping/mDNS scans with an approval queue, and Control actions, come later. See agent/README.md and DECISIONS.md, Phase 14.)*
 
 ## 16. Extensions (plugin system)
 - **Package:** `manifest.json` (id, version, minimum app version, permissions, entry points, settings JSON schema) plus frontend and/or backend bundles

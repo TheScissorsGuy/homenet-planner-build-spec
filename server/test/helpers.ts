@@ -21,6 +21,7 @@ export async function testApp(overrides: Partial<Config> = {}, db: Db = memDb())
       migrationsDir: MIGRATIONS,
       dbFile: ':memory:',
       dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'hn-test-')),
+      monitorIntervalMs: 0,
       ...overrides,
     },
   );

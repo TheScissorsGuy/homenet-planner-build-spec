@@ -3,7 +3,7 @@
 A self-hosted, local-first app to **design, build, document, secure and run** a home network.
 Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no outbound calls at runtime.
 
-> **Status: Phase 13 (Extensions) of 17.** Working today: app shell with every workspace, global search, sites, floors,
+> **Status: Phase 14 (Agent: monitoring) of 17.** Working today: app shell with every workspace, global search, sites, floors,
 > rooms and racks, devices (wizard, ports and cabling, clone, move with impact preview, decommission), services
 > (nested host tree, dependencies, exposure), audit log and history, and local accounts with roles. Phase 2 adds IPAM
 > (subnets, address grids, DHCP pools, next free IP, calculator, carving planner, IPv6 readiness), VLANs with a starter
@@ -69,7 +69,14 @@ Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no ou
 > backend runs in its own sandboxed Node process (no files, no network, no child processes; a crash disables it, the app
 > keeps running) and its UI in sandboxed frames that reach the plan only through the app. There's a typed SDK, a
 > `create-extension` scaffold, hot reload from a dev folder, and three examples: devices per VLAN, DNS hygiene (a lint
-> rule plus an Unbound generator) and the opt-in price lookup. Later pages are stubs that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and
+> rule plus an Unbound generator) and the opt-in price lookup. Phase 14 adds the monitoring agent: a single Go binary
+> for Linux and Windows (amd64/arm64, Raspberry Pi included) that you pair with a one-time code on Connect › Agents and
+> install with one command from this server. It signs every request with its own Ed25519 key, reports CPU, memory,
+> disks, temperature, traffic, ports, services, containers, certificates, a NUT UPS and backup freshness, and proposes
+> device changes you approve as a diff. Operations › Live Monitor shows status, charts and alerts; WAN / ISP shows
+> uptime, latency, loss, outages and speed tests from the opt-in WAN probe; agents run iperf3 and traceroute tests on
+> request; the map gains live status, link utilization, traceroute and throughput overlays; and alerts can go to ntfy,
+> Gotify, a webhook or email (all off by default), with an optional Prometheus endpoint. Later pages are stubs that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and
 > [DECISIONS.md](DECISIONS.md) for why things are the way they are.
 
 ## Run it
@@ -99,6 +106,7 @@ All config is environment variables, set in `docker-compose.yml` or a `.env` fil
 | `EXTENSIONS_ENABLED`     | `true`             | `false` installs and lists extensions but never runs them.                                     |
 | `EXTENSIONS_DEV_DIR`     | _(empty)_          | A folder of extensions under development: offered on Connect › Extensions and hot-reloaded.    |
 | `EXTENSIONS_BUNDLED_DIR` | `<app>/extensions` | The examples offered (not installed) on Connect › Extensions. Empty offers none.               |
+| `AGENT_DIR`              | `<app>/agent`      | Where the agent binaries (`dist/`) and install scripts (`scripts/`) are served from.           |
 
 ### Accounts and roles
 
@@ -119,6 +127,10 @@ Device credentials are **never stored**. A device has only a _credential referen
 - The server wraps `fetch` and `http(s)` and blocks non-LAN destinations unless they're in `ALLOW_OUTBOUND_HOSTS`.
   `GET /api/v1/health` reports `outboundBlocked`, the number of attempts it has blocked.
 - The end-to-end test fails if the browser makes any request outside the app's origin.
+- **Agents** connect only to this server; it never connects to them. Their WAN probe and speed test contact the
+  internet and are **off** until you turn them on per agent. Alert channels (ntfy, Gotify, webhook, SMTP) are off until
+  you configure them; their tokens and passwords are read from environment variables you name, never stored. The
+  `/metrics` endpoint for Prometheus is off by default and has no login when on. See [agent/README.md](agent/README.md).
 - Extensions can't reach the network either. One that asks for the `network` permission (shown as high risk when you
   install it) may fetch only from the hosts of the addresses you type into its settings, through the server.
 
@@ -174,8 +186,8 @@ server/      Fastify API, SQLite via Drizzle, WebSocket live updates
 shared/      Zod schemas, DTO types, enums, units, the Registry class (used by app and server)
 sdk/         @homenet/extension-sdk: types, the frame UI kit (sdk/ui) and the scaffold/pack scripts (sdk/bin)
 e2e/         Playwright smoke test
-agent/       Go device agent (Phase 14)
 extensions/  The example extensions and the guide to writing one
+agent/       The Go monitoring agent, its install scripts and README
 catalog/     Built-in catalog packs (JSON), loaded on boot
 ```
 
@@ -221,6 +233,11 @@ difference. Accounts, settings, alerts, templates and the branch list itself alw
   timeouts; `bootstrap.mjs` is that process's entry (it locks the network and relays calls); `host.ts` answers the
   extension's calls (plan, catalog, alerts, storage, fetch), checking its approved permissions. Routes are in
   `modules/extensions.ts`; frame files are served at `/ext/<id>/…` with a sandboxing CSP.
+- `agents/`: the monitoring agent's server side. `keys.ts` holds the server's Ed25519 key (`DATA_DIR/agent-server.key`)
+  and signature checks; `service.ts` pairs, authenticates, ingests reports (state, metrics, WAN samples, ARP
+  sightings), hands out jobs, computes auto-fill and the live/series/WAN views; `monitor.ts` raises and clears alerts,
+  rolls metrics up hourly and prunes them; `notify.ts` delivers alerts. Routes are in `modules/agents.ts`; the agent's
+  own endpoints are `/api/v1/agent/*` (signed), downloads are `/dl/agent/*`.
 - `core/ws.ts`: the authenticated WebSocket hub.
 - `core/snapshot.ts`: loads one site into indexed in-memory maps (devices, ports, links, VLANs, subnets, IPs, …).
   Lint rules, access analysis and faceplates read this instead of issuing their own queries.
@@ -305,6 +322,7 @@ difference. Accounts, settings, alerts, templates and the branch list itself alw
 - `lib/extensions.tsx`: registers enabled extensions' contributions into the same registries, and `ExtensionFrame`,
   the sandboxed iframe plus the postMessage bridge that relays a frame's calls to the server.
 - `lib/queries.ts`, `lib/api.ts`, `lib/live.ts`: typed API client, query hooks, and WebSocket cache invalidation.
+- `lib/monitor.ts` and `components/common/TimeChart.tsx`: agent/monitor queries and the ECharts time-series chart.
 - `lib/app-state.tsx`: the current user and role, site, units, closet mode and theme.
 - `components/shell/`: sidebar, top bar (site, branch and timeline switchers, units, closet mode, alerts), Ctrl+K palette.
 - `workspaces/<name>/`: the pages. `workspaces/network/` holds the IP Plan, VLANs & Policy, the faceplate, the IP and

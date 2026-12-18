@@ -15,6 +15,9 @@ export default defineConfig({
       '/ws': { target: api.replace(/^http/, 'ws'), ws: true },
       // Extension frames and the UI kit they load.
       '^/ext(-sdk)?/': { target: api, changeOrigin: false },
+      // Agent downloads/install scripts and the optional Prometheus endpoint.
+      '^/dl/': { target: api, changeOrigin: false },
+      '^/metrics$': { target: api, changeOrigin: false },
     },
   },
   build: { outDir: 'dist', sourcemap: true, chunkSizeWarningLimit: 1200 },

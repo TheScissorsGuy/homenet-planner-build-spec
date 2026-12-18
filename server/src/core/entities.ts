@@ -216,6 +216,12 @@ export const ENTITIES = {
     label: (r) => str(r.mac),
     url: () => `/security/hardening?tab=macs`,
   },
+  agent: {
+    table: s.agents,
+    label: (r) => str(r.name),
+    search: (r) => ({ title: str(r.name), body: join('Agent', r.hostname, r.platform, r.arch, r.version) }),
+    url: () => `/connect/agents`,
+  },
   alert: { table: s.alerts, label: (r) => str(r.message).slice(0, 80), url: () => `/overview` },
   outlet: { table: s.outlets, label: (r) => str(r.label), url: () => `/inventory/power` },
   ups: { table: s.upses, label: () => 'UPS details', url: () => `/inventory/power` },

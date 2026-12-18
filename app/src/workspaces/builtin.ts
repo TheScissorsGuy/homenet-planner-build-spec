@@ -4,6 +4,8 @@
  */
 import { lazy } from 'react';
 import {
+  BellRing,
+  RadioTower,
   Activity,
   Binary,
   BookOpen,
@@ -50,6 +52,10 @@ import { registries, type PageDef } from '@/lib/registry';
 
 const OverviewPage = lazy(() => import('./overview/OverviewPage'));
 const ExtensionsPage = lazy(() => import('./connect/ExtensionsPage'));
+const AgentsPage = lazy(() => import('./connect/AgentsPage'));
+const LiveMonitorPage = lazy(() => import('./operations/LiveMonitorPage'));
+const WanPage = lazy(() => import('./operations/WanPage'));
+const MonitoringSettingsPage = lazy(() => import('./settings/MonitoringSettingsPage'));
 const ExposurePage = lazy(() => import('./security/ExposurePage'));
 const AccessPathsPage = lazy(() => import('./security/AccessPathsPage'));
 const HardeningPage = lazy(() => import('./security/HardeningPage'));
@@ -439,14 +445,24 @@ export function registerBuiltins(): void {
     'operations',
     'monitor',
     'Live Monitor',
-    { phase: 14, description: 'Agent and integration status, metrics, alerts.' },
+    {
+      component: LiveMonitorPage,
+      icon: Activity,
+      description: 'Agent status, metrics, alerts and tests.',
+      keywords: ['metrics', 'cpu', 'status', 'up', 'down', 'alerts', 'iperf', 'traceroute'],
+    },
     10,
   );
   page(
     'operations',
     'wan',
     'WAN / ISP',
-    { phase: 14, description: 'Uptime, latency, speed tests, outage log.' },
+    {
+      component: WanPage,
+      icon: Globe,
+      description: 'Uptime, latency, loss, outages and speed tests.',
+      keywords: ['internet', 'isp', 'outage', 'speed test', 'latency', 'uptime'],
+    },
     20,
   );
   page(
@@ -571,7 +587,18 @@ export function registerBuiltins(): void {
     },
     20,
   );
-  page('connect', 'agents', 'Agents', { phase: 14 }, 30);
+  page(
+    'connect',
+    'agents',
+    'Agents',
+    {
+      component: AgentsPage,
+      icon: RadioTower,
+      description: 'Pair, configure and revoke monitoring agents.',
+      keywords: ['agent', 'pair', 'install', 'auto-fill', 'monitoring'],
+    },
+    30,
+  );
   page(
     'connect',
     'extensions',
@@ -632,6 +659,18 @@ export function registerBuiltins(): void {
       keywords: ['template', 'reuse', 'copy', 'preset'],
     },
     45,
+  );
+  page(
+    'settings',
+    'monitoring',
+    'Monitoring & Alerts',
+    {
+      component: MonitoringSettingsPage,
+      icon: BellRing,
+      description: 'Alert thresholds, retention, Prometheus and notification channels.',
+      keywords: ['ntfy', 'gotify', 'webhook', 'email', 'smtp', 'prometheus', 'threshold', 'notifications'],
+    },
+    47,
   );
   page('settings', 'backup', 'App Backup', { phase: 17 }, 50);
   page('settings', 'kiosk', 'Kiosk & Family Page', { phase: 17 }, 60);
@@ -734,13 +773,6 @@ export function registerBuiltins(): void {
 
   // ---- device tabs (live ones are registered in inventory/deviceTabs.tsx) ----
   const T = registries.deviceTabs;
-  T.register({
-    id: 'monitoring',
-    order: 100,
-    label: 'Monitoring',
-    phase: 14,
-    description: 'Agent metrics and live status.',
-  });
   T.register({
     id: 'backups',
     order: 110,

@@ -6,6 +6,17 @@
 # slim. Both are Debian bookworm, so the compiled native module is ABI-compatible.
 ARG BUILD_IMAGE=node:22-bookworm
 ARG RUNTIME_IMAGE=node:22-bookworm-slim
+ARG GO_IMAGE=golang:1.24-bookworm
+
+# Cross-build the monitoring agent (static binaries for Linux/Windows, amd64/arm64). The server
+# serves them at /dl/agent/* so hosts on the LAN install from this server, never from the internet.
+FROM ${GO_IMAGE} AS agent
+ARG AGENT_VERSION=0.1.0
+WORKDIR /agent
+COPY agent/go.mod agent/go.sum ./
+RUN go mod download
+COPY agent/ ./
+RUN make all VERSION=${AGENT_VERSION}
 
 FROM ${BUILD_IMAGE} AS build
 RUN corepack enable
@@ -32,6 +43,8 @@ COPY --from=build /out ./server
 COPY --from=build /src/app/dist ./public
 COPY --from=build /src/catalog ./catalog
 COPY --from=build /src/extensions ./extensions
+COPY --from=agent /agent/dist ./agent/dist
+COPY --from=agent /agent/scripts ./agent/scripts
 RUN mkdir -p /data && chown node:node /data
 USER node
 VOLUME ["/data"]

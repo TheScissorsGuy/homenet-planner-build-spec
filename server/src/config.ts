@@ -30,6 +30,10 @@ export interface Config {
   extSdkDir: string;
   /** Run extension backends at all (EXTENSIONS_ENABLED, default true). */
   extensionsEnabled: boolean;
+  /** The agent folder: built binaries in dist/, install scripts in scripts/ (AGENT_DIR). */
+  agentDir: string;
+  /** Run the monitor loop (alerts, retention); tests turn it off and tick by hand. */
+  monitorIntervalMs: number;
 }
 
 const bool = (v: string | undefined, dflt: boolean): boolean =>
@@ -71,6 +75,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
           fs.existsSync(d),
         ) ?? path.resolve(here, '..', '..', 'sdk', 'ui')),
     extensionsEnabled: bool(env.EXTENSIONS_ENABLED, true),
+    agentDir: env.AGENT_DIR ? path.resolve(env.AGENT_DIR) : path.resolve(here, '..', '..', 'agent'),
+    monitorIntervalMs: 30_000,
     ...overrides,
   };
 }

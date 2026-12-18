@@ -3,7 +3,7 @@
  *
  * Which tables belong to a site is worked out from the schema: the sites table, then every plan
  * table with a foreign key to a table already in the set (devices → interfaces → links …). A new
- * table joins backups without being listed here. Accounts, the audit log, alerts, MAC sightings,
+ * table joins backups without being listed here. Accounts, the audit log, alerts, MAC sightings, agents,
  * branches and templates are left out (they aren't the plan, see branches.ts). Catalog items the
  * plan refers to go along, as do app-wide settings and, optionally, uploaded files.
  *
@@ -27,7 +27,7 @@ import type { EntityType, Row } from './entities.js';
 import { APP_VERSION } from '../modules/misc.js';
 
 /** Observations rather than plan: not backed up (they come back by themselves). */
-const NOT_BACKED_UP = new Set(['mac_sighting']);
+const NOT_BACKED_UP = new Set(['mac_sighting', 'agent']);
 const CATALOG = 'catalog_items';
 
 let cachedOrder: TableMeta[] | null = null;

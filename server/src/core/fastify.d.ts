@@ -6,6 +6,8 @@ import type { BranchStore } from './branches.js';
 import type { LintEngine } from './lint.js';
 import type { ExtensionManager } from '../extensions/manager.js';
 import type { Actor } from './mutate.js';
+import type { AgentService } from '../agents/service.js';
+import type { MonitorEngine } from '../agents/monitor.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -17,6 +19,8 @@ declare module 'fastify' {
     config: Config;
     lint: LintEngine;
     extensions: ExtensionManager;
+    agents: AgentService;
+    monitor: MonitorEngine;
   }
   interface FastifyRequest {
     user: User | null;

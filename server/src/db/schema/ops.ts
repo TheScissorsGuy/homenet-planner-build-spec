@@ -1,7 +1,8 @@
-import { index, integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import type { AgentConfig, AgentReport, JobParams, JobResult } from '@homenet/shared';
 import { devices } from './inventory.js';
 import { sites } from './place.js';
-import { pk, timestamps } from './_helpers.js';
+import { json, pk, timestamps } from './_helpers.js';
 
 export const agents = sqliteTable('agents', {
   id: pk(),
@@ -16,8 +17,112 @@ export const agents = sqliteTable('agents', {
   certFingerprint: text(),
   controlEnabled: integer({ mode: 'boolean' }).notNull().default(false),
   revoked: integer({ mode: 'boolean' }).notNull().default(false),
+  /** The agent's Ed25519 public key (base64, raw 32 bytes). The server holds no agent secret. */
+  publicKey: text(),
+  hostname: text(),
+  platform: text(),
+  arch: text(),
+  config: json<AgentConfig>(),
+  /** Auto-fill items the user chose to ignore (their stable keys). */
+  autofillIgnored: json<string[]>().notNull().default([]),
   ...timestamps,
 });
+
+/**
+ * The agent's latest report, kept apart from `agents` so the audited row stays small: reports are
+ * observations (like MAC sightings), not plan edits, and aren't audited.
+ */
+export const agentState = sqliteTable('agent_state', {
+  agentId: text()
+    .primaryKey()
+    .references(() => agents.id, { onDelete: 'cascade' }),
+  report: json<AgentReport>(),
+  reportAt: text(),
+});
+
+/** One-time pairing codes. Only a hash of the code is stored. */
+export const agentPairings = sqliteTable('agent_pairings', {
+  id: pk(),
+  siteId: text()
+    .notNull()
+    .references(() => sites.id, { onDelete: 'cascade' }),
+  deviceId: text().references(() => devices.id, { onDelete: 'set null' }),
+  name: text(),
+  codeHash: text().notNull().unique(),
+  expiresAt: text().notNull(),
+  usedAt: text(),
+  agentId: text(),
+  createdBy: text(),
+  ...timestamps,
+});
+
+/** Work handed to agents: iperf3, traceroute and speed tests. */
+export const agentJobs = sqliteTable(
+  'agent_jobs',
+  {
+    id: pk(),
+    siteId: text()
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    agentId: text()
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    kind: text().notNull(),
+    params: json<JobParams>().notNull(),
+    /** queued → sent → done | failed | expired */
+    status: text().notNull().default('queued'),
+    result: json<JobResult>(),
+    /** Jobs that belong together (an iperf3 server and its client). */
+    groupId: text(),
+    /** The other end of a throughput test. */
+    peerAgentId: text(),
+    /** Don't hand out before this (a client waits for its server to start). */
+    notBefore: text(),
+    requestedBy: text(),
+    sentAt: text(),
+    finishedAt: text(),
+    ...timestamps,
+  },
+  (t) => [
+    index('agent_jobs_agent_idx').on(t.agentId, t.status),
+    index('agent_jobs_site_idx').on(t.siteId, t.kind),
+  ],
+);
+
+/** Hourly rollups of `metrics`, kept longer than the raw samples. */
+export const metricRollups = sqliteTable(
+  'metric_rollups',
+  {
+    agentId: text().notNull(),
+    deviceId: text(),
+    metric: text().notNull(),
+    hour: text().notNull(),
+    avg: real().notNull(),
+    min: real().notNull(),
+    max: real().notNull(),
+    count: integer().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.agentId, t.metric, t.hour] }),
+    index('metric_rollups_device_idx').on(t.deviceId, t.metric, t.hour),
+  ],
+);
+
+/** WAN probe results, one row per agent report with the probe on. */
+export const wanSamples = sqliteTable(
+  'wan_samples',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    siteId: text()
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    agentId: text().notNull(),
+    ts: text().notNull(),
+    loss: real().notNull(),
+    rttMs: real(),
+  },
+  (t) => [index('wan_samples_site_idx').on(t.siteId, t.ts)],
+);
 
 /** Time series. Integer PK (not UUID) since this is high-volume and pruned by retention. */
 export const metrics = sqliteTable(
@@ -30,7 +135,11 @@ export const metrics = sqliteTable(
     ts: text().notNull(),
     value: real().notNull(),
   },
-  (t) => [index('metrics_lookup_idx').on(t.deviceId, t.metric, t.ts)],
+  (t) => [
+    index('metrics_lookup_idx').on(t.deviceId, t.metric, t.ts),
+    index('metrics_agent_idx').on(t.agentId, t.metric, t.ts),
+    index('metrics_ts_idx').on(t.ts),
+  ],
 );
 
 export const alerts = sqliteTable(

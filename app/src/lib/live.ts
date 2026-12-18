@@ -78,10 +78,25 @@ const KEYS_BY_ENTITY: Record<string, string[]> = {
   plan_branch: ['branches', 'project', 'projects'],
   template: ['templates'],
   extension: ['extensions', 'lint'],
+  // Agents report the real network, outside any plan branch.
+  agent: ['agents', 'monitor', 'device'],
+  agent_report: ['agents', 'monitor'],
+  agent_job: ['agent-jobs', 'monitor'],
 };
 const ALWAYS = ['audit', 'overview'];
+const QUIET = new Set(['agent_report', 'agent_job']);
 /** Kept on main only: their changes show whichever branch or moment is on screen. */
-const GLOBAL = new Set(['alert', 'plan_branch', 'template', 'user', 'saved_view', 'extension']);
+const GLOBAL = new Set([
+  'alert',
+  'plan_branch',
+  'template',
+  'user',
+  'saved_view',
+  'extension',
+  'agent',
+  'agent_report',
+  'agent_job',
+]);
 
 /** Extension frames re-read the plan when it changes. */
 const planListeners = new Set<() => void>();
@@ -119,7 +134,8 @@ export function connectLive(qc: QueryClient, onStatus?: (up: boolean) => void): 
           (e.type !== 'lint' && GLOBAL.has(e.entityType)) || (!asOf && (e.branch ?? MAIN_BRANCH) === here),
       );
       if (!events.length) return;
-      const keys = new Set(ALWAYS);
+      // Agent reports and jobs arrive every minute and touch neither the audit log nor the overview.
+      const keys = new Set(events.every((e) => e.type === 'entity' && QUIET.has(e.entityType)) ? [] : ALWAYS);
       for (const e of events) {
         if (e.type === 'lint') keys.add('lint');
         else for (const k of KEYS_BY_ENTITY[e.entityType] ?? []) keys.add(k);

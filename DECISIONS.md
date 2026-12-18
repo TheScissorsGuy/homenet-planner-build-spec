@@ -1018,3 +1018,84 @@ No question was asked this phase; the assumptions are below.
 - Catalog categories, compatibility rules, importers, node renderers, integrations, agent collectors/actions and AI
   tools become extension points with the phases that build them.
 - Signing extensions. Everything is local and the owner approves each install.
+
+## Phase 14: Agent: monitoring
+
+### Identity and transport
+
+- **Ed25519 signed requests** (your choice at the start of the phase), not mTLS: no CA to run and nothing breaks
+  behind a TLS-terminating reverse proxy. Pairing trades a one-time code (8 characters, 30 minutes, only its SHA-256
+  stored) for the agent's public key; the agent pins the server's public key from the reply. Each request signs
+  `HOMENET-AGENT-1, method, path, timestamp, sha256(body)`; the server refuses unknown or revoked keys, a clock more
+  than 5 minutes off, and a signature it has already seen in that window (an in-memory set, so a restart forgets it,
+  but the timestamp check still bounds a replay to 5 minutes). Replies that carry jobs are signed by the server
+  (`HOMENET-SERVER-1, agentId, timestamp, sha256(body)`), so a proxy or a spoofed server can't give an agent work.
+- The signed path is the request path **without** the server's base URL, so the agent works behind a proxy that
+  strips a prefix.
+- The server's key is `DATA_DIR/agent-server.key` (0600). It isn't in the database or app backups: restoring a
+  backup on a new server means pairing agents again, which is the safe default.
+- **HTTPS polling, not a WebSocket:** the agent polls every 5 s for jobs and reports every `reportSec` (60 s by
+  default). It needs no inbound port, survives proxies and restarts trivially, and 5 s is fast enough for tests a
+  person starts. `--insecure` accepts a self-signed certificate; the signatures still protect the content.
+- The agent ignores proxies and redirects, so it talks only to the URL it was paired with. Revoked → it exits
+  (code 3) and the service manager doesn't restart it. On Windows the state folder is limited to SYSTEM and
+  Administrators (ProgramData is readable by all users by default).
+
+### Collection
+
+- **Reports are observations, not plan edits:** they're stored as the agent's latest state plus time series and are
+  not audited. Only approved auto-fill changes go through `mutate()` (audited as the user who approved them).
+- **Auto-fill** only fills gaps or proposes corrections; it never deletes (a missing port may just be unplugged).
+  Items have stable keys, so "ignore" sticks until the reported value changes. Addresses are added as `static`
+  (the agent can't tell DHCP from static reliably; you can edit the kind). Containers become services hosted on the
+  device; certificates on local ports become certificate records.
+- **Certificates:** the agent opens a TLS hello to its own listening TCP ports on loopback (at most 32, every 6 h) and
+  keeps only the public certificate. On by default because it never leaves the host; one switch turns it off.
+- **ARP:** on by default and passive (reads the neighbour table, sends nothing). Entries become MAC sightings at most
+  every 15 minutes per agent unless the table changes, which feeds the Phase 9 MAC allowlist.
+- **Reachability** (off by default) pings the site's devices that have no agent, using the system `ping` (no raw
+  sockets, so no root needed); the results drive the live status overlay.
+- **WAN probe** (off by default, it contacts the internet): a TCP connect to each target (default `1.1.1.1:53`,
+  `9.9.9.9:53`), so no ICMP privilege is needed. With several probing agents the site is "down" for a minute only if
+  all of them failed. An outage is consecutive failed samples; a gap of more than 10 minutes in samples isn't counted
+  as an outage (the agent was off).
+- **Speed test** downloads a URL you choose (15 s or 500 MB at most). There's no built-in third-party speed-test
+  service because that would be an outbound call you didn't configure.
+- **Utilization** uses the busier direction of the agent's NIC counters against the slowest of the NIC's speed, the
+  planned port speed and the far end's speed; a cable is matched to a NIC by port name on the agent's device.
+
+### Metrics, alerts, notifications
+
+- Raw samples are kept `retentionDays` (14), hourly avg/min/max `rollupDays` (365). Charts use raw samples up to
+  2 days and rollups beyond, downsampled to ~400 points.
+- **Alerts** (offline, sustained CPU, memory, disk per mount, temperature, UPS on battery/low, stale backup, WAN
+  down/loss/latency) are recomputed every 30 s and use the Phase 9 alerts table (source `agent` or `wan`), so they
+  show in the bell. An alert resolves itself when its condition clears. If you resolve one by hand while the
+  condition still holds, it stays quiet until the condition clears and comes back.
+- **Notifications:** ntfy, Gotify, a webhook and SMTP, each off by default. Tokens and passwords are environment
+  variable **names** (§1: never store secrets); the settings page shows whether each named variable is set, never its
+  value. Delivery uses the raw fetch (these are destinations you configured), with a 10 s timeout.
+- **Prometheus** `/metrics` is off by default and unauthenticated when on (scrapers don't log in). It serves only
+  the latest values.
+- **Charts** use Apache ECharts (§2), tree-shaken to line/bar charts with the SVG renderer.
+
+### Data placement
+
+- Agents, their state, jobs, metrics and WAN samples describe the real network, so they live on **main only**: not
+  copied into plan branches, not in the timeline, and not in app backups (they're bulky and pairings are tied to
+  the server key). Their API paths are served from main whatever branch is on screen.
+
+### Seed
+
+- Two demo agents (pve-01 and the Pi-hole) with a day of 5-minute samples, a week of rollups, a day of WAN samples with
+  a 9-minute outage, a throughput test, a traceroute to Home Assistant, four speed tests and a report with auto-fill
+  differences (a newer Proxmox version, an undocumented SFP+ port, a certificate). No program runs them and their
+  keys have no private half, so a few minutes after first start they show as offline, which also demonstrates the
+  offline alert.
+
+### Deferred
+
+- Active discovery (ARP/ping/mDNS sweeps) with an approval queue, and Control actions (§15), come with later phases;
+  `controlEnabled` exists on the agent row and stays false.
+- Scheduled iperf3 runs: tests run on request and their history is kept.
+- 32-bit ARM builds (older Raspberry Pi OS): only arm64 is built.

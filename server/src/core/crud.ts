@@ -3,7 +3,7 @@
  * routes get audit logging, search indexing and live events for free.
  */
 import { asc, eq, type SQL } from 'drizzle-orm';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { type z } from 'zod';
 import { zIdParams, type Role } from '@homenet/shared';
@@ -20,7 +20,7 @@ export interface CrudOptions<C extends z.ZodType, U extends z.ZodType, Q extends
   create: C;
   update: U;
   listQuery: Q;
-  listWhere: (q: z.infer<Q>) => SQL | undefined;
+  listWhere: (q: z.infer<Q>, req: FastifyRequest) => SQL | undefined;
   orderBy?: SQL | SQL[];
   deleteRole?: Role;
   /** Validate references / derive fields before insert. */
@@ -46,7 +46,7 @@ export function registerCrud<C extends z.ZodType, U extends z.ZodType, Q extends
     return app.db
       .select()
       .from(table)
-      .where(o.listWhere(req.query as z.infer<Q>))
+      .where(o.listWhere(req.query as z.infer<Q>, req))
       .orderBy(...(Array.isArray(order) ? order : [order]))
       .all();
   });

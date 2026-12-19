@@ -855,6 +855,11 @@ export class OpsService {
     return { plan, settings, ups, wolAgents: input.wolAgents, runs };
   }
 
+  /** Live UPS readings (agents and NUT integrations), for the kiosk board. */
+  upsReadings(siteId: string): UpsReadingView[] {
+    return this.playbookInput(siteId, this.playbookSettings(siteId)).ups;
+  }
+
   private playbookInput(siteId: string, settings: PlaybookSettings) {
     const now = Date.now();
     const devices = this.db

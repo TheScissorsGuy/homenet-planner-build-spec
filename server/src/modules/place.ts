@@ -44,7 +44,8 @@ export async function placeRoutes(app: FastifyInstance): Promise<void> {
     create: zSiteCreate,
     update: zSiteUpdate,
     listQuery: z.object({}),
-    listWhere: () => undefined,
+    // A share link sees only its own site.
+    listWhere: (_q, req) => (req.share ? eq(s.sites.id, req.share.siteId) : undefined),
     orderBy: asc(s.sites.name),
     deleteRole: 'owner',
     beforeDelete: () => {

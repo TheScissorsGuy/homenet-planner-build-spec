@@ -380,6 +380,10 @@ export const ENTITIES = {
   user: { table: s.users, label: (r) => str(r.username), siteOf: () => null },
   saved_view: { table: s.savedViews, label: (r) => str(r.name), siteOf: () => null },
   plan_branch: { table: s.planBranches, label: (r) => str(r.name), url: () => `/build/branches` },
+  // Phase 17: issued credentials and outbound hooks (audited; not plan data, so not branched).
+  api_token: { table: s.apiTokens, label: (r) => str(r.name), siteOf: () => null, url: () => `/connect/api` },
+  webhook: { table: s.webhooks, label: (r) => str(r.name), url: () => `/connect/api` },
+  share_link: { table: s.shareLinks, label: (r) => str(r.name), url: () => `/settings/users` },
   template: {
     table: s.templates,
     label: (r) => str(r.name),

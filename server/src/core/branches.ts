@@ -51,6 +51,9 @@ const NOT_BRANCHED = new Set([
   'catalog_pack',
   'template',
   'plan_branch',
+  'api_token',
+  'webhook',
+  'share_link',
 ]);
 
 /** The tables a branch diff compares (registered entities and join tables). */

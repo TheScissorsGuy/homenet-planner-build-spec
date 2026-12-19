@@ -16,10 +16,18 @@ import {
   serializerCompiler,
   validatorCompiler,
 } from 'fastify-type-provider-zod';
-import { hasRole, MAIN_BRANCH, type Role } from '@homenet/shared';
+import {
+  hasRole,
+  MAIN_BRANCH,
+  shareAllows,
+  type Role,
+  type ShareScope,
+  type ShareView,
+} from '@homenet/shared';
 import type { Config } from './config.js';
 import type { Db } from './db/client.js';
 import { SESSION_COOKIE, userForToken } from './core/auth.js';
+import { authForApiToken, shareForToken } from './core/access-tokens.js';
 import { AppError, badRequest, forbidden, unauthorized } from './core/errors.js';
 import { SYSTEM_ACTOR, type Actor } from './core/mutate.js';
 import { registerCoreSearch } from './core/search.js';
@@ -65,6 +73,8 @@ import { IntegrationService } from './agents/integrations.js';
 import { agentPublicRoutes, agentRoutes, agentWireRoutes } from './modules/agents.js';
 import { opsRoutes } from './modules/ops.js';
 import { integrationRoutes } from './modules/integrations.js';
+import { connectRoutes } from './modules/connect.js';
+import { WebhookService } from './core/webhooks.js';
 
 /** Routes that always work on main: accounts, the branch and timeline lists, global settings. */
 const MAIN_ONLY = [
@@ -79,6 +89,15 @@ const MAIN_ONLY = [
   '/api/v1/monitor',
   '/api/v1/ops', // Phase 15: incidents, maintenance, config backups, playbook, backup plans
   '/api/v1/integrations', // Phase 16: syncs read the real network; proposals apply to main
+  // Phase 17: credentials, hooks, share links, status pages, backups and the assistant.
+  '/api/v1/tokens',
+  '/api/v1/webhooks',
+  '/api/v1/share-links',
+  '/api/v1/share',
+  '/api/v1/kiosk',
+  '/api/v1/public',
+  '/api/v1/app-backups',
+  '/api/v1/assistant',
 ];
 
 const header = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || undefined;
@@ -148,9 +167,16 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
   const integrations = new IntegrationService(db, agents, extensions, (m) => app.log.warn(m));
   app.decorate('integrations', integrations);
   ops.attachIntegrations(integrations);
+  // Phase 17: outbound webhooks on committed changes, lint results and backups.
+  const webhooks = new WebhookService(db, config.dataDir, (m) => app.log.warn(m));
+  app.decorate('webhooks', webhooks);
+  const offLintHooks = lint.onReport((r) => webhooks.onLint(r));
+  app.addHook('onReady', async () => webhooks.start());
   app.addHook('onReady', async () => monitor.start(config.monitorIntervalMs));
   app.addHook('onClose', async () => {
     monitor.close();
+    webhooks.close();
+    offLintHooks();
     offHooks();
     await extensions.close();
     lint.close();
@@ -158,6 +184,8 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
   });
   app.decorateRequest('user', null);
   app.decorateRequest('actor', null as unknown as Actor);
+  app.decorateRequest('token', null);
+  app.decorateRequest('share', null);
 
   await app.register(cookie);
   await app.register(websocket);
@@ -166,7 +194,56 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
 
   // ---- authentication & role guard ----
   app.addHook('onRequest', async (req) => {
-    if (!req.url.startsWith('/api/') && !req.url.startsWith('/ws')) return;
+    if (!req.url.startsWith('/api/') && !req.url.startsWith('/ws') && !req.url.startsWith('/mcp')) return;
+    const need = requiredRole(req.method, req.routeOptions.config?.role);
+
+    // ---- API tokens (Phase 17): `Authorization: Bearer hnp_…`, scoped, never above the user's role ----
+    const bearer = /^Bearer\s+(\S+)$/i.exec(header(req.headers.authorization) ?? '')?.[1];
+    if (bearer && !config.authDisabled) {
+      const t = authForApiToken(db, bearer);
+      if (!t) throw unauthorized('Invalid or expired API token');
+      const isMcp = req.url.startsWith('/mcp');
+      if (isMcp && !t.scopes.includes('mcp')) throw forbidden('This token has no "mcp" scope');
+      // MCP decides per tool; it reads with the token's user, writes only to branches.
+      const role: Role | null = isMcp ? (t.role ?? 'viewer') : t.role;
+      if (!role) throw forbidden('This token can only be used with /mcp');
+      req.user = { ...t.user, role };
+      req.token = { id: t.tokenId, scopes: t.scopes };
+      req.actor = { id: t.user.id, name: `${t.user.displayName ?? t.user.username} (API token)`, role };
+      if (need !== 'public' && !hasRole(role, need)) throw forbidden(`This needs the ${need} role`);
+      return;
+    }
+
+    // ---- read-only share links (Phase 17): the app sends the link's token in a header ----
+    const shareToken = header(req.headers['x-homenet-share']);
+    if (shareToken) {
+      const link = shareForToken(db, shareToken);
+      if (!link) throw unauthorized('This share link has expired or was revoked');
+      if (req.headers['x-homenet-branch'] || req.headers['x-homenet-asof'])
+        throw forbidden('Share links show main only');
+      const [rawPath, qs] = req.url.split('?') as [string, string | undefined];
+      const apiPath = rawPath.replace(/^\/api\/v1/, '');
+      const scoped = { scope: link.scope as ShareScope, view: (link.view as ShareView | null) ?? null };
+      if (!rawPath.startsWith('/api/v1/') || !shareAllows(scoped, req.method, apiPath))
+        throw forbidden('A share link can only read this shared view');
+      const site = new URLSearchParams(qs ?? '').get('siteId');
+      const pathSite = /^\/sites\/([^/]+)/.exec(apiPath)?.[1];
+      if ((site && site !== link.siteId) || (pathSite && pathSite !== link.siteId))
+        throw forbidden('A share link covers one site');
+      req.share = { id: link.id, siteId: link.siteId, scope: link.scope, view: link.view };
+      req.user = {
+        id: `share:${link.id}`,
+        username: `share:${link.prefix}`,
+        displayName: `Share link "${link.name}"`,
+        role: 'viewer',
+        disabled: false,
+        createdAt: '',
+      };
+      req.actor = { id: null, name: `Share link ${link.name}`, role: 'viewer' };
+      if (need !== 'public' && !hasRole('viewer', need)) throw forbidden();
+      return;
+    }
+
     const extToken = header(req.headers['x-homenet-extension']);
     if (extToken) {
       // An extension's backend writing through the API (an in-process request; the token is
@@ -182,7 +259,6 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
         createdAt: '',
       };
       req.actor = { id: null, name: `Extension ${ext.name}`, role: 'editor' };
-      const need = requiredRole(req.method, req.routeOptions.config?.role);
       if (need !== 'public' && !hasRole('editor', need)) throw forbidden();
       return;
     }
@@ -203,7 +279,6 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
       ? { id: config.authDisabled ? null : u.id, name: u.displayName ?? u.username, role: u.role }
       : SYSTEM_ACTOR;
 
-    const need = requiredRole(req.method, req.routeOptions.config?.role);
     if (need === 'public') return;
     if (!u) throw unauthorized();
     if (!hasRole(u.role, need)) throw forbidden(`This needs the ${need} role`);
@@ -306,6 +381,7 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
       await api.register(agentRoutes);
       await api.register(opsRoutes);
       await api.register(integrationRoutes);
+      await api.register(connectRoutes);
       await api.register(agentWireRoutes);
     },
     { prefix: '/api/v1' },

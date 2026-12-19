@@ -29,18 +29,86 @@ export const apiTokens = sqliteTable('api_tokens', {
   name: text().notNull(),
   tokenHash: text().notNull(),
   scopes: json<string[]>().notNull().default([]),
+  /** The token's first characters, to tell tokens apart in the list. */
+  prefix: text().notNull().default(''),
   lastUsedAt: text(),
   expiresAt: text(),
   ...timestamps,
 });
 
+/** Outbound webhooks (Phase 17). Signed with a key derived from DATA_DIR/app.secret; none stored here. */
 export const webhooks = sqliteTable('webhooks', {
   id: pk(),
   name: text().notNull(),
   url: text().notNull(),
   events: json<string[]>().notNull().default([]),
   enabled: integer({ mode: 'boolean' }).notNull().default(true),
+  /** Null = every site. */
+  siteId: text(),
+  lastStatus: text(),
+  lastAt: text(),
+  lastError: text(),
   ...timestamps,
+});
+
+/** Recent webhook deliveries (the last 200 per webhook are kept). */
+export const webhookDeliveries = sqliteTable(
+  'webhook_deliveries',
+  {
+    id: pk(),
+    webhookId: text()
+      .notNull()
+      .references(() => webhooks.id, { onDelete: 'cascade' }),
+    event: text().notNull(),
+    payload: json<Record<string, unknown>>().notNull(),
+    /** pending | ok | failed */
+    status: text().notNull().default('pending'),
+    attempts: integer().notNull().default(0),
+    nextAttemptAt: text(),
+    responseCode: integer(),
+    error: text(),
+    ...timestamps,
+  },
+  (t) => [
+    index('webhook_deliveries_hook_idx').on(t.webhookId, t.createdAt),
+    index('webhook_deliveries_status_idx').on(t.status),
+  ],
+);
+
+/** Read-only share links (Phase 17). Only the SHA-256 of the token is kept. */
+export const shareLinks = sqliteTable('share_links', {
+  id: pk(),
+  siteId: text().notNull(),
+  name: text().notNull(),
+  /** site | view | kiosk */
+  scope: text().notNull(),
+  view: text(),
+  tokenHash: text().notNull().unique(),
+  prefix: text().notNull(),
+  expiresAt: text().notNull(),
+  revokedAt: text(),
+  lastUsedAt: text(),
+  uses: integer().notNull().default(0),
+  createdBy: text(),
+  ...timestamps,
+});
+
+/** App backups (Phase 17): a copy of the database and uploads in a folder, with restore tests. */
+export const appBackups = sqliteTable('app_backups', {
+  id: pk(),
+  startedAt: text().notNull(),
+  finishedAt: text(),
+  /** running | ok | failed */
+  status: text().notNull(),
+  /** manual | scheduled */
+  trigger: text().notNull(),
+  /** Absolute path of the backup file. */
+  file: text(),
+  bytes: integer(),
+  error: text(),
+  /** Rows per table when the backup was taken (what a restore test checks against). */
+  counts: json<Record<string, number>>(),
+  test: json<Record<string, unknown>>(),
 });
 
 export const extensions = sqliteTable('extensions', {

@@ -6,6 +6,7 @@
  */
 import { z } from 'zod';
 import type { Role } from './enums.js';
+import { toPatch } from './schemas/common.js';
 
 // =============================================================================== API tokens
 
@@ -111,7 +112,7 @@ export const zWebhookCreate = z.object({
   enabled: z.boolean().default(true),
 });
 export type WebhookCreate = z.infer<typeof zWebhookCreate>;
-export const zWebhookUpdate = zWebhookCreate.partial();
+export const zWebhookUpdate = toPatch(zWebhookCreate);
 
 export interface WebhookView {
   id: string;

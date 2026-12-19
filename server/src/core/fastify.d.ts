@@ -10,6 +10,7 @@ import type { AgentService } from '../agents/service.js';
 import type { MonitorEngine } from '../agents/monitor.js';
 import type { OpsService } from '../agents/ops.js';
 import type { IntegrationService } from '../agents/integrations.js';
+import type { WebhookService } from './webhooks.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -25,10 +26,15 @@ declare module 'fastify' {
     monitor: MonitorEngine;
     ops: OpsService;
     integrations: IntegrationService;
+    webhooks: WebhookService;
   }
   interface FastifyRequest {
     user: User | null;
     actor: Actor;
+    /** Set when the request came with an API token (Phase 17). */
+    token: { id: string; scopes: string[] } | null;
+    /** Set when the request came with a read-only share link (Phase 17). */
+    share: { id: string; siteId: string; scope: string; view: string | null } | null;
   }
   interface FastifyContextConfig {
     /** Minimum role for this route, or "public". Defaults: GET → viewer, other methods → editor. */

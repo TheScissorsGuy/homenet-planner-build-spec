@@ -1545,3 +1545,181 @@ test('phase 16 integrations: proposals with approval, drift, paste, live data, b
   expect(foreign, 'requests left the app origin').toEqual([]);
   expect(consoleErrors, 'console errors').toEqual([]);
 });
+
+test('phase 17: API tokens + MCP, AI assistant, app backup, share links, kiosk, family page, closet', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(180_000);
+  const origin = new URL(baseURL!).origin;
+  const foreign = trackForeignRequests(page, origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+
+  // A fake OpenAI-compatible model on loopback: tool calls first, then an answer.
+  const http = await import('node:http');
+  const llm = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => {
+      res.setHeader('content-type', 'application/json');
+      if (req.url?.endsWith('/models')) return res.end(JSON.stringify({ data: [{ id: 'fake' }] }));
+      const body = JSON.parse(raw) as { messages: Array<{ role: string; content: string | null }> };
+      const asked = body.messages.filter((m) => m.role === 'user').at(-1)?.content ?? '';
+      const toolDone = body.messages.at(-1)?.role === 'tool';
+      const call = (name: string, args: unknown) =>
+        res.end(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  role: 'assistant',
+                  content: null,
+                  tool_calls: [
+                    { id: 't1', type: 'function', function: { name, arguments: JSON.stringify(args) } },
+                  ],
+                },
+              },
+            ],
+          }),
+        );
+      const say = (content: string) =>
+        res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content } }] }));
+      if (asked.includes('NAS'))
+        return toolDone
+          ? say('If **nas-01** dies, its shares and backups go with it.')
+          : call('blast_radius', { device: 'nas-01' });
+      if (asked.includes('camera VLAN'))
+        return toolDone
+          ? say('I put a Cameras VLAN on a branch for you to review.')
+          : call('propose_changes', {
+              title: 'Camera VLAN (AI)',
+              summary: 'Cameras on their own VLAN without internet.',
+              changes: [
+                { op: 'create', type: 'vlan', values: { vid: 160, name: 'Cameras-AI', internet: 'deny' } },
+              ],
+            });
+      return say('I can only answer about the plan.');
+    });
+  });
+  await new Promise<void>((r) => llm.listen(0, '127.0.0.1', r));
+  const llmUrl = `http://127.0.0.1:${(llm.address() as { port: number }).port}/v1`;
+
+  try {
+    await page.goto('/login');
+    await page.locator('#login-user').fill(OWNER.user);
+    await page.locator('#login-pass').fill(OWNER.pass);
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/overview/);
+
+    // ---- API token with the MCP scope, used against /mcp ----
+    await page.goto('/connect/api');
+    await page.getByLabel('Name', { exact: true }).first().fill('Claude Desktop');
+    await page.getByRole('checkbox', { name: 'MCP' }).check();
+    await page.getByRole('button', { name: 'Create token' }).click();
+    const token = (await page.getByTestId('new-token').textContent())!.trim();
+    expect(token).toMatch(/^hnp_/);
+    const tools = await page.request.post('/mcp', {
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      data: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+    });
+    expect((await tools.json()).result.tools).toHaveLength(9);
+    await expect(page.getByRole('heading', { name: 'MCP server' })).toBeVisible();
+
+    // ---- AI assistant against the fake model ----
+    await page.goto('/connect/assistant');
+    await page.getByLabel('Base URL').fill(llmUrl);
+    await page.getByLabel('Model', { exact: true }).fill('fake');
+    await page.getByRole('checkbox', { name: 'Assistant on' }).check();
+    await page.getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('button', { name: 'What breaks if the NAS dies?' }).click();
+    const answer = page.getByTestId('assistant-answer').first();
+    await expect(answer).toContainText('its shares and backups');
+    await expect(answer.getByRole('link', { name: 'nas-01' })).toBeVisible();
+    await expect(answer).toContainText('blast_radius');
+    await page.getByLabel('Message').fill('Plan a camera VLAN and give me a parts list.');
+    await page.getByRole('button', { name: 'Send' }).click();
+    await expect(page.getByTestId('assistant-answer').nth(1)).toContainText('Camera VLAN (AI)');
+    await page.getByRole('button', { name: 'Review branch' }).click();
+    await expect(page).toHaveURL(/\/build\/branches/);
+    await expect(page.getByText('Camera VLAN (AI)').first()).toBeVisible();
+    // Back to main: the proposal never touched it.
+    const vlans = await page.request.get(`/api/v1/vlans?siteId=${await siteIdOf(page)}`);
+    expect(JSON.stringify(await vlans.json())).not.toContain('Cameras-AI');
+
+    // ---- App backup + restore test ----
+    await page.goto('/settings/backup');
+    await page.getByRole('button', { name: 'Back up now' }).click();
+    await page.getByRole('button', { name: 'Restore test' }).first().click();
+    await expect(page.getByText('restores').first()).toBeVisible({ timeout: 30_000 });
+
+    // ---- A read-only share link for the racks view, opened with no login ----
+    await page.goto('/settings/users');
+    await page.getByLabel('Name', { exact: true }).last().fill('For the electrician');
+    await page.getByLabel('Shows').selectOption('racks');
+    await page.getByRole('button', { name: 'Create link' }).click();
+    const shareUrl = (await page.getByTestId('share-url').textContent())!.trim();
+    expect(shareUrl).toContain('/build/racks?share=');
+    const guest = await browser.newContext();
+    const gp = await guest.newPage();
+    const guestForeign = trackForeignRequests(gp, origin);
+    const guestErrors: string[] = [];
+    gp.on('console', (m) => m.type() === 'error' && guestErrors.push(m.text()));
+    gp.on('response', (r) => r.status() >= 400 && guestErrors.push(`${r.status()} ${r.url()}`));
+    await gp.goto(shareUrl);
+    await expect(gp.getByText('Read-only shared view')).toBeVisible();
+    await expect(gp).toHaveURL(/\/build\/racks$/);
+    await expect(gp.getByRole('img', { name: 'Closet rack elevation' })).toBeVisible();
+    // Anything outside the link is refused by the server, whatever the UI does.
+    const share = shareUrl.split('share=')[1]!;
+    expect((await gp.request.get('/api/v1/users', { headers: { 'x-homenet-share': share } })).status()).toBe(
+      403,
+    );
+
+    // ---- Kiosk link and the family page ----
+    await page.goto('/settings/kiosk');
+    await page.getByRole('checkbox', { name: 'Family page on' }).check();
+    await page.getByLabel('Who to ask').fill('Alex');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByLabel('Name', { exact: true }).last().fill('Hallway tablet');
+    await page.getByRole('button', { name: 'Create link' }).click();
+    const kioskUrl = (await page.getByTestId('share-url').textContent())!.trim();
+    expect(kioskUrl).toContain('/kiosk?share=');
+    await gp.goto(kioskUrl);
+    await expect(gp.getByTestId('kiosk')).toBeVisible();
+    await expect(gp.getByTestId('kiosk')).toContainText('Devices');
+    const family = await browser.newContext();
+    const fp = await family.newPage();
+    await fp.goto('/status');
+    await expect(fp.getByTestId('family-status')).toContainText('Alex');
+    expect(guestForeign, 'share pages left the origin').toEqual([]);
+    // Only the deliberate /users probe above is refused; the shared pages ask for nothing else they can't have.
+    expect(guestErrors.filter((e) => !e.includes('/api/v1/users'))).toEqual([]);
+    await guest.close();
+    await family.close();
+
+    // ---- Closet: find a switch, look up a port, leave a note ----
+    await page.goto('/inventory/closet');
+    await page.getByLabel('Find a device').fill('sw-core');
+    await page.getByRole('button', { name: /^sw-core/ }).click();
+    await page.getByLabel('Port').fill('sfp-plus1');
+    await expect(page.getByRole('listitem').filter({ hasText: 'sfp-plus1' })).toContainText(
+      /fw-01|pve-01|sw-poe/,
+    );
+    await page.getByLabel('Notes').fill('Checked in closet mode');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Notes saved')).toBeVisible();
+    await page.getByRole('button', { name: 'Closet mode' }).click(); // back to normal targets
+  } finally {
+    llm.close();
+  }
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});
+
+async function siteIdOf(page: Page): Promise<string> {
+  const sites = (await (await page.request.get('/api/v1/sites')).json()) as Array<{ id: string }>;
+  return sites[0]!.id;
+}

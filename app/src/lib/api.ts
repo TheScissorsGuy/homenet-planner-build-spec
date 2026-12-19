@@ -2,6 +2,8 @@
  * Thin typed fetch wrapper. Same-origin only (the SPA is served by the API server, or proxied
  * by Vite in dev), so there is never a cross-origin or third-party request.
  */
+import { shareToken } from './share';
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -32,6 +34,9 @@ export const setPlanContext = (next: { branch: string | null; asOf: string | nul
 };
 export const planContext = () => plan;
 function planHeaders(): Record<string, string> {
+  const share = shareToken();
+  // A share link sees main only, so it never sends branch or timeline headers.
+  if (share) return { 'x-homenet-share': share };
   const h: Record<string, string> = {};
   if (plan.asOf) h['x-homenet-asof'] = plan.asOf;
   else if (plan.branch) h['x-homenet-branch'] = plan.branch;

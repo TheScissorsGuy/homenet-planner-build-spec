@@ -5,11 +5,13 @@ import { RouterProvider } from '@tanstack/react-router';
 import './styles.css';
 import { AppStateProvider } from '@/lib/app-state';
 import { setUnauthorizedHandler } from '@/lib/api';
+import { initShare } from '@/lib/share';
 import { qk } from '@/lib/queries';
 import { registerBuiltins } from '@/workspaces/builtin';
 import { registerDeviceTabs } from '@/workspaces/inventory/deviceTabs';
 import { router } from './router';
 
+initShare();
 registerBuiltins();
 registerDeviceTabs();
 

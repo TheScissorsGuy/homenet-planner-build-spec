@@ -18,6 +18,7 @@ import { EmptyState } from '@/components/common/common';
 import { Spinner } from '@/components/ui/misc';
 import DeviceDetailPage from '@/workspaces/inventory/DeviceDetailPage';
 import { LoginPage, SetupPage } from '@/workspaces/auth/AuthPages';
+import { FamilyView, KioskView } from '@/workspaces/status/StatusPages';
 
 function RegisteredPage() {
   const { workspace, page } = useParams({ strict: false }) as { workspace: string; page?: string };
@@ -33,6 +34,9 @@ const loose = (s: Record<string, unknown>) => s as Record<string, string | numbe
 const rootRoute = createRootRoute({ component: () => <Outlet /> });
 const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: '/login', component: LoginPage });
 const setupRoute = createRoute({ getParentRoute: () => rootRoute, path: '/setup', component: SetupPage });
+// Full-screen status pages, outside the shell (§14).
+const kioskRoute = createRoute({ getParentRoute: () => rootRoute, path: '/kiosk', component: KioskView });
+const statusRoute = createRoute({ getParentRoute: () => rootRoute, path: '/status', component: FamilyView });
 const shellRoute = createRoute({ getParentRoute: () => rootRoute, id: 'shell', component: AppShell });
 const indexRoute = createRoute({
   getParentRoute: () => shellRoute,
@@ -61,6 +65,8 @@ const pageRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   loginRoute,
   setupRoute,
+  kioskRoute,
+  statusRoute,
   shellRoute.addChildren([indexRoute, deviceRoute, workspaceRoute, pageRoute]),
 ]);
 

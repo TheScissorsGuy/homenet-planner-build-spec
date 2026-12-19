@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Badge, Card, CardHeader, Table, Td, Th } from '@/components/ui/misc';
 import { EmptyState, ErrorBox, PageHeader } from '@/components/common/common';
+import { ShareLinksPanel } from './ShareLinksPanel';
 
 export default function UsersPage() {
   const app = useApp();
@@ -26,7 +27,7 @@ export default function UsersPage() {
       <PageHeader
         title="Users & Sharing"
         icon={Users}
-        description="Local accounts with Owner, Editor or Viewer roles. Read-only share links arrive in Phase 17."
+        description="Local accounts with Owner, Editor or Viewer roles, and read-only share links."
       />
       {app.authDisabled ? (
         <EmptyState title="Login is disabled">
@@ -155,6 +156,7 @@ export default function UsersPage() {
           </Card>
         </>
       )}
+      {app.can('owner') ? <ShareLinksPanel scopes={['site', 'view']} /> : null}
     </div>
   );
 }

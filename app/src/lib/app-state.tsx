@@ -21,6 +21,7 @@ import {
   type Site,
   type UnitSystem,
   type BranchView,
+  type ShareMe,
   type User,
 } from '@homenet/shared';
 import { setPlanContext } from './api';
@@ -29,6 +30,8 @@ import { useBranches, useDisplay, useMe, useSites } from './queries';
 interface AppState {
   user: User | null;
   authDisabled: boolean;
+  /** Set when the app was opened from a read-only share link. */
+  share: ShareMe | null;
   can: (role: Role) => boolean;
   sites: Site[];
   site: Site | null;
@@ -71,19 +74,39 @@ function useStored<T extends string>(key: string, fallback: T | null): [T | null
 export function AppStateProvider({ children }: { children: ReactNode }) {
   const me = useMe();
   const authed = !!me.data?.user;
-  const sites = useSites(authed);
+  // A share link may not list sites; it gets its one site from /share/me instead.
+  const sites = useSites(authed && !me.data?.share);
   const display = useDisplay(authed);
   const [siteId, setSiteId] = useStored<string>('hn.site', null);
   const [unitsPref, setUnitsPref] = useStored<UnitSystem>('hn.units', null);
   const [closetPref, setClosetPref] = useStored<'1' | '0'>('hn.closet', '0');
   const [live, setLive] = useState(false);
 
-  const list = useMemo(() => sites.data ?? [], [sites.data]);
-  const site = list.find((s) => s.id === siteId) ?? list[0] ?? null;
+  const share = me.data?.share ?? null;
+  const list = useMemo<Site[]>(
+    () =>
+      share
+        ? [
+            {
+              id: share.siteId,
+              name: share.siteName,
+              address: null,
+              timezone: null,
+              domain: null,
+              notes: null,
+              createdAt: '',
+              updatedAt: '',
+            },
+          ]
+        : (sites.data ?? []),
+    [share, sites.data],
+  );
+  // A share link covers one site; ignore whatever this browser last had open.
+  const site = list.find((s) => s.id === (share?.siteId ?? siteId)) ?? list[0] ?? null;
 
   // ---- plan branch and timeline ----
   const qc = useQueryClient();
-  const branchList = useBranches(authed ? site?.id : undefined);
+  const branchList = useBranches(authed && !share ? site?.id : undefined);
   const openBranches = useMemo(
     () => (branchList.data ?? []).filter((b) => b.status === 'open'),
     [branchList.data],
@@ -141,8 +164,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const value: AppState = {
     user: me.data?.user ?? null,
     authDisabled: me.data?.authDisabled ?? false,
-    // The past is read-only for everyone.
-    can: (r) => hasRole(role, r) && (!asOf || r === 'viewer'),
+    share,
+    // The past is read-only for everyone, and so is a share link.
+    can: (r) => hasRole(role, r) && ((!asOf && !share) || r === 'viewer'),
     sites: list,
     site,
     setSiteId: (id) => setSiteId(id),

@@ -94,3 +94,25 @@ mark {
   color: inherit;
   border-radius: 2px;
 }
+
+/* Kiosk on an e-ink panel (?eink=1): pure black on white, no colour, no motion. */
+.kiosk-eink {
+  background: #fff;
+  color: #000;
+  filter: grayscale(1);
+}
+.kiosk-eink * {
+  animation: none !important;
+  transition: none !important;
+  box-shadow: none !important;
+}
+.kiosk-eink .border-border {
+  border-color: #000;
+  border-width: 2px;
+}
+.kiosk-eink .bg-panel {
+  background: #fff;
+}
+.kiosk-eink .text-muted {
+  color: #333;
+}

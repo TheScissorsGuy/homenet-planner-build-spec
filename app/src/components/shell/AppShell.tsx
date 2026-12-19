@@ -12,6 +12,8 @@ import { TopBar } from './TopBar';
 import { PlanBanner } from './PlanControls';
 import { ExtensionsHost } from '@/lib/extensions';
 import { Toaster } from '@/lib/toast';
+import { shareToken } from '@/lib/share';
+import { ShareExpired, ShareShell } from './ShareShell';
 
 /** Authenticated layout: redirects to setup/login when needed, then renders sidebar + top bar + page. */
 export function AppShell() {
@@ -22,14 +24,21 @@ export function AppShell() {
   const [palette, setPalette] = useState(false);
   const [nav, setNav] = useState(false);
 
+  const sharing = !!shareToken();
   useEffect(() => {
-    if (!me.data) return;
+    if (!me.data || sharing) return;
     if (me.data.needsSetup) void navigate({ to: '/setup' });
     else if (!me.data.user) void navigate({ to: '/login' });
-  }, [me.data, navigate]);
+  }, [me.data, navigate, sharing]);
 
   const authed = !!me.data?.user;
-  useEffect(() => (authed ? connectLive(qc, app.setLive) : undefined), [authed, qc, app.setLive]);
+  // Share links get no live socket (the server refuses it); they read on load and on focus.
+  useEffect(
+    () => (authed && !sharing ? connectLive(qc, app.setLive) : undefined),
+    [authed, sharing, qc, app.setLive],
+  );
+
+  if (sharing && me.isError) return <ShareExpired />;
 
   if (!authed || !app.site) {
     return (
@@ -38,6 +47,8 @@ export function AppShell() {
       </div>
     );
   }
+
+  if (app.share) return <ShareShell share={app.share} />;
 
   return (
     <div className="flex h-full print:block print:h-auto">

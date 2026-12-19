@@ -11,6 +11,7 @@ import type {
   Floor,
   ImpactReport,
   MeResponse,
+  ShareMe,
   OverviewStats,
   Rack,
   Room,
@@ -66,6 +67,7 @@ import type {
   MigrationStep,
   TemplateView,
 } from '@homenet/shared';
+import { shareToken } from './share';
 import { api } from './api';
 
 export const qk = {
@@ -188,8 +190,26 @@ export const NET_KEYS = [
   ['map'],
 ];
 
-export const useMe = () =>
-  useQuery({ queryKey: qk.me, queryFn: () => api.get<MeResponse>('/auth/me'), staleTime: 60_000 });
+/** The signed-in user; in share mode, a read-only stand-in plus what the share link covers. */
+export type AppMe = MeResponse & { share?: ShareMe };
+async function fetchMe(): Promise<AppMe> {
+  if (!shareToken()) return api.get<MeResponse>('/auth/me');
+  const share = await api.get<ShareMe>('/share/me');
+  return {
+    user: {
+      id: 'share',
+      username: share.name,
+      displayName: share.name,
+      role: 'viewer',
+      disabled: false,
+      createdAt: '',
+    },
+    authDisabled: false,
+    needsSetup: false,
+    share,
+  };
+}
+export const useMe = () => useQuery({ queryKey: qk.me, queryFn: fetchMe, staleTime: 60_000, retry: false });
 export const useDisplay = (enabled = true) =>
   useQuery({
     queryKey: qk.display,

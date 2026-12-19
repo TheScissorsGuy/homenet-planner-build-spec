@@ -48,6 +48,11 @@ import {
   ArrowLeftRight,
   Puzzle,
   Radar,
+  Bot,
+  HardDriveDownload,
+  MonitorSmartphone,
+  QrCode,
+  Webhook,
 } from 'lucide-react';
 import { registries, type PageDef } from '@/lib/registry';
 
@@ -72,6 +77,11 @@ const DevicesPage = lazy(() => import('./inventory/DevicesPage'));
 const ServicesPage = lazy(() => import('./inventory/ServicesPage'));
 const SitesPage = lazy(() => import('./settings/SitesPage'));
 const UsersPage = lazy(() => import('./settings/UsersPage'));
+const AppBackupPage = lazy(() => import('./settings/AppBackupPage'));
+const KioskSettingsPage = lazy(() => import('./settings/KioskSettingsPage'));
+const ApiPage = lazy(() => import('./connect/ApiPage'));
+const AssistantPage = lazy(() => import('./connect/AssistantPage'));
+const ClosetPage = lazy(() => import('./inventory/ClosetPage'));
 const AuditLogPage = lazy(() => import('./settings/AuditLogPage'));
 const DisplayPage = lazy(() => import('./settings/DisplayPage'));
 const IssuesPage = lazy(() => import('./overview/IssuesPage'));
@@ -386,6 +396,18 @@ export function registerBuiltins(): void {
     },
     60,
   );
+  page(
+    'inventory',
+    'closet',
+    'Closet',
+    {
+      component: ClosetPage,
+      icon: QrCode,
+      description: 'Scan an asset label, look up ports and update a device at the rack.',
+      keywords: ['closet', 'qr', 'scan', 'port', 'rack', 'tablet', 'mobile'],
+    },
+    70,
+  );
 
   page(
     'security',
@@ -687,14 +709,24 @@ export function registerBuiltins(): void {
     'connect',
     'api',
     'API & Webhooks',
-    { phase: 17, description: 'Interactive API docs are already at /api/docs.' },
+    {
+      component: ApiPage,
+      icon: Webhook,
+      description: 'API tokens, outbound webhooks and the MCP server.',
+      keywords: ['api', 'token', 'webhook', 'mcp', 'automation', 'integration', 'openapi'],
+    },
     50,
   );
   page(
     'connect',
     'assistant',
     'AI Assistant',
-    { phase: 17, description: 'Chat with a local LLM about your plan.' },
+    {
+      component: AssistantPage,
+      icon: Bot,
+      description: 'Ask a local LLM about your plan; it cites sources and proposes changes on a branch.',
+      keywords: ['ai', 'llm', 'chat', 'ollama', 'assistant', 'ask'],
+    },
     60,
   );
 
@@ -744,8 +776,30 @@ export function registerBuiltins(): void {
     },
     47,
   );
-  page('settings', 'backup', 'App Backup', { phase: 17 }, 50);
-  page('settings', 'kiosk', 'Kiosk & Family Page', { phase: 17 }, 60);
+  page(
+    'settings',
+    'backup',
+    'App Backup',
+    {
+      component: AppBackupPage,
+      icon: HardDriveDownload,
+      description: 'Scheduled backups of the database and uploads, with retention and a restore test.',
+      keywords: ['backup', 'restore', 'nas', 'retention', 'disaster'],
+    },
+    50,
+  );
+  page(
+    'settings',
+    'kiosk',
+    'Kiosk & Family Page',
+    {
+      component: KioskSettingsPage,
+      icon: MonitorSmartphone,
+      description: 'Wall dashboard links and the no-login family status page.',
+      keywords: ['kiosk', 'wall', 'e-ink', 'family', 'status', 'dashboard', 'share'],
+    },
+    60,
+  );
 
   // ---- command palette actions ----
   const C = registries.commands;

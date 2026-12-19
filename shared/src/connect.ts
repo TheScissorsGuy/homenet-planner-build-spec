@@ -841,3 +841,14 @@ Rules:
 - Name the devices, services and VLANs you used, by name, so the user can check them.
 - Never claim to have changed anything unless propose_changes returned a branch. Changes only ever go to a new plan branch that the user reviews and merges.
 - Keep answers short and practical. Use lists for several items.`;
+
+// =============================================================================== closet mode
+
+/**
+ * The device id in an asset label's QR code. Labels encode `<base url>/inventory/devices/<id>`
+ * (see Docs › Labels); anything else (a Wi-Fi QR, a product barcode) is not ours: null.
+ */
+export function deviceIdFromQr(text: string): string | null {
+  const m = /\/inventory\/devices\/([A-Za-z0-9-]{1,64})(?:[/?#]|$)/.exec(text.trim());
+  return m ? m[1]! : null;
+}

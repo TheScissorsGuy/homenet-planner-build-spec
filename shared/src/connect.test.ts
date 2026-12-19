@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  deviceIdFromQr,
   backupDue,
   backupsToPrune,
   familyStatus,
@@ -260,5 +261,19 @@ describe('context packing', () => {
     expect(t).toContain('plug-199');
     expect(t).toContain('Home Assistant');
     expect(t).toContain('[warning] Pool overlaps');
+  });
+});
+
+describe('deviceIdFromQr', () => {
+  it('reads the id from an asset label URL', () => {
+    expect(deviceIdFromQr('http://homenet.lan:8080/inventory/devices/0190a1b2-c3d4-7e5f')).toBe(
+      '0190a1b2-c3d4-7e5f',
+    );
+    expect(deviceIdFromQr(' https://x/inventory/devices/abc?tab=ports ')).toBe('abc');
+  });
+  it('ignores codes that are not asset labels', () => {
+    expect(deviceIdFromQr('WIFI:T:WPA;S:Guest;P:secret;;')).toBeNull();
+    expect(deviceIdFromQr('4006381333931')).toBeNull();
+    expect(deviceIdFromQr('/inventory/devices/../../etc')).toBeNull();
   });
 });

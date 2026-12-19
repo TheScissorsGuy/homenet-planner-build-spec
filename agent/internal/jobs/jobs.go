@@ -37,6 +37,8 @@ func Run(j protocol.Job, cfg protocol.Config, dir string, arp func() []protocol.
 		return ops.Discovery(dir, p, arp)
 	case "config-pull":
 		return ops.ConfigPull(dir, p)
+	case "integration-fetch":
+		return ops.Integration(dir, p)
 	case "iperf3":
 		return iperfClient(p)
 	case "iperf3-server":

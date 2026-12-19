@@ -276,6 +276,10 @@ type JobParams struct {
 	CredentialRef string   `json:"credentialRef,omitempty"`
 	Fingerprint   string   `json:"fingerprint,omitempty"`
 	Mask          []string `json:"mask,omitempty"`
+	// integration-fetch (Host, Port, CredentialRef and Fingerprint above)
+	Integration string            `json:"integration,omitempty"`
+	Transport   string            `json:"transport,omitempty"`
+	Options     map[string]string `json:"options,omitempty"`
 }
 
 type Job struct {
@@ -311,6 +315,8 @@ type JobResult struct {
 	// config-pull: the masked config, and the SSH host key / TLS certificate fingerprint seen
 	Config      *string `json:"config,omitempty"`
 	Fingerprint string  `json:"fingerprint,omitempty"`
+	// integration-fetch: request id → response text, masked on this host
+	Bundle map[string]string `json:"bundle,omitempty"`
 }
 
 // SweepHost is one host a discovery sweep found.

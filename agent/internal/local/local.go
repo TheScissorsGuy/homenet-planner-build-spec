@@ -67,6 +67,12 @@ type Credential struct {
 	Token string `json:"token"`
 	// If set, only these exact commands may run with this credential.
 	Commands []string `json:"commands"`
+	// SNMP: v2c community, or v3 (Username, Password as the auth password, AuthProtocol MD5/SHA/
+	// SHA224/SHA256/SHA384/SHA512, PrivPassword with PrivProtocol DES/AES/AES192/AES256).
+	Community    string `json:"community"`
+	AuthProtocol string `json:"authProtocol"`
+	PrivProtocol string `json:"privProtocol"`
+	PrivPassword string `json:"privPassword"`
 }
 
 // Dir is the folder holding the state file, actions.json and credentials.json.

@@ -41,3 +41,6 @@ export * from './schemas/io.js';
 export * from './extensions.js';
 export * from './agents.js';
 export * from './ops.js';
+export * from './integrations.js';
+export * from './integration-parsers.js';
+export * from './blast.js';

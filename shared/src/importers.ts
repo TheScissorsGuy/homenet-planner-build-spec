@@ -23,6 +23,8 @@ export interface XmlElement {
   name: string;
   attrs: Record<string, string>;
   children: XmlElement[];
+  /** The element's own text (CDATA included), trimmed; '' when it has none. */
+  text: string;
 }
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
@@ -36,18 +38,32 @@ const decodeXml = (s: string): string =>
   });
 
 /**
- * Elements and attributes only (text content is dropped): enough for nmap's output, which keeps
- * everything useful in attributes. Tolerates a truncated file (a scan stopped half way) by
- * closing whatever is still open.
+ * Elements, attributes and each element's own text (nmap keeps everything in attributes;
+ * pfSense/OPNsense config.xml keeps it in text). Tolerates a truncated file (a scan stopped half
+ * way) by closing whatever is still open.
  */
 export function parseXml(text: string): XmlElement | null {
-  const root: XmlElement = { name: '#root', attrs: {}, children: [] };
+  const root: XmlElement = { name: '#root', attrs: {}, children: [], text: '' };
   const stack: XmlElement[] = [root];
   const re =
     /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<![^>]*>|<\?[\s\S]*?\?>|<\/\s*([\w:.-]+)\s*>|<([\w:.-]+)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/g;
   const attrRe = /([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+  let last = 0;
+  const addText = (raw: string) => {
+    const t = raw.trim();
+    if (t) {
+      const cur = stack[stack.length - 1]!;
+      cur.text = cur.text ? `${cur.text} ${t}` : t;
+    }
+  };
   for (let m = re.exec(text); m; m = re.exec(text)) {
-    const [, close, open, attrText, selfClose] = m;
+    addText(decodeXml(text.slice(last, m.index)));
+    last = re.lastIndex;
+    const [all, close, open, attrText, selfClose] = m;
+    if (all.startsWith('<![CDATA[')) {
+      addText(all.slice(9, -3));
+      continue;
+    }
     if (close) {
       // Pop to the matching element; ignore a stray closing tag.
       const i = stack.map((e) => e.name).lastIndexOf(close);
@@ -59,7 +75,7 @@ export function parseXml(text: string): XmlElement | null {
     for (let a = attrRe.exec(attrText ?? ''); a; a = attrRe.exec(attrText ?? ''))
       attrs[a[1]!] = decodeXml(a[2] ?? a[3] ?? '');
     attrRe.lastIndex = 0;
-    const el: XmlElement = { name: open, attrs, children: [] };
+    const el: XmlElement = { name: open, attrs, children: [], text: '' };
     stack[stack.length - 1]!.children.push(el);
     if (!selfClose) stack.push(el);
   }

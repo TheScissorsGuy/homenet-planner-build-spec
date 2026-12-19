@@ -3,7 +3,7 @@
 A self-hosted, local-first app to **design, build, document, secure and run** a home network.
 Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no outbound calls at runtime.
 
-> **Status: Phase 15 (Agent: control & ops) of 17.** Working today: app shell with every workspace, global search, sites, floors,
+> **Status: Phase 16 (Integrations) of 17.** Working today: app shell with every workspace, global search, sites, floors,
 > rooms and racks, devices (wizard, ports and cabling, clone, move with impact preview, decommission), services
 > (nested host tree, dependencies, exposure), audit log and history, and local accounts with roles. Phase 2 adds IPAM
 > (subnets, address grids, DHCP pools, next free IP, calculator, carving planner, IPv6 readiness), VLANs with a starter
@@ -86,7 +86,15 @@ Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no ou
 > diffs and alerts for changes outside a maintenance window. Incidents & Maintenance logs outages (downtime, time to
 > resolve) and schedules windows that mute alerts. The Power-Loss Playbook works out shutdown and boot order from
 > roles and dependencies and runs as a checklist or through agent actions (UPS-triggered automation is off by
-> default). Backups scores 3-2-1 coverage and flags gaps. Later pages are stubs that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and
+> default). Backups scores 3-2-1 coverage and flags gaps. Phase 16 adds Connect › Integrations for Home Assistant,
+> OPNsense, pfSense, UniFi, Omada, Proxmox, Docker, SNMP/LLDP, Pi-hole, AdGuard Home, NUT and Uptime Kuma. A LAN agent
+> fetches each system's fixed, read-only requests with a credential from its host's `credentials.json`, or you paste
+> or upload the same responses. Nothing changes the plan until you approve it: new devices, VLANs, subnets, pools,
+> reservations, SSIDs, services, IoT details and LLDP cables arrive as proposals you tick and apply (what a proposal
+> needs is ticked with it). Firewall configs show drift against the policy matrix; Uptime Kuma monitors attach to the
+> devices they watch and flag critical devices nothing watches. Device pages gain a Live
+> data tab (battery, mesh neighbours, DNS stats, UPS, monitors, automations, port counters), the map gains a blast
+> radius overlay that counts Home Assistant automations, and NUT readings feed the power-loss playbook. Later pages are stubs that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and
 > [DECISIONS.md](DECISIONS.md) for why things are the way they are.
 
 ## Run it
@@ -145,6 +153,10 @@ Device credentials are **never stored**. A device has only a _credential referen
   turns on "Allow control". Config backups never send a password, key or token to this server: the agent reads them
   from a `credentials.json` (mode 0600) on its own host, connects only to LAN addresses, pins the device's host key or
   certificate on first use, and masks secrets in the config before uploading it; the server masks again.
+- **Integrations** follow the same rules as config backups. The server never contacts Home Assistant, a firewall or a
+  controller itself. A LAN agent runs only each kind's fixed read-only requests, with a credential from its own
+  `credentials.json`, pins the TLS certificate or SSH key on first use, and masks secrets before upload. The server
+  masks again and keeps only the parsed result. An integration with no agent is paste-only.
 - Extensions can't reach the network either. One that asks for the `network` permission (shown as high risk when you
   install it) may fetch only from the hosts of the addresses you type into its settings, through the server.
 
@@ -254,6 +266,11 @@ difference. Accounts, settings, alerts, templates and the branch list itself alw
   own endpoints are `/api/v1/agent/*` (signed), downloads are `/dl/agent/*`. `ops.ts` (Phase 15) handles control
   actions, discovery results and the approval queue, config pulls and versions, maintenance-window muting, backup
   coverage and the power-loss playbook runs; its routes are in `modules/ops.ts` (`/api/v1/ops/*`).
+  `integrations.ts` (Phase 16) queues `integration-fetch` jobs on schedule or on request, masks and parses the
+  responses (or a paste) into normalized data kept in `integration_state`, never the raw responses. It reconciles them
+  with the plan into proposals and drift, applies approved proposals through `mutate()` on main, and serves device
+  facts, automations and UPS readings. Its routes are in `modules/integrations.ts` (`/api/v1/integrations/*`, plus
+  `/api/v1/devices/:id/blast-radius`).
 - `core/ws.ts`: the authenticated WebSocket hub.
 - `core/snapshot.ts`: loads one site into indexed in-memory maps (devices, ports, links, VLANs, subnets, IPs, …).
   Lint rules, access analysis and faceplates read this instead of issuing their own queries.

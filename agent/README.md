@@ -189,6 +189,50 @@ sudo homenet-agent controls
 
 This also checks both files and exits non-zero if either is invalid.
 
+### Integrations
+
+An integration (Connect › Integrations) can name this agent to fetch it. The agent then runs
+that system's fixed list of **read-only** requests, the same list the page shows for pasting
+by hand. It masks secrets in the responses and sends them to the server. Nothing is written
+to the system it reads. A login is used only to get a session for those reads, and the agent
+logs out afterwards where the API allows it. Fetches need no "Allow control", like config
+pulls. They use the same `credentials.json`, with the same host binding, LAN-only rule and
+first-use pinning:
+
+```json
+{
+  "home-assistant": { "host": "10.0.40.10", "token": "<long-lived access token>" },
+  "opnsense-api": { "host": "10.0.10.1", "username": "<api key>", "password": "<api secret>" },
+  "pfsense": { "host": "10.0.10.1", "username": "backup", "privateKeyFile": "/etc/homenet-agent/pf_ed25519" },
+  "unifi": { "host": "10.0.10.5", "username": "readonly", "password": "…" },
+  "proxmox": { "host": "10.0.30.10", "token": "homenet@pve!read=<uuid>" },
+  "switches": { "host": "10.0.10.2", "community": "…" },
+  "switch-v3": {
+    "host": "10.0.10.3",
+    "username": "homenet",
+    "password": "<auth password>",
+    "authProtocol": "SHA256",
+    "privPassword": "<priv password>",
+    "privProtocol": "AES"
+  },
+  "nut-monitor": { "host": "10.0.30.20", "username": "monuser", "password": "…" }
+}
+```
+
+| Kind                               | Credential                                                                                                  |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Home Assistant                     | `token` (a long-lived access token from a non-admin user)                                                   |
+| OPNsense                           | `username` / `password` = API key / secret                                                                  |
+| pfSense                            | SSH: `username` plus `privateKeyFile` or `password`. Runs only `cat /conf/config.xml`                       |
+| UniFi, Omada                       | `username` / `password` of a read-only local account                                                        |
+| Proxmox                            | `token` as `user@realm!tokenid=secret` (a token with PVEAuditor is enough)                                  |
+| Docker                             | none: reads the local Docker Unix socket (`/var/run/docker.sock`, or `HOMENET_DOCKER_SOCK`; not on Windows) |
+| SNMP                               | `community` (v2c), or `username`, `password`, `authProtocol`, `privPassword`, `privProtocol` (v3)           |
+| Pi-hole, AdGuard, NUT, Uptime Kuma | optional `password` (plus `username` where the system has one)                                              |
+
+SNMP walks only the interface, LLDP, bridge and system subtrees. Each response is capped at 8 MB
+and a whole fetch at 16 MB.
+
 ### Discovery
 
 With `"discovery": true`, the server can ask for a sweep of private IPv4 ranges, /22 or smaller.

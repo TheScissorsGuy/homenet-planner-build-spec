@@ -1213,3 +1213,91 @@ stolen database or app backup holds no device password, key or token.
 - Scheduled discovery sweeps (they run on request).
 - Wake-on-LAN across subnets (the magic packet is a broadcast from the agent's own LAN; use an agent on that LAN).
 - Linking an incident to a journal entry from the UI.
+
+## Phase 16: Integrations
+
+The phase's one question: how does the server get data from Home Assistant, firewalls and controllers without
+holding their secrets? **Answer: a LAN agent fetches** (with paste/upload as the no-agent path).
+
+### Fetching
+
+- **The server never contacts an integrated system.** An integration names an agent, a host, a port and a
+  _credential reference_. Each sync queues an `integration-fetch` job. The agent looks the reference up in its own
+  `credentials.json` (same file, permissions check and host binding as config backups), runs that kind's fixed list of
+  read-only requests, masks secrets, and sends the responses back. With no agent, someone pastes or uploads the same
+  responses; the page lists each one with the URL or command that produces it.
+- **Fixed, read-only requests per kind.** The server sends a kind, not URLs, so a compromised server can't use an
+  agent's credential to call arbitrary endpoints. Logins exist only to get a session for reads, and the agent logs
+  out afterwards where the API allows it. pfSense runs only `cat /conf/config.xml` over SSH. SNMP walks only the
+  system, interface, bridge and LLDP subtrees.
+- **No "Allow control" needed.** Fetches are reads, like config pulls. What limits them is the host's
+  `credentials.json`: a kind that needs a credential fails without one. Docker reads the agent host's own Unix socket.
+- **First-use pinning.** The TLS certificate or SSH host key seen on the first successful fetch is pinned. Changing
+  the host or port drops the pin; an owner can also unpin.
+- **Limits:** 8 MB per response and 16 MB per fetch on the agent; the result and paste endpoints accept 20 MB bodies.
+- **Only normalized data is stored** (`integration_state.data`). The raw bundle is masked a second time on the
+  server, parsed, and dropped; it's stripped from the stored job result too.
+- **Schedules:** each kind has a default interval (OPNsense and pfSense 6 h, NUT 1 min, Pi-hole 15 min, …), editable;
+  0 means on request only. The ops tick queues due fetches only for agents that are online.
+- **gosnmp** (BSD-2) was added to the agent for SNMP v2c/v3; the rest uses the standard library plus `x/crypto/ssh`
+  and `x/net/websocket` (Home Assistant's registries are only on its WebSocket API).
+
+### Proposals, not writes
+
+- Reconcile compares the normalized data with the plan and returns **matches**, **proposals** and **drift**. Nothing
+  is written until someone ticks proposals and applies them.
+- **Matching** is by MAC, then IP, then name or hostname (short form). A matched device gets a `device.update`
+  proposal that only fills empty fields (vendor, model, serial, hostname, OS) and adds missing MACs and IPs; it never
+  overwrites what the plan says. Minor items (HA devices with no protocol or MAC) aren't proposed.
+- **Proposal ids are stable** (`kind:key`), so a choice to **ignore** one is kept on the integration row and holds on
+  later syncs until someone restores it.
+- **Dependencies:** a proposal lists what it needs (a pool needs its subnet, which needs its VLAN; a cable needs both
+  devices). Ticking it ticks those; applying sorts by kind and then by need. Each proposal is applied in its own
+  audited `mutate()`, so one that fails validation (a VID or CIDR now taken) is reported as skipped with the reason and
+  the rest still apply. The existing validators (`checkSubnet`, `checkRange`, `assertVidFree`, `checkSsid`) were
+  exported for this rather than duplicated.
+- **Cables** come from LLDP neighbours, controller uplinks and client ports. Applying one creates any missing port by
+  name on either device. Mesh links aren't cables; they show on the IoT map and device pages.
+- **Applied to main.** `/api/v1/integrations/*` is main-only like ops: integrations describe the real network. To
+  stage changes in a branch, use Import/Export instead.
+
+### Drift and live data
+
+- **Firewall drift** maps each plan VLAN to a firewall network (by tag, else by subnet), evaluates the rules
+  first-match for each VLAN pair, and compares with the policy matrix: passing what the plan denies, passing
+  everything where it allows only some ports, or blocking what it allows.
+- **Live facts** per device (online, firmware, battery, mesh neighbours, DNS counts, UPS, monitors, automations, port
+  counters and rates) come from the latest data of every integration that matches the device. Port rates are counter
+  deltas between two syncs.
+- **Blast radius** (`/devices/:id/blast-radius`) walks cables, power, IoT hubs and service dependencies, then adds
+  Home Assistant automations that use any affected device. It's branch-aware; automations come from main.
+- **NUT and the playbook:** a reading counts as live for max(3 min, 3 × the sync interval). It's matched to a plan
+  UPS by the UPS's `nutName`, else to the integration's device when that is a UPS. Integration readings join agent
+  readings in the playbook, deduplicated by name and device.
+- **Uptime Kuma** monitors attach to devices by host, IP or URL. Drift lists monitors that are down and critical
+  active devices that no monitor watches.
+- Clients with a MAC (DHCP leases, controller clients, switch forwarding tables over SNMP, Pi-hole's network table)
+  become MAC sightings, so unknown-MAC alerts (Phase 9) see them.
+- **Mesh:** Zigbee neighbour tables come from ZHA. Thread, Z-Wave and Zigbee2MQTT devices are imported with their
+  protocol and hub, without neighbour links.
+
+### Extensions
+
+- An extension can contribute an integration kind with its own requests and parser. These kinds are **paste-only**:
+  the agent runs only built-in fetchers, so an extension can't widen what an agent's credentials are used for.
+
+### Seed
+
+- OPNsense (pasted): the plan's LAN, Servers and IoT networks plus a Lab VLAN, subnet, pool and reservation to
+  propose, and an "Allow IoT to anything" rule that drifts from the matrix. The root password hash in the config is
+  masked before storage.
+- Home Assistant (agent): plan IoT devices matched by name, a new motion sensor to propose, batteries (the door
+  sensor at 18%), a Zigbee mesh and three automations that show in ha-green's blast radius.
+- NUT (agent): the rack UPS on line power, with `nutName` `rack-ups` set on the plan UPS. The demo agent is never
+  online, so the reading goes stale after 15 minutes, as a real one would.
+
+### Deferred
+
+- Thread and Z-Wave neighbour maps.
+- Writing back to integrated systems (pushing firewall rules, creating Kuma monitors).
+- Fetching extension-contributed kinds through an agent.

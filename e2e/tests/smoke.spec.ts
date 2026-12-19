@@ -1470,3 +1470,78 @@ test('phase 15 ops: config diffs, maintenance, incidents, 3-2-1 backups, actions
   expect(foreign, 'requests left the app origin').toEqual([]);
   expect(consoleErrors, 'console errors').toEqual([]);
 });
+
+test('phase 16 integrations: proposals with approval, drift, paste, live data, blast radius', async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  const origin = new URL(baseURL!).origin;
+  const foreign = trackForeignRequests(page, origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  // The seeded OPNsense paste proposes a Lab VLAN, subnet and pool, and its IoT rule drifts.
+  await page.goto('/connect/integrations');
+  await expect(page.getByTestId('integration-row')).toHaveCount(3);
+  await page.getByTestId('integration-row').filter({ hasText: 'OPNsense' }).click();
+  const detail = page.getByTestId('integration-detail');
+  await expect(detail).toBeVisible();
+  const pool = page.getByTestId('proposal').filter({ hasText: '10.0.77.100' });
+  await expect(pool).toBeVisible();
+  // Ticking the pool ticks the VLAN and subnet it needs.
+  await pool.locator('input[type=checkbox]').check();
+  await page.getByTestId('apply-proposals').click();
+  await expect(page.getByTestId('apply-result')).toContainText('3');
+  await page.goto('/network/vlans');
+  await expect(page.getByText('10.0.77.0/24').first()).toBeVisible();
+
+  await page.goto('/connect/integrations');
+  await page.getByTestId('integration-row').filter({ hasText: 'OPNsense' }).click();
+  await page.getByRole('tab', { name: /Drift/ }).click();
+  await expect(page.getByTestId('integration-drift')).toContainText('Allow IoT to anything');
+
+  // Home Assistant: a new motion sensor to propose, and batteries in the data.
+  await page.getByTestId('integration-row').filter({ hasText: 'Home Assistant' }).click();
+  await page.getByRole('tab', { name: /Proposals/ }).click();
+  await expect(
+    page.getByTestId('proposal').filter({ hasText: 'Add Hallway motion sensor' }).first(),
+  ).toBeVisible();
+  await page.getByRole('tab', { name: 'Data' }).click();
+  await expect(page.getByTestId('integration-data')).toContainText('Night mode');
+
+  // A paste-only integration from scratch: Pi-hole stats pasted by hand.
+  await page.getByTestId('add-integration').click();
+  await page.getByLabel('Kind').selectOption('pihole');
+  await page.getByLabel('Name').fill('Pi-hole (pasted)');
+  await page.getByTestId('save-integration').click();
+  await page.getByTestId('integration-row').filter({ hasText: 'Pi-hole (pasted)' }).click();
+  await page.getByTestId('paste-integration').click();
+  await page
+    .getByTestId('paste-clients')
+    .fill(JSON.stringify({ clients: [{ ip: '10.0.20.50', name: 'office-desktop', count: 4200 }] }));
+  await page.getByTestId('paste-integration-submit').click();
+  await page.getByRole('tab', { name: 'Data' }).click();
+  await expect(page.getByTestId('integration-data')).toContainText('4200');
+
+  // The device page's Live data tab shows the battery from Home Assistant.
+  await page.goto('/inventory/devices');
+  await page.getByRole('link', { name: 'sensor-front-door' }).first().click();
+  await page.getByRole('tab', { name: 'Live data' }).click();
+  await expect(page.getByTestId('device-integration-facts')).toContainText('18%');
+
+  // The map's blast radius: the Home Assistant hub takes its automations with it.
+  await page.goto('/network/map?overlay=blast');
+  const pick = page.getByLabel('Blast radius device');
+  await pick.selectOption((await pick.locator('option', { hasText: 'ha-green' }).getAttribute('value'))!);
+  await expect(page.getByTestId('blast-radius')).toContainText('Night mode');
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});

@@ -44,3 +44,4 @@ export * from './ops.js';
 export * from './integrations.js';
 export * from './integration-parsers.js';
 export * from './blast.js';
+export * from './connect.js';

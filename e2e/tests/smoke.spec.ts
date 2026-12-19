@@ -1315,3 +1315,158 @@ test('phase 14 agents: auto-fill, pairing, signed report, live monitor, WAN, ove
   expect(foreign, 'requests left the app origin').toEqual([]);
   expect(consoleErrors, 'console errors').toEqual([]);
 });
+
+test('phase 15 ops: config diffs, maintenance, incidents, 3-2-1 backups, actions, discovery, playbook', async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  const origin = new URL(baseURL!).origin;
+  const foreign = trackForeignRequests(page, origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  // Config backups: the seeded switch has three versions; the newest changed outside a window.
+  await page.goto('/operations/config-backups');
+  await expect(page.getByTestId('config-target-row')).toHaveCount(2);
+  await page.getByTestId('config-target-row').filter({ hasText: 'sw-core' }).click();
+  await expect(page.getByTestId('config-version')).toHaveCount(3);
+  await expect(page.getByTestId('config-version').first()).toContainText('unplanned');
+  await expect(page.getByTestId('config-version').nth(1)).toContainText('planned');
+  await expect(page.getByTestId('config-diff')).toContainText('set winbox address=10.0.0.0/8');
+  // Secrets were masked before they were stored.
+  await expect(page.getByTestId('config-diff')).not.toContainText('password=');
+
+  // Maintenance and incidents.
+  await page.goto('/operations/incidents');
+  await expect(page.getByTestId('incident-row')).toHaveCount(2);
+  await page.getByTestId('add-window').click();
+  await page.getByLabel('Title').fill('Swap the PoE switch');
+  await page.getByTestId('save-window').click();
+  await expect(page.getByTestId('window-row').filter({ hasText: 'Swap the PoE switch' })).toContainText(
+    'Whole site',
+  );
+  await page.getByTestId('add-incident').click();
+  await page.getByLabel('Title').fill('Wi-Fi drops upstairs');
+  await page.getByLabel('Cause').fill('AP firmware bug');
+  await page.getByTestId('save-incident').click();
+  await expect(page.getByTestId('incident-row')).toHaveCount(3);
+  await expect(page.getByTestId('incident-stats')).toContainText('Ongoing1');
+
+  // Backups: 3-2-1 coverage with gaps; add a plan for the Pi-hole.
+  await page.goto('/operations/backups');
+  await expect(page.getByTestId('coverage-summary')).toContainText('Coverage');
+  const piRow = page.getByTestId('coverage-row').filter({ hasText: 'pihole' });
+  await expect(piRow).toContainText('No backup');
+  await page.getByTestId('add-backup-plan').click();
+  await page.getByLabel('Name').fill('Teleporter export');
+  const subject = page.getByLabel('Subject', { exact: true });
+  await subject.selectOption((await subject.locator('option', { hasText: 'pihole' }).getAttribute('value'))!);
+  await page.getByLabel('Copy 1 location').fill('nas-01 /backups/pihole');
+  await page.getByLabel('Copy 1 media').selectOption('nas');
+  await page.getByLabel('Last run').fill('2026-01-01T02:00');
+  await page.getByTestId('save-backup-plan').click();
+  await expect(page.getByTestId('backup-plans')).toContainText('Teleporter export');
+  await expect(piRow).not.toContainText('No backup');
+
+  // A new agent whose host allows one script and discovery (its actions.json, reported by name).
+  const siteId = (await (await page.request.get('/api/v1/sites')).json())[0].id as string;
+  const pairing = await page.request.post('/api/v1/agents/pairings', { data: { siteId, name: 'ops-box' } });
+  const code = (await pairing.json()).code as string;
+  const keys = crypto.generateKeyPairSync('ed25519');
+  const pub = keys.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64');
+  const paired = await page.request.post('/api/v1/agent/pair', {
+    data: { code, publicKey: pub, hostname: 'ops-box', platform: 'linux', arch: 'arm64', version: '0.1.0' },
+  });
+  const agentId = (await paired.json()).agentId as string;
+  const signed = (path: string, payload: unknown) => {
+    const body = JSON.stringify(payload);
+    const ts = String(Date.now());
+    const hash = crypto.createHash('sha256').update(body).digest('hex');
+    const sig = crypto
+      .sign(null, Buffer.from(`HOMENET-AGENT-1\nPOST\n${path}\n${ts}\n${hash}`), keys.privateKey)
+      .toString('base64');
+    return page.request.post(path, {
+      headers: {
+        'content-type': 'application/json',
+        'x-homenet-agent': agentId,
+        'x-homenet-ts': ts,
+        'x-homenet-sig': sig,
+      },
+      data: body,
+    });
+  };
+  const report = await signed('/api/v1/agent/report', {
+    ts: new Date().toISOString(),
+    system: { hostname: 'ops-box', os: 'Debian', platform: 'linux', arch: 'arm64', agentVersion: '0.1.0' },
+    controls: { scripts: [{ id: 'hello', label: 'Say hello' }], discovery: true },
+  });
+  expect(report.status()).toBe(200);
+  const nextJob = async () => {
+    const poll = await signed('/api/v1/agent/poll', {});
+    const jobs = (await poll.json()).jobs as Array<{ id: string; params: Record<string, unknown> }>;
+    expect(jobs).toHaveLength(1);
+    return jobs[0]!;
+  };
+
+  // Control is off until an owner turns it on; then only the allowlisted script is offered.
+  await page.goto('/connect/agents');
+  await page.getByTestId('agent-row').filter({ hasText: 'ops-box' }).click();
+  await page.getByRole('tab', { name: 'Actions' }).click();
+  await expect(page.getByTestId('agent-controls')).toContainText('Scripts hello');
+  await expect(page.getByTestId('run-script')).toHaveCount(0);
+  // A controlled checkbox: it flips once the server has saved the change.
+  await page.getByTestId('control-enabled').click();
+  await expect(page.getByTestId('control-enabled')).toBeChecked();
+  await page.getByLabel('Script').selectOption('hello');
+  await page.getByTestId('run-script').click();
+  const action = await nextJob();
+  expect(action.params).toMatchObject({ kind: 'action', action: 'script', target: 'hello' });
+  await signed(`/api/v1/agent/jobs/${action.id}/result`, { ok: true, output: 'hello from ops-box' });
+  await expect(page.getByTestId('action-jobs')).toContainText('hello from ops-box');
+
+  // Discovery: a sweep from this agent; an unknown host lands in the queue and is approved.
+  await page.getByTestId('sweep-cidrs').fill('10.0.20.0/24');
+  await page.getByTestId('start-sweep').click();
+  const sweep = await nextJob();
+  expect(sweep.params).toMatchObject({ kind: 'discovery', cidrs: ['10.0.20.0/24'] });
+  await signed(`/api/v1/agent/jobs/${sweep.id}/result`, {
+    ok: true,
+    hosts: [{ ip: '10.0.20.77', mac: '02:42:ac:11:00:77', hostname: 'kitchen-tablet.local', services: [] }],
+  });
+  await page.goto('/connect/discovery');
+  const found = page.getByTestId('discovered-host').filter({ hasText: '10.0.20.77' });
+  await expect(found).toBeVisible();
+  await found.getByTestId('approve-host').click();
+  await expect(page.getByLabel('Name')).toHaveValue('kitchen-tablet');
+  await page.getByLabel('Type').selectOption('tablet');
+  await page.getByTestId('confirm-approve').click();
+  await expect(found).toHaveCount(0);
+  await page.goto('/inventory/devices');
+  await expect(page.getByRole('link', { name: 'kitchen-tablet' })).toBeVisible();
+
+  // Power-loss playbook: a checklist run, one step ticked off by hand, then cancelled.
+  await page.goto('/operations/power-playbook');
+  await expect(page.getByTestId('playbook-shutdown')).toContainText('pve-01');
+  await page.getByTestId('start-run').click();
+  await expect(page.getByTestId('playbook-run')).toContainText('running');
+  await page.getByTestId('step-done').first().click();
+  await expect(page.getByTestId('run-step').first()).toContainText('done');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByTestId('playbook-run')).toHaveCount(0);
+
+  // The device page's Backups tab.
+  await page.goto('/inventory/devices');
+  await page.getByRole('link', { name: 'sw-core' }).first().click();
+  await page.getByRole('tab', { name: 'Backups' }).click();
+  await expect(page.getByTestId('device-backups')).toContainText('sw-core export');
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});

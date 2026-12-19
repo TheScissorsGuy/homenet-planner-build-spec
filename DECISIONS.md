@@ -1099,3 +1099,117 @@ No question was asked this phase; the assumptions are below.
   `controlEnabled` exists on the agent row and stays false.
 - Scheduled iperf3 runs: tests run on request and their history is kept.
 - 32-bit ARM builds (older Raspberry Pi OS): only arm64 is built.
+
+## Phase 15: Agent: control & ops
+
+The one question this phase: how config backups reach device credentials. **Answer: the agent pulls.** A chosen
+agent on the LAN connects to the device with credentials kept only in its host's `credentials.json`; the server
+stores a credential _reference_ (a name) and the masked config. This keeps §1 ("never store secrets") intact: a
+stolen database or app backup holds no device password, key or token.
+
+### Control
+
+- **Two switches, both required:** the host's own `actions.json` (what the agent may do; reported to the server as
+  names only, never script paths) and "Allow control", which an owner sets per agent. The server refuses a job the
+  reported allowlist doesn't permit, and the agent checks every job again against its file before running it, so a
+  compromised server still can't make it run anything unlisted. There is no arbitrary command.
+- Jobs arrive in server-signed poll replies (Phase 14), so a proxy can't inject actions.
+- Names (services, containers, script ids) must be plain identifiers; `"*"` allows any such name, and shell
+  metacharacters are always refused. Scripts run by absolute path with fixed arguments and a timeout.
+- Reboot and shutdown wait `delaySec` (default 5 s) so the agent can report the result first.
+- Only owners send actions (the playbook acts as an owner). Each action, and each discovery sweep, is an audit entry
+  (`agent_action`) naming who asked, what, and the job.
+
+### Discovery
+
+- On request only, from an agent whose `actions.json` has `"discovery": true`, over private IPv4 ranges no larger
+  than /22 (1022 addresses). It uses ping, one mDNS query and the ARP cache. There's no port scanning: that's what
+  the Phase 12 nmap import is for.
+- Results are merged by MAC (or IP when there's none) and matched against the plan with the Phase 12 discovery
+  importer's rules (MAC, then IP, then name). Known hosts update MAC sightings (feeding the MAC allowlist alerts).
+  Unknown ones go to the approval queue with a proposed name and a type hint from mDNS services.
+- Approving creates the device with its MAC and IP through the normal audited write. "Ignore" is sticky: the host
+  stays ignored on later sweeps until restored.
+
+### Config backups
+
+- **Credentials** live in `credentials.json` next to `actions.json`. The agent refuses the file if group or others
+  can read it, or (when running as root) if root doesn't own it. Each credential is bound to one `host`, and can
+  limit which SSH commands it may run. File pulls need the exact path listed in `actions.json` `files`, and the
+  agent's own folder (with these two files and its key) is always refused.
+- **Where pulls go:** LAN addresses only (private, loopback or link-local). The name is resolved once and that IP is
+  dialled, so DNS rebinding can't redirect a pull. No proxies and no redirects; 60 s and 4 MB at most.
+- **Trust on first use:** the first SSH host key or TLS leaf certificate is pinned (`SHA256:…`). A later mismatch
+  fails the pull until an owner clicks Unpin. Changing a target's host, port or method clears the pin. HTTPS doesn't
+  require a CA-valid certificate (most devices are self-signed); the pin is the check.
+- **Masking happens twice:** on the agent before upload, and again on the server with the same rules (passwords,
+  secrets, keys, PSKs, SNMP communities, tokens, private-key blocks), plus per-target extra patterns. Masking is
+  idempotent, so the two passes agree.
+- **Versions:** the config is normalized (line endings, trailing blanks, per-target "ignore" lines such as
+  timestamps) and hashed. If it's unchanged, only the pull time is recorded. Otherwise it becomes a new version, with
+  at most 200 kept per target. Diffs use Myers' algorithm. Past 2000 edits the diff gives up on the shortest script
+  and shows the block as replaced, which keeps a huge rewrite cheap.
+- **Unexpected changes:** a change while a maintenance window covers the device (or the whole site) is marked
+  _planned_. Any other change after the first version raises a `config-change` alert.
+- Presets (MikroTik, Cisco IOS, OPNsense, pfSense, OpenWrt, EdgeOS, generic SSH/HTTPS/file) fill in the method, port,
+  command or path and the lines to ignore. Vendor APIs that need more than one request belong to integrations
+  (Phase 16).
+
+### Maintenance windows and incidents
+
+- A window covers the whole site, or only chosen devices. A device-scoped window mutes only alerts about those
+  devices, so an alert with no device (WAN down, say) is muted only by a site-wide window.
+- While muted, a condition neither raises a new alert nor resolves an open one, and notifications skip it. When the
+  window ends, the next evaluation raises or resolves as usual.
+- Incident stats cover the last 90 days (plus any still open). Mean time to resolve counts closed incidents only.
+  Incidents have a `journalEntryId` field, but there's no picker for it in the UI yet.
+
+### Power-loss playbook
+
+- **Tiers** follow §11: modem/ONT → firewall/router → switches/APs/PDUs → DNS/DHCP → NAS → hypervisors/servers →
+  the rest. A device that hosts a DNS or DHCP service (directly or in a VM or container) moves up to the DNS/DHCP
+  tier. "Requires" service dependencies, mapped to their host devices, order devices within and across tiers. An
+  owner can override a device's tier or leave it out.
+- **Shutdown is the boot order reversed**, but network gear (tiers 0–2) is left on: it uses little power and keeps
+  the agents reachable until the UPS gives out.
+- **Boot steps:** a device powers on by itself, is woken with Wake-on-LAN by an agent that allows `wol`, or is a
+  manual step. The plan warns about devices with no remote way to power on.
+- **Runs:** a checklist (sends nothing; people tick steps off) or automatic (sends allowlisted shutdown/WoL actions
+  stage by stage). A step whose action the host doesn't allow is marked failed with the reason, and the run moves on.
+  One run at a time per site.
+- **Automation** on UPS readings is **off by default**. When on, it triggers once per outage when the charge or
+  runtime drops below its threshold. Auto-boot follows only an automatic shutdown, `bootDelaySec` after every UPS is
+  back on line.
+
+### Backup coverage (3-2-1)
+
+- The live data counts as one copy, and each plan lists its backup copies (where, what medium, off-site or not).
+  Config backups count as one copy on this server ("Backup server"). The status is `ok` (3+ copies, 2+ media, one
+  off-site, fresh), `partial`, `stale` (newest evidence older than the plan's limit) or `none`.
+- Evidence is the newer of an agent backup watch (Phase 14) and a date entered by hand. A restore untested for 180
+  days is listed as a gap, but on its own doesn't stop a row being `ok`.
+- Devices of types that usually hold data or config (router, firewall, switch, NAS, servers, hypervisors, mini PCs,
+  SBCs, NVRs, IoT hubs) are listed even with no plan, so gaps show up.
+
+### Data placement
+
+- `/api/v1/ops/*` is served from main whatever branch is on screen: these describe the real network.
+- Config targets, backup plans, incidents and maintenance windows are audited entities and are in app backups.
+  Config versions, the discovery queue and playbook runs are not: versions can be pulled again, and the others are
+  history of the live network. Playbook runs aren't branched.
+
+### Seed
+
+- pve-01's host allows shutdown, Wake-on-LAN, two services, a `vzdump-now` script and discovery, and control is on.
+- The core switch has three config versions: the first, a planned change inside a past maintenance window (VLAN 40),
+  and an unplanned one (Winbox opened to the LAN) with its alert. The firewall has one version. Neither target holds
+  a credential.
+- There's an upcoming NAS maintenance window, an incident matching the demo WAN outage and an older one, and three
+  backup plans that leave gaps on purpose (no off-site copy, a stale weekly snapshot, an untested restore). Three
+  unknown hosts are in the discovery queue.
+
+### Deferred
+
+- Scheduled discovery sweeps (they run on request).
+- Wake-on-LAN across subnets (the magic packet is a broadcast from the agent's own LAN; use an agent on that LAN).
+- Linking an incident to a journal entry from the UI.

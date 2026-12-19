@@ -284,7 +284,9 @@ A modular rules engine that runs on save. Results appear on the Overview, inline
 - **Power-loss playbook:** a shutdown order when the UPS gets low (via NUT/agents) and a boot order with dependencies when power returns (modem → firewall → switches → DNS/DHCP → NAS → hypervisors → services). It can run automatically through agent actions if you enable that.
 - **Backup coverage (3-2-1):** which devices and services are backed up, where, when last, and how many copies/off-site. Flags any gaps.
 
-*(Phase 14 ships Live Monitor, WAN/ISP and LAN throughput: iperf3 and traceroute run on request between agents and show on the map; speed tests run on request or every N minutes from an agent, downloading a URL you choose. Throughput "over time" is the test history, not a schedule. Config backups, incidents, maintenance windows, the power-loss playbook and backup coverage are Phase 15. See DECISIONS.md, Phase 14.)*
+*(Phase 14 ships Live Monitor, WAN/ISP and LAN throughput: iperf3 and traceroute run on request between agents and show on the map; speed tests run on request or every N minutes from an agent, downloading a URL you choose. Throughput "over time" is the test history, not a schedule. See DECISIONS.md, Phase 14.)*
+
+*(Phase 15 ships config backups, incidents, maintenance windows, the power-loss playbook and backup coverage. Configs are pulled by an agent on the LAN (SSH, HTTPS or a file on its host) with credentials kept in that host's local credentials file, so the server never holds a device secret. Secrets are masked before storage, and versions are kept per distinct config (200 at most) with line diffs. A change inside a maintenance window covering the device is marked planned; any other change raises an alert. Maintenance windows cover the whole site or chosen devices. Incidents are linked to devices and optionally to a journal entry. The playbook runs as a checklist or automatically through agent actions; automatic runs on UPS thresholds are off by default. Backup coverage counts the live data as one copy, and the config backups on this server as one copy on another medium. See DECISIONS.md, Phase 15.)*
 
 ---
 
@@ -355,6 +357,8 @@ A modular rules engine that runs on save. Results appear on the Overview, inline
 - **Alerts** go to in-app notifications and optionally ntfy, Gotify, webhooks or SMTP
 
 *(Phase 14 ships build, pairing, the connection, monitoring, auto-fill, retention, Prometheus and alerts. The identity is an Ed25519 key per agent: every request is signed, and replies that carry jobs are signed by the server. The connection is HTTPS polling (every 5 s), not a WebSocket. Discovery is passive for now (ARP cache → MAC sightings, and opt-in pings of known devices); active ARP/ping/mDNS scans with an approval queue, and Control actions, come later. See agent/README.md and DECISIONS.md, Phase 14.)*
+
+*(Phase 15 ships Discovery and Control. Discovery sweeps run on request, from an agent whose host allows them, over private IPv4 ranges of /22 or smaller (ping, one mDNS query, the ARP cache). Known hosts update last-seen and MAC sightings; unknown ones go to an approval queue. Control needs both the host's local `actions.json` and "Allow control" set by an owner on the agent. The server queues a job only if the host's reported allowlist permits it, and the agent checks the job again against its own file before running it. Jobs reach the agent in server-signed replies. Script paths stay on the host; the server sees only ids and labels. See agent/README.md and DECISIONS.md, Phase 15.)*
 
 ## 16. Extensions (plugin system)
 - **Package:** `manifest.json` (id, version, minimum app version, permissions, entry points, settings JSON schema) plus frontend and/or backend bundles

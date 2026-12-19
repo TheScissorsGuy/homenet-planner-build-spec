@@ -306,7 +306,7 @@ function StartRun({ siteId, view }: { siteId: string; view: PlaybookView }) {
       </Select>
       <Select
         aria-label="Run mode"
-        className="h-8 w-44 text-xs"
+        className="h-8 w-56 text-xs"
         value={mode}
         onChange={(e) => setMode(e.target.value as typeof mode)}
       >

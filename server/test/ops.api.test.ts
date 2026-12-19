@@ -60,6 +60,8 @@ describe('Operations API', () => {
     db = memDb();
     seedDemo(db);
     for (const t of OPS_TABLES) db.delete(t).run();
+    // The demo's unplanned config change raised an alert; these tests count their own.
+    db.delete(s.alerts).where(eq(s.alerts.source, 'config-change')).run();
     ({ app } = await testApp({ authDisabled: true }, db));
     await app.ready();
     siteId = db.select().from(s.sites).get()!.id;

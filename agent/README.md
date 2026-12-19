@@ -113,7 +113,7 @@ Nothing here works until **two** switches are both on:
    `%ProgramData%\HomeNet\` on Windows) lists exactly what this host may do.
 2. **On the server:** an Owner turns on "Allow control" for the agent in Connect → Agents.
 
-The server can only *ask* for something. The agent checks every job against `actions.json` again
+The server can only _ask_ for something. The agent checks every job against `actions.json` again
 before it runs. A compromised server therefore can't make the agent do anything you haven't
 listed, and it can never run an arbitrary command.
 
@@ -125,7 +125,12 @@ listed, and it can never run an arbitrary command.
   "services": ["pihole-FTL", "nginx"],
   "containers": ["homeassistant"],
   "scripts": {
-    "flush-dns": { "label": "Flush DNS cache", "path": "/usr/local/bin/flush-dns.sh", "args": [], "timeoutSec": 30 }
+    "flush-dns": {
+      "label": "Flush DNS cache",
+      "path": "/usr/local/bin/flush-dns.sh",
+      "args": [],
+      "timeoutSec": 30
+    }
   },
   "discovery": true,
   "files": ["/etc/pihole/pihole.toml"]
@@ -142,13 +147,18 @@ listed, and it can never run an arbitrary command.
 ### Credentials for config backups
 
 Config backups use the **agent-pulls** model. The server stores no passwords, keys or tokens.
-It stores only a *credential reference*, which is a name. That name points into
+It stores only a _credential reference_, which is a name. That name points into
 `credentials.json`, which sits next to `actions.json` on the agent host:
 
 ```json
 {
-  "core-switch": { "host": "10.0.10.2", "username": "backup", "privateKeyFile": "/etc/homenet-agent/backup_ed25519", "commands": ["/export"] },
-  "opnsense":    { "host": "10.0.10.1", "token": "…" }
+  "core-switch": {
+    "host": "10.0.10.2",
+    "username": "backup",
+    "privateKeyFile": "/etc/homenet-agent/backup_ed25519",
+    "commands": ["/export"]
+  },
+  "opnsense": { "host": "10.0.10.1", "token": "…" }
 }
 ```
 

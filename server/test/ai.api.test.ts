@@ -143,6 +143,25 @@ describe('MCP server and AI assistant', () => {
     expect(bad.content[0].text).toMatch(/No device/);
   });
 
+  it('looks device names up in the given site when two sites share a name', async () => {
+    const other = (await call('POST', '/sites', { cookie: owner, payload: { name: 'Cabin' } })).json();
+    const twin = (
+      await call('POST', '/devices', {
+        cookie: owner,
+        payload: { siteId: other.id, name: 'nas-01', type: 'nas' },
+      })
+    ).json();
+    const ask = async (args: Record<string, unknown>) =>
+      (await rpc('tools/call', { name: 'blast_radius', arguments: { device: 'nas-01', ...args } })).json()
+        .result;
+    expect((await ask({})).content[0].text).toMatch(/Several devices are named "nas-01"/);
+    const here = await ask({ siteId });
+    expect(here.isError).toBe(false);
+    expect(here.structuredContent.citations[0].id).not.toBe(twin.id);
+    expect((await ask({ siteId: other.id })).structuredContent.citations[0].id).toBe(twin.id);
+    await call('DELETE', `/devices/${twin.id}`, { cookie: owner });
+  });
+
   it('proposes changes on a new branch only, resolving refs; main is untouched', async () => {
     const before = db.select().from(s.devices).all().length;
     const r = (

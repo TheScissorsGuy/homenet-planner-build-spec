@@ -639,7 +639,7 @@ export const PLAN_TOOLS = {
   },
   get_device: {
     description: 'One device in full: ports and what they connect to, IPs, services it hosts, power, notes.',
-    input: z.object({ device: z.string().min(1).describe('Device id or exact name') }),
+    input: z.object({ device: z.string().min(1).describe('Device id or exact name'), ...zSite }),
     write: false,
   },
   network_summary: {
@@ -661,7 +661,7 @@ export const PLAN_TOOLS = {
   blast_radius: {
     description:
       'What breaks if a device fails: devices behind it (cables, power, hubs), services and dependants, and Home Assistant automations.',
-    input: z.object({ device: z.string().min(1).describe('Device id or name') }),
+    input: z.object({ device: z.string().min(1).describe('Device id or name'), ...zSite }),
     write: false,
   },
   lint_issues: {

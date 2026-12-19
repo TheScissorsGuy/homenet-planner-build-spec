@@ -102,13 +102,13 @@ export class PlanTools {
           a as { type?: string; vlan?: string; status?: string; limit?: number; siteId?: string },
         );
       case 'get_device':
-        return this.getDevice(a.device as string);
+        return this.getDevice(a.device as string, a.siteId as string | undefined);
       case 'network_summary':
         return this.networkSummary(a.siteId as string | undefined);
       case 'access_paths':
         return this.accessPaths(a as { device?: string; internet?: boolean; siteId?: string });
       case 'blast_radius':
-        return this.blast(a.device as string);
+        return this.blast(a.device as string, a.siteId as string | undefined);
       case 'lint_issues':
         return this.lintIssues(a.severity as string | undefined, a.siteId as string | undefined);
       case 'search_catalog':
@@ -139,14 +139,18 @@ export class PlanTools {
     return { type, id: String(row.id), name: def.label(row), url: def.url?.(row) ?? null };
   }
 
-  /** A device by id or by exact name (case-insensitive), in any site. */
-  private device(ref: string): typeof s.devices.$inferSelect {
+  /**
+   * A device by id or by exact name (case-insensitive). Names are looked up in `siteId` when given
+   * (the assistant always gives the site it's on, and two sites may both have a "nas-01"), else in any site.
+   */
+  private device(ref: string, siteId?: string): typeof s.devices.$inferSelect {
     const byId = this.db.select().from(s.devices).where(eq(s.devices.id, ref)).get();
     if (byId) return byId;
+    const byName = sql`lower(${s.devices.name}) = ${lower(ref)}`;
     const named = this.db
       .select()
       .from(s.devices)
-      .where(sql`lower(${s.devices.name}) = ${lower(ref)}`)
+      .where(siteId ? and(byName, eq(s.devices.siteId, siteId)) : byName)
       .all();
     if (named.length === 1) return named[0]!;
     if (named.length > 1)
@@ -220,8 +224,8 @@ export class PlanTools {
     } satisfies ToolResult;
   }
 
-  private getDevice(ref: string): ToolResult {
-    const d = this.device(ref);
+  private getDevice(ref: string, siteId?: string): ToolResult {
+    const d = this.device(ref, siteId);
     const snap = loadSnapshot(this.db, d.siteId);
     const dev = snap.device.get(d.id)!;
     const services = snap.services.filter((x) => x.hostDeviceId === d.id);
@@ -292,7 +296,7 @@ export class PlanTools {
 
   private accessPaths(a: { device?: string; internet?: boolean; siteId?: string }): ToolResult {
     if (a.device) {
-      const d = this.device(a.device);
+      const d = this.device(a.device, a.siteId);
       const snap = loadSnapshot(this.db, d.siteId);
       const acc = effectiveAccess(snap, d.id);
       if (!acc) throw new ToolError(`No access data for ${d.name}`);
@@ -319,8 +323,8 @@ export class PlanTools {
     throw new ToolError('Give "device" (a device id or name) or "internet": true');
   }
 
-  private blast(ref: string): ToolResult {
-    const d = this.device(ref);
+  private blast(ref: string, siteId?: string): ToolResult {
+    const d = this.device(ref, siteId);
     const r = deviceBlastRadius(this.db, this.app.integrations, d.siteId, d.id);
     const ids = [d.id, ...r.devices.map((x) => x.id)];
     const devs = this.db.select().from(s.devices).where(inArray(s.devices.id, ids)).all();

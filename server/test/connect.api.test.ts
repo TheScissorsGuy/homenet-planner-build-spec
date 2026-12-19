@@ -187,7 +187,7 @@ describe('API tokens, share links, webhooks and status pages', () => {
     const hookId = created.json().id;
     const { secret } = (await call('GET', `/webhooks/${hookId}/secret`, { cookie: owner })).json();
     expect(secret).toMatch(/^[0-9a-f]{64}$/);
-    expect(JSON.stringify(db.select().from(s.webhooks).get())).not.toContain(secret);
+    expect(JSON.stringify(db.select().from(s.webhooks).all())).not.toContain(secret);
 
     // The first attempt fails; the retry succeeds.
     rx.codes.push(500);
@@ -228,7 +228,8 @@ describe('API tokens, share links, webhooks and status pages', () => {
   });
 
   it('gives up after the last retry', async () => {
-    const hookId = db.select().from(s.webhooks).get()!.id;
+    const nodeRed = () => db.select().from(s.webhooks).where(eq(s.webhooks.name, 'Node-RED')).get()!;
+    const hookId = nodeRed().id;
     rx.codes.push(503, 503, 503, 503);
     await call('POST', '/devices', { cookie: owner, payload: { siteId, name: 'doomed', type: 'other' } });
     let t = Date.now();
@@ -238,7 +239,7 @@ describe('API tokens, share links, webhooks and status pages', () => {
     }
     const d = app.webhooks.deliveries(hookId)[0]!;
     expect(d).toMatchObject({ status: 'failed', attempts: 4, responseCode: 503 });
-    expect(db.select().from(s.webhooks).get()!.lastStatus).toBe('failed');
+    expect(nodeRed().lastStatus).toBe('failed');
     expect((await call('POST', `/webhooks/${hookId}/retry`, { cookie: owner })).json().queued).toBe(1);
   });
 

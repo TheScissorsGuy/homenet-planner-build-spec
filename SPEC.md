@@ -267,6 +267,7 @@ A modular rules engine that runs on save. Results appear on the Overview, inline
 
 ### 10.5 Closet / mobile mode
 - Big touch targets, a QR scanner (camera) to jump to a device, quick status and edits, and port lookup. For use on a tablet or phone at the rack.
+- *(Phase 17: Inventory › Closet. The scanner uses the browser's `BarcodeDetector` and reads the asset labels Docs prints (device page URLs or ids); where the browser lacks it, the big search box does the same job. Quick edits are status and notes. See DECISIONS.md.)*
 
 ### 10.6 Print presets
 - Letter/A4, A3, poster and a "tape-to-the-rack" size, with title blocks, legend, date and revision. Applies to every diagram, rack view, floor plan and report.
@@ -333,6 +334,7 @@ A modular rules engine that runs on save. Results appear on the Overview, inline
 - Connects to a **local LLM endpoint** (Ollama or any OpenAI-compatible URL on your LAN). No cloud by default.
 - Chat about the plan: "Which IoT devices can reach the internet?", "What breaks if the NAS dies?", "Plan a camera VLAN and give me a parts list."
 - Answers cite the objects they used. Proposed changes land on a plan branch for you to review.
+- *(Phase 17 ships 13.5 and 13.6. Tokens have read/write/admin/mcp scopes, never act above their user's role, and can't manage tokens. Webhooks go to LAN URLs only (or `ALLOW_OUTBOUND_HOSTS`), are HMAC-signed and retried three times; `backup.finished` and `branch.merged` were added to the events. MCP is `POST /mcp` (Streamable HTTP, JSON responses) with nine tools; `propose_changes` replays each change through the REST API on a new branch, so writes never reach main. The assistant uses the same tools through the OpenAI tools API; for models without tool support it falls back to a packed plan summary and can answer but not propose changes. An endpoint API key, if needed, is read from an environment variable the owner names. See DECISIONS.md, Phase 17.)*
 
 ---
 
@@ -344,6 +346,7 @@ A modular rules engine that runs on save. Results appear on the Overview, inline
 - **Display:** theme, units, energy $/kWh, currency
 - **Kiosk mode:** a read-only status dashboard for a wall display or e-ink panel
 - **Family status page:** one simple page that says "Internet OK / ISP down / Wi-Fi issue / your device," on a shareable LAN URL
+- *(Phase 17: share links cover the whole site or one view (network map, racks, floor plan, devices, IP plan) and may call only that view's read endpoints; a third scope opens the kiosk. Kiosk is `/kiosk` with a kiosk share link, `&eink=1` for e-ink panels. The family page is `/status`, off by default, open to the LAN without a login once on, and finds "your device" by the visitor's IP. App backups are ZIPs (online SQLite backup, uploads, manifest) to `DATA_DIR/backups` or a mounted folder, daily or weekly, keeping the newest N; the restore test unzips into a scratch folder, checks integrity, migrates the copy and compares row counts, never touching the live database. Restoring for real is stop, replace, start (README). See DECISIONS.md, Phase 17.)*
 
 ---
 

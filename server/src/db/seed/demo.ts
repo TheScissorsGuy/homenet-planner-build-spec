@@ -27,6 +27,7 @@ import { seedDemoHistory } from './history.js';
 import { seedDemoAgents } from './agents.js';
 import { seedDemoOps } from './ops.js';
 import { seedDemoIntegrations } from './integrations.js';
+import { seedDemoConnect } from './connect.js';
 import * as s from '../schema/index.js';
 
 const SEED_ACTOR = { id: null, name: 'Seed data', role: 'owner' as const };
@@ -870,6 +871,7 @@ export function seedDemo(db: Db): void {
   seedDemoAgents(db);
   seedDemoOps(db);
   seedDemoIntegrations(db);
+  seedDemoConnect(db);
 }
 
 /**

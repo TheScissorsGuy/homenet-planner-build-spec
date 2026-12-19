@@ -1301,3 +1301,113 @@ holding their secrets? **Answer: a LAN agent fetches** (with paste/upload as the
 - Thread and Z-Wave neighbour maps.
 - Writing back to integrated systems (pushing firewall rules, creating Kuma monitors).
 - Fetching extension-contributed kinds through an agent.
+
+## Phase 17: AI, API & polish
+
+### Phase question
+
+- **Assistant: tool calling with a fallback** (the user's answer). The assistant calls the same plan tools as MCP
+  through the OpenAI `tools` API and cites what they returned. When a model rejects tools (in **auto** mode) the
+  server packs a plan summary into the prompt instead; that answer can't propose changes. **tools** and **context**
+  force one path.
+
+### API tokens
+
+- Tokens are `hnp_` + 32 random bytes (base64url), shown once; only the SHA-256 and the first characters are stored.
+  SHA-256 rather than argon2 because a token is high-entropy and is checked on every request.
+- Scopes map to roles (read → Viewer, write → Editor, admin → Owner); a token acts with the highest role its scopes
+  grant, **capped at its user's current role**. `mcp` grants no REST role, only `/mcp`.
+- An API token can't list, create or revoke tokens, so a leaked token can't mint a longer-lived one.
+- With `AUTH_DISABLED=true` bearer headers are ignored (everyone is already Owner).
+
+### Webhooks
+
+- Destinations must be LAN hosts or in `ALLOW_OUTBOUND_HOSTS`, the same net guard as everything else; credentials in
+  the URL are refused. Redirects aren't followed (a LAN URL can't bounce to the internet).
+- **No stored secret:** each webhook's signing key is `HMAC(app.secret, "webhook:" + id)`, derived on use from the
+  key file in `DATA_DIR`. The owner can copy it; rotating `app.secret` rotates every key.
+- Signature: `sha256=` + hex HMAC-SHA256 of `"<unix ts>.<body>"`, with the timestamp in its own header so receivers
+  can reject replays.
+- Events come off the change bus **after** `mutate()` commits, matched to an event by the audit row, and every
+  matching webhook gets a row in `webhook_deliveries`; a rolled-back write never sends one. Main only: branch edits
+  don't fire webhooks, `branch.merged` does. Retries at 10 s, 60 s and 5 min, then `failed`; the last 200 deliveries
+  per webhook are kept. `backup.finished` and `branch.merged` were added to the spec's event list.
+
+### Share links, kiosk and family page
+
+- A share link is a token in the URL (`?share=`). The app moves it to `sessionStorage` and strips it from the address
+  bar, then sends it as `x-homenet-share`. The server allows only GETs on the shared view's allowlist (each view
+  names the endpoints it reads), on the link's site, before expiry and while not revoked. Everything else is 403, so
+  a guest can't widen a view by calling the API directly. Branches and the timeline are off in share mode.
+- The share shell asks for nothing a share can't read (the site comes from `/share/me`, not `/sites`); the e2e test
+  fails on any refused call other than its own deliberate probe.
+- A third scope, **kiosk**, opens `/kiosk` only. `&eink=1` switches to a white, greyscale, high-contrast stylesheet with
+  no animation, transitions or shadows, for e-ink panels that refresh slowly.
+- The **family page** (`/status`) is off by default; when on, it answers without a login, for one site, in plain words.
+  "Your device" is matched by the request's IP against the plan's IP assignments. Known limit: the server trusts
+  `X-Forwarded-For` (set in Phase 1 for reverse proxies), so someone on the LAN can ask about another device's
+  status by spoofing the header. The page shows only a name and up/down, so this was accepted.
+
+### MCP and plan tools
+
+- `POST /mcp` implements MCP's Streamable HTTP transport with JSON responses only (no SSE stream, no sessions):
+  `initialize`, `ping`, `tools/list`, `tools/call`, notifications. GET/DELETE return 405. Protocol versions
+  2025-06-18, 2025-03-26 and 2024-11-05 are accepted.
+- Nine tools (search, list/get device, network summary, access paths, blast radius, lint issues, catalog search,
+  propose changes). Read tools return compact JSON plus a `citations` list of `{type, id, label, url}`.
+- **`propose_changes` replays through REST.** It creates a branch, then sends each change to the normal route
+  (`/api/v1/devices`, `/vlans`, …) with `app.inject` on that branch, so validation, audit, lint and branch routing are
+  the same as a person's edit. Later changes can refer to earlier ones with `"$ref:<name>"` (whole-string values
+  only, so text that happens to contain `$ref:` is left alone). Any refusal drops the whole branch and reports which
+  change failed and why. Injected requests carry a one-time random grant bound to that branch; the auth hook refuses
+  it on any other branch, path outside `/api/v1`, or main-only route.
+- Proposals need Editor or Owner. An MCP token uses its **account's** role for this check (an mcp-only token has no
+  REST role of its own), so a Viewer's token can read but not propose.
+
+### AI assistant
+
+- The endpoint must be a LAN host (or in `ALLOW_OUTBOUND_HOSTS`); it's checked on save and by the net guard at call
+  time. Settings are off by default; the seed fills in an example Ollama URL but leaves it disabled.
+- An API key, if the endpoint needs one, is read from an environment variable whose **name** is stored, never the key.
+- The tool loop stops at `maxToolCalls` (default 8); tool results are truncated to 16 kB; tool errors go back to the
+  model as results so it can recover. `siteId` is injected by the server, so a model can't read another site.
+- Citations shown are the ones the model names in its answer; if it names none, every object the tools returned.
+
+### App backups
+
+- One ZIP per backup: `homenet.db` (SQLite online backup API, consistent while running), `uploads/` (optional) and
+  `manifest.json` (app version, time, rows per table). Filenames include a short id, so two backups in one second
+  don't collide.
+- The scheduler checks every 5 minutes and runs after the chosen hour, daily or weekly; retention keeps the newest N
+  successful backups and never deletes one that's running. The folder defaults to `DATA_DIR/backups`; a NAS share is
+  mounted into the container and named here, rather than the app mounting SMB/NFS itself (no credentials stored).
+- **Restore test:** unzip to a temp folder (every CRC checked, paths that would escape refused), `PRAGMA
+integrity_check`, run the migrations on the copy, compare row counts with the manifest. It never opens the live DB.
+- **Real restores are offline** (stop, replace, start; README). Swapping the database under a running server would
+  break open connections, branch DBs and the WS hub, and an in-app restore button would be a one-click way to lose
+  data. Site-level JSON restore (Phase 12) remains the in-app path.
+
+### Closet mode
+
+- Inventory › Closet. The QR scanner uses the browser's built-in `BarcodeDetector` (no bundled decoder); asset labels
+  hold the device page URL, and `deviceIdFromQr` also accepts a bare id. Browsers without it (Firefox, desktop
+  Safari) fall back to search. Camera access needs HTTPS or `localhost`, so on a LAN IP it works only behind TLS.
+- Quick edits are limited to status and notes; anything bigger opens the device page.
+
+### Implementation notes
+
+- Chromium's `scrollIntoView` now returns a Promise. An arrow-function effect that returned it made React treat the
+  Promise as a cleanup and crash on unmount; effects that call it use a block body.
+- `Field` doesn't link its label to the input, so every input on the new pages has an `aria-label`.
+
+### Seed
+
+- A disabled "Home Assistant" webhook on the LAN for device, alert and backup events; assistant settings pointing at
+  `http://ollama.lan:11434/v1` (disabled); the family page's contact line (page off). No tokens or share links: those
+  are secrets the owner creates and copies once.
+
+### Deferred
+
+- SSE streaming for MCP and the chat; MCP resources and prompts.
+- Per-view share links for Wi-Fi and Docs.
+- Mounting SMB/NFS from inside the app; encrypted backups.

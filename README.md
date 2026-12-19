@@ -3,7 +3,7 @@
 A self-hosted, local-first app to **design, build, document, secure and run** a home network.
 Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no outbound calls at runtime.
 
-> **Status: Phase 16 (Integrations) of 17.** Working today: app shell with every workspace, global search, sites, floors,
+> **Status: all 17 phases built.** Working today: app shell with every workspace, global search, sites, floors,
 > rooms and racks, devices (wizard, ports and cabling, clone, move with impact preview, decommission), services
 > (nested host tree, dependencies, exposure), audit log and history, and local accounts with roles. Phase 2 adds IPAM
 > (subnets, address grids, DHCP pools, next free IP, calculator, carving planner, IPv6 readiness), VLANs with a starter
@@ -94,7 +94,15 @@ Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no ou
 > needs is ticked with it). Firewall configs show drift against the policy matrix; Uptime Kuma monitors attach to the
 > devices they watch and flag critical devices nothing watches. Device pages gain a Live
 > data tab (battery, mesh neighbours, DNS stats, UPS, monitors, automations, port counters), the map gains a blast
-> radius overlay that counts Home Assistant automations, and NUT readings feed the power-loss playbook. Later pages are stubs that say which phase brings them. See [SPEC.md](SPEC.md) §17 for the roadmap and
+> radius overlay that counts Home Assistant automations, and NUT readings feed the power-loss playbook. Phase 17 adds
+> the API and AI layer and the finishing touches: API tokens scoped by permission, signed webhooks on plan, alert and
+> backup events, an MCP server that exposes the plan as tools, and a local AI assistant (Ollama or any
+> OpenAI-compatible LAN endpoint) whose answers cite the objects they used and whose proposed changes land on a plan
+> branch for review. Read-only share links (whole site or one view, with expiry), a kiosk page for a wall display or
+> e-ink panel, a family status page on the LAN ("is the internet down?"), scheduled app backups to a folder or NAS
+> share with retention and a restore-test button, and closet mode (big touch targets, QR label scanner, quick status
+> and notes, port lookup). See [Connect, sharing and backups](#connect-sharing-and-backups) below,
+> [SPEC.md](SPEC.md) §17 for the roadmap and
 > [DECISIONS.md](DECISIONS.md) for why things are the way they are.
 
 ## Run it
@@ -125,6 +133,9 @@ All config is environment variables, set in `docker-compose.yml` or a `.env` fil
 | `EXTENSIONS_DEV_DIR`     | _(empty)_          | A folder of extensions under development: offered on Connect › Extensions and hot-reloaded.    |
 | `EXTENSIONS_BUNDLED_DIR` | `<app>/extensions` | The examples offered (not installed) on Connect › Extensions. Empty offers none.               |
 | `AGENT_DIR`              | `<app>/agent`      | Where the agent binaries (`dist/`) and install scripts (`scripts/`) are served from.           |
+
+The AI assistant's API key, if its endpoint needs one, is also an environment variable: you type the variable's
+**name** on Connect › AI Assistant, never the key. App backups go to `DATA_DIR/backups` unless you set a folder.
 
 ### Accounts and roles
 
@@ -157,8 +168,112 @@ Device credentials are **never stored**. A device has only a _credential referen
   controller itself. A LAN agent runs only each kind's fixed read-only requests, with a credential from its own
   `credentials.json`, pins the TLS certificate or SSH key on first use, and masks secrets before upload. The server
   masks again and keeps only the parsed result. An integration with no agent is paste-only.
+- **API, webhooks and the assistant.** Webhooks and the assistant's endpoint must be LAN hosts (or in
+  `ALLOW_OUTBOUND_HOSTS`); the assistant is off until an owner points it at a model and turns it on, and the demo
+  webhook is seeded disabled. Tokens and share links are shown once and stored only as SHA-256 hashes; webhook signing
+  keys are derived from `DATA_DIR/app.secret`, not stored. The family status page is off by default.
 - Extensions can't reach the network either. One that asks for the `network` permission (shown as high risk when you
   install it) may fetch only from the hosts of the addresses you type into its settings, through the server.
+
+## Connect, sharing and backups
+
+### API tokens
+
+Connect › API & Webhooks makes tokens (`hnp_…`, shown once) with scopes **read** (Viewer), **write** (Editor),
+**admin** (Owner) and **mcp**. A token never acts above its user's own role, can't make more tokens, and expires
+after 90 days unless you choose otherwise. Send it as `Authorization: Bearer hnp_…`; the OpenAPI docs are at
+`/api/docs`. With `AUTH_DISABLED=true` tokens aren't needed and bearer headers are ignored.
+
+```bash
+curl -H "Authorization: Bearer $HOMENET_TOKEN" http://homenet.lan:8080/api/v1/devices
+```
+
+### Webhooks
+
+A webhook POSTs JSON to a LAN URL on the events you tick (`device.created`, `device.updated`, `device.deleted`,
+`alert.raised`, `alert.resolved`, `lint.changed`, `project.status`, `branch.merged`, `backup.finished`). Failures
+retry after 10 s, 1 min and 5 min; the page shows recent deliveries with a retry and a test button. Each request
+carries `x-homenet-event`, `x-homenet-delivery`, `x-homenet-timestamp` and
+`x-homenet-signature: sha256=<hex HMAC-SHA256 of "<timestamp>.<body>">`, keyed with the webhook's secret (Copy
+secret). To check it:
+
+```js
+const want = 'sha256=' + crypto.createHmac('sha256', secret).update(`${ts}.${rawBody}`).digest('hex');
+const ok = crypto.timingSafeEqual(Buffer.from(want), Buffer.from(req.headers['x-homenet-signature']));
+// also reject timestamps more than a few minutes old
+```
+
+### MCP server
+
+`POST /mcp` speaks MCP over Streamable HTTP (JSON responses) with a token that has the **mcp** scope. Tools:
+`search_plan`, `list_devices`, `get_device`, `network_summary`, `access_paths`, `blast_radius`, `lint_issues`,
+`search_catalog` and `propose_changes`. Every result lists the objects it used. `propose_changes` needs an
+Editor or Owner account and **only ever writes to a new plan branch**; review and merge it on Build › Branches. A
+client config:
+
+```json
+{
+  "mcpServers": {
+    "homenet": {
+      "type": "http",
+      "url": "http://homenet.lan:8080/mcp",
+      "headers": { "Authorization": "Bearer hnp_…" }
+    }
+  }
+}
+```
+
+### AI assistant
+
+Connect › AI Assistant talks to a model on your LAN: [Ollama](https://ollama.com) (`http://ollama.lan:11434/v1`) or
+any OpenAI-compatible server (LM Studio, llama.cpp, vLLM). Nothing is sent anywhere else, and it's off until an owner
+enables it. Models with tool calling use the same tools as MCP: answers link the devices, VLANs and pages they cite,
+and a request such as "Plan a camera VLAN and give me a parts list" becomes a branch with a **Review branch**
+button. In **auto** mode a model without tool support gets a packed summary of the plan instead; it can answer but
+not propose changes. Try "Which IoT devices can reach the internet?" or "What breaks if the NAS dies?".
+
+### Share links, kiosk and family page
+
+- **Share links** (Settings › Users & Sharing): a read-only link to the whole site or one view (network map, racks, floor
+  plan, devices or IP plan), with an expiry, revocable at any time. Visitors see a read-only shell and can call only the
+  read endpoints that view needs.
+- **Kiosk** (Settings › Kiosk & Family): a kiosk link opens `/kiosk`, a full-screen dashboard for a wall display
+  (internet, Wi-Fi, health score, devices online/offline, alerts, UPS) that refreshes itself. Add `&eink=1` for a high-contrast,
+  no-animation layout for e-ink panels.
+- **Family page**: when turned on, `http://homenet.lan:8080/status` answers anyone on the LAN without a login, in plain
+  words: is the internet up, is Wi-Fi OK, is _my_ device OK (matched by the visitor's IP), and who to ask.
+
+### App backups
+
+Settings › App Backup makes a ZIP of the database (an online SQLite backup), the uploads and a manifest, daily or
+weekly at an hour you pick, keeping the newest N. Set the folder to a NAS share mounted into the container (e.g.
+`- /mnt/nas/homenet-backups:/backups` in `docker-compose.yml`, folder `/backups`). **Restore test** unzips a backup
+into a scratch folder, checks every CRC, runs `PRAGMA integrity_check`, applies migrations to the copy and compares
+row counts with the manifest; it never touches the live database (it can run after every backup). To restore for
+real, stop, replace, start. Download the ZIP (or take it from the backup folder), unzip it on the host into
+`./restore`, then:
+
+```bash
+docker compose stop homenet
+```
+
+```bash
+docker compose run --rm --no-deps -v "$PWD/restore:/restore:ro" --entrypoint sh homenet \
+  -c 'rm -rf /data/homenet.db /data/homenet.db-wal /data/homenet.db-shm /data/uploads && cp -r /restore/. /data/ && rm /data/manifest.json'
+```
+
+```bash
+docker compose start homenet
+```
+
+Migrations bring an older backup up to date on start. (Site-level JSON export/import lives on Import / Export.)
+
+### Closet mode
+
+Toggle closet mode in the top bar, or open Inventory › Closet on a phone. It has big touch targets, a QR scanner
+for the asset labels printed from Docs (uses the browser's `BarcodeDetector`; on browsers without it, type the
+name), quick status changes and notes, and a port lookup (pick the device, type a port name or number → what's on that port and where the
+cable goes).
 
 ## Develop
 
@@ -271,6 +386,15 @@ difference. Accounts, settings, alerts, templates and the branch list itself alw
   with the plan into proposals and drift, applies approved proposals through `mutate()` on main, and serves device
   facts, automations and UPS readings. Its routes are in `modules/integrations.ts` (`/api/v1/integrations/*`, plus
   `/api/v1/devices/:id/blast-radius`).
+- `core/access-tokens.ts`, `core/webhooks.ts`, `core/status.ts` (Phase 17): API tokens (hashed, scoped), the
+  webhook queue with signing and retries, and the kiosk and family status. Share links are checked in `app.ts` against
+  each view's read allowlist. Routes: `modules/connect.ts`. `core/appbackup.ts` is scheduled app backups, retention,
+  download and the restore test.
+- `core/plantools.ts` (Phase 17): the plan tools shared by MCP and the assistant. `propose_changes` creates a branch
+  and replays each change through the REST API on that branch with a one-time, branch-bound internal grant, so the
+  usual validation, audit and lint apply; any refusal drops the branch. `core/assistant.ts` is the OpenAI-compatible
+  chat loop with tool calls, the packed-context fallback and citations; `modules/ai.ts` serves `/mcp` (JSON-RPC) and
+  `/api/v1/assistant/*`.
 - `core/ws.ts`: the authenticated WebSocket hub.
 - `core/snapshot.ts`: loads one site into indexed in-memory maps (devices, ports, links, VLANs, subnets, IPs, …).
   Lint rules, access analysis and faceplates read this instead of issuing their own queries.

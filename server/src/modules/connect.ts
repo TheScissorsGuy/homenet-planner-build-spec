@@ -2,6 +2,8 @@
  * Phase 17 routes: API tokens, webhooks, read-only share links, the kiosk board, the family status
  * page and its settings. All on main.
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import { desc, eq } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -11,6 +13,7 @@ import {
   hasRole,
   toPatch,
   zApiTokenCreate,
+  zAppBackupSettings,
   zIdParams,
   zShareLinkCreate,
   zStatusPageSettings,
@@ -289,4 +292,47 @@ export async function connectRoutes(app: FastifyInstance) {
       at: new Date().toISOString(),
     };
   });
+
+  // ---- App backups (§14): owner only; files hold the whole database ----
+  const ownerOnly = { role: 'owner' as const };
+  const backups = app.appBackups;
+  r.get('/app-backups/settings', { config: ownerOnly, schema: { tags: ['App backup'] } }, async () => ({
+    ...backups.settings(),
+    effectiveDir: backups.dir(),
+  }));
+  r.put(
+    '/app-backups/settings',
+    { config: ownerOnly, schema: { tags: ['App backup'], body: toPatch(zAppBackupSettings) } },
+    async (req) => ({ ...backups.putSettings(req.body), effectiveDir: backups.dir() }),
+  );
+  r.get('/app-backups', { config: ownerOnly, schema: { tags: ['App backup'] } }, async () => backups.list());
+  r.post('/app-backups', { config: ownerOnly, schema: { tags: ['App backup'] } }, async (_req, reply) =>
+    reply.code(201).send(await backups.run('manual')),
+  );
+  r.post(
+    '/app-backups/:id/test',
+    { config: ownerOnly, schema: { tags: ['App backup'], params: zIdParams } },
+    async (req) => backups.test(req.params.id),
+  );
+  r.get(
+    '/app-backups/:id/download',
+    { config: ownerOnly, schema: { tags: ['App backup'], params: zIdParams } },
+    async (req, reply) => {
+      const b = backups.row(req.params.id);
+      if (b.status !== 'ok' || !b.file || !fs.existsSync(b.file))
+        throw notFound('backup file', req.params.id);
+      return reply
+        .header('content-type', 'application/zip')
+        .header('content-disposition', `attachment; filename="${path.basename(b.file)}"`)
+        .send(fs.createReadStream(b.file));
+    },
+  );
+  r.delete(
+    '/app-backups/:id',
+    { config: ownerOnly, schema: { tags: ['App backup'], params: zIdParams } },
+    async (req, reply) => {
+      backups.remove(req.params.id);
+      return reply.code(204).send();
+    },
+  );
 }

@@ -75,6 +75,7 @@ import { opsRoutes } from './modules/ops.js';
 import { integrationRoutes } from './modules/integrations.js';
 import { connectRoutes } from './modules/connect.js';
 import { WebhookService } from './core/webhooks.js';
+import { AppBackupService } from './core/appbackup.js';
 
 /** Routes that always work on main: accounts, the branch and timeline lists, global settings. */
 const MAIN_ONLY = [
@@ -172,10 +173,24 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
   app.decorate('webhooks', webhooks);
   const offLintHooks = lint.onReport((r) => webhooks.onLint(r));
   app.addHook('onReady', async () => webhooks.start());
+  // Phase 17: app backups (DB + uploads) on a schedule, with a restore test.
+  const appBackups = new AppBackupService(db, config, (m) => app.log.warn(m));
+  app.decorate('appBackups', appBackups);
+  appBackups.onFinished((b) =>
+    webhooks.emit('backup.finished', null, {
+      id: b.id,
+      status: b.status,
+      trigger: b.trigger,
+      bytes: b.bytes,
+      error: b.error,
+    }),
+  );
+  app.addHook('onReady', async () => appBackups.start());
   app.addHook('onReady', async () => monitor.start(config.monitorIntervalMs));
   app.addHook('onClose', async () => {
     monitor.close();
     webhooks.close();
+    appBackups.close();
     offLintHooks();
     offHooks();
     await extensions.close();

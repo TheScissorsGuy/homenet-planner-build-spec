@@ -11,6 +11,7 @@ import type { MonitorEngine } from '../agents/monitor.js';
 import type { OpsService } from '../agents/ops.js';
 import type { IntegrationService } from '../agents/integrations.js';
 import type { WebhookService } from './webhooks.js';
+import type { AppBackupService } from './appbackup.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -27,6 +28,7 @@ declare module 'fastify' {
     ops: OpsService;
     integrations: IntegrationService;
     webhooks: WebhookService;
+    appBackups: AppBackupService;
   }
   interface FastifyRequest {
     user: User | null;

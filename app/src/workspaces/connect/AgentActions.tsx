@@ -29,6 +29,7 @@ const KEYS = [...AGENT_KEYS, ['audit'], ['discovery']];
 function describeJob(p: AgentJobView['params']): string {
   if (p.kind === 'action') return `${AGENT_ACTION_LABELS[p.action]}${p.target ? ` ${p.target}` : ''}`;
   if (p.kind === 'discovery') return `Sweep ${p.cidrs.join(', ')}`;
+  if (p.kind === 'integration-fetch') return `Integration sync (${p.integration})`;
   return p.kind === 'config-pull' ? 'Config pull' : p.kind;
 }
 
@@ -68,7 +69,10 @@ export function AgentActionsPane({ a }: { a: AgentDetail }) {
   const online = a.status === 'online';
   const jobs = useAgentJobs(siteId, undefined, 100);
   const mine = (jobs.data ?? [])
-    .filter((j) => j.agentId === a.id && ['action', 'discovery', 'config-pull'].includes(j.kind))
+    .filter(
+      (j) =>
+        j.agentId === a.id && ['action', 'discovery', 'config-pull', 'integration-fetch'].includes(j.kind),
+    )
     .slice(0, 15);
 
   const toggle = useApiMutation(

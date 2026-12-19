@@ -1,0 +1,152 @@
+/**
+ * Device › Live data (Phase 16): what integrations say about this device (online, firmware,
+ * battery, where it's plugged in, mesh neighbours, DNS use, UPS readings, monitors, automations),
+ * and its blast radius.
+ */
+import { Link } from '@tanstack/react-router';
+import { formatBps, type DeviceDetail, type DeviceIntegrationFacts } from '@homenet/shared';
+import { useDeviceFacts } from '@/lib/integrations';
+import { relativeTime } from '@/lib/utils';
+import { Badge, Card, CardHeader, Spinner, Table, Td, Th } from '@/components/ui/misc';
+import { EmptyState, ErrorBox, KeyValue, Mono } from '@/components/common/common';
+import { BlastList } from '@/workspaces/network/map/overlays';
+
+function FactsCard({ f }: { f: DeviceIntegrationFacts }) {
+  const kv: Array<[string, React.ReactNode]> = [];
+  if (f.online != null)
+    kv.push(['Status', <Badge tone={f.online ? 'ok' : 'danger'}>{f.online ? 'online' : 'offline'}</Badge>]);
+  if (f.firmware) kv.push(['Firmware', <Mono>{f.firmware}</Mono>]);
+  if (f.batteryPct != null) kv.push(['Battery', `${Math.round(f.batteryPct)}%`]);
+  for (const s of f.seenOn)
+    kv.push([
+      s.wireless ? 'Associated to' : 'Plugged into',
+      <span>
+        {s.deviceId ? (
+          <Link to="/inventory/devices/$deviceId" params={{ deviceId: s.deviceId }} className="text-accent">
+            {s.deviceName}
+          </Link>
+        ) : (
+          s.deviceName
+        )}
+        {s.port ? (
+          <>
+            {' '}
+            port <Mono>{s.port}</Mono>
+          </>
+        ) : null}
+      </span>,
+    ]);
+  if (f.mesh.length)
+    kv.push([
+      'Mesh neighbours',
+      f.mesh.map((m) => `${m.peerName}${m.lqi != null ? ` (LQI ${m.lqi})` : ''}`).join(', '),
+    ]);
+  if (f.dns)
+    kv.push(['DNS', `${f.dns.queries} queries${f.dns.blocked != null ? `, ${f.dns.blocked} blocked` : ''}`]);
+  if (f.ups)
+    kv.push([
+      'UPS',
+      <span>
+        <Badge tone={/\bOB\b|LB/.test(f.ups.status) ? 'danger' : 'ok'}>{f.ups.status}</Badge>
+        {f.ups.chargePct != null ? ` ${f.ups.chargePct}%` : ''}
+        {f.ups.runtimeSec != null ? `, ${Math.round(f.ups.runtimeSec / 60)} min left` : ''}
+        {f.ups.loadPct != null ? `, ${f.ups.loadPct}% load` : ''}
+      </span>,
+    ]);
+  for (const m of f.monitors)
+    kv.push([
+      `Monitor ${m.name}`,
+      <Badge tone={m.status === 'up' ? 'ok' : m.status === 'down' ? 'danger' : 'neutral'}>{m.status}</Badge>,
+    ]);
+  if (f.services.length)
+    kv.push(['Services', f.services.map((s) => `${s.name}${s.status ? ` (${s.status})` : ''}`).join(', ')]);
+  if (f.automations.length)
+    kv.push(['Automations', f.automations.map((a) => a.name + (a.enabled ? '' : ' (off)')).join(', ')]);
+
+  return (
+    <Card data-testid="device-integration-facts">
+      <CardHeader
+        title={
+          <Link
+            to="/connect/integrations"
+            search={{ integration: f.integrationId }}
+            className="hover:underline"
+          >
+            {f.integrationName}
+          </Link>
+        }
+        action={<span className="text-xs text-muted">{f.at ? relativeTime(f.at) : ''}</span>}
+      />
+      <div className="space-y-3 p-4">
+        {kv.length ? (
+          <KeyValue items={kv} />
+        ) : (
+          <p className="text-sm text-muted">Seen, nothing more to show.</p>
+        )}
+        {f.ports.length ? (
+          <Table>
+            <thead>
+              <tr>
+                <Th>Port</Th>
+                <Th>Link</Th>
+                <Th>Speed</Th>
+                <Th>In</Th>
+                <Th>Out</Th>
+                <Th>Errors</Th>
+                <Th>PoE</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {f.ports.map((p) => (
+                <tr key={p.index}>
+                  <Td>
+                    <Mono>{p.name}</Mono>
+                    {p.alias ? <span className="text-xs text-muted"> {p.alias}</span> : null}
+                  </Td>
+                  <Td>
+                    <Badge tone={p.up ? 'ok' : p.adminUp ? 'neutral' : 'warn'}>
+                      {p.up ? 'up' : p.adminUp ? 'down' : 'disabled'}
+                    </Badge>
+                  </Td>
+                  <Td className="text-xs">{p.speedMbps ? `${p.speedMbps} Mb/s` : '—'}</Td>
+                  <Td className="text-xs">{p.inBps != null ? formatBps(p.inBps) : '—'}</Td>
+                  <Td className="text-xs">{p.outBps != null ? formatBps(p.outBps) : '—'}</Td>
+                  <Td className="text-xs">{(p.inErrors ?? 0) + (p.outErrors ?? 0) || '—'}</Td>
+                  <Td className="text-xs">{p.poeW != null ? `${p.poeW} W` : '—'}</Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        ) : null}
+      </div>
+    </Card>
+  );
+}
+
+export function DeviceIntegrationsTab({ detail }: { detail: DeviceDetail }) {
+  const id = detail.device.id;
+  const facts = useDeviceFacts(id);
+  return (
+    <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
+      <div className="space-y-4">
+        <ErrorBox error={facts.error} />
+        {facts.isLoading ? (
+          <Spinner />
+        ) : facts.data?.length ? (
+          facts.data.map((f) => <FactsCard key={f.integrationId} f={f} />)
+        ) : (
+          <EmptyState title="No integration sees this device">
+            Add an integration under Connect › Integrations: a controller, switch, Home Assistant or DNS
+            filter that knows it.
+          </EmptyState>
+        )}
+      </div>
+      <Card>
+        <CardHeader title="Blast radius" />
+        <div className="p-4">
+          <BlastList deviceId={id} />
+        </div>
+      </Card>
+    </div>
+  );
+}

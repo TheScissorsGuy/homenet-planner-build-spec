@@ -1,7 +1,8 @@
 /**
  * Built-in map overlays, registered through `registries.mapOverlays` like an extension would.
  * Issues and Path work on plan data; live status, utilization, throughput and traceroute come from
- * monitoring agents (Phase 14); blast radius needs power and automations data.
+ * monitoring agents (Phase 14); blast radius walks cables, power, hubs and services, plus Home
+ * Assistant automations from integrations (Phase 16).
  */
 import { useEffect, useMemo } from 'react';
 import { Link } from '@tanstack/react-router';
@@ -15,6 +16,7 @@ import {
   type MapGraph,
 } from '@homenet/shared';
 import { useAgentJobs, useMonitorLive } from '@/lib/monitor';
+import { useBlastRadius } from '@/lib/integrations';
 import { useLint } from '@/lib/queries';
 import { relativeTime } from '@/lib/utils';
 import { registries, type MapOverlayProps, type MapTone } from '@/lib/registry';
@@ -24,6 +26,135 @@ import { Badge } from '@/components/ui/misc';
 
 const SEVERITY_TONE: Record<LintSeverity, MapTone> = { error: 'danger', warning: 'warn', info: 'info' };
 const RANK: Record<MapTone, number> = { danger: 3, warn: 2, info: 1, ok: 0, path: 0 };
+
+const REASON_LABEL: Record<string, string> = {
+  network: 'no path out',
+  power: 'loses power',
+  hub: 'hub down',
+};
+
+/** Pick a device: what fails with it lights up (it red, the rest amber), with services and automations. */
+export function BlastList({
+  deviceId,
+  label,
+}: {
+  deviceId: string;
+  label?: (id: string) => string | undefined;
+}) {
+  const q = useBlastRadius(deviceId);
+  const r = q.data;
+  if (q.isLoading) return <p className="text-xs text-muted">Working it out…</p>;
+  if (!r) return null;
+  const name = (id: string, fallback: string) => label?.(id) ?? fallback;
+  return (
+    <div className="space-y-2 text-sm" data-testid="blast-radius">
+      {r.noEdge ? (
+        <p className="text-xs text-warn">
+          No modem, ONT or router is cabled in, so network reach isn't counted.
+        </p>
+      ) : null}
+      {!r.devices.length && !r.services.length && !r.automations.length ? (
+        <p className="text-xs text-muted">Nothing else depends on it.</p>
+      ) : null}
+      {r.devices.length ? (
+        <div>
+          <div className="text-xs font-medium text-muted">Devices ({r.devices.length})</div>
+          <ul className="space-y-0.5">
+            {r.devices.map((d) => (
+              <li key={d.id}>
+                <Link to="/inventory/devices/$deviceId" params={{ deviceId: d.id }} className="text-accent">
+                  {name(d.id, d.name)}
+                </Link>{' '}
+                <span className="text-xs text-muted">
+                  {d.reasons.map((x) => REASON_LABEL[x] ?? x).join(', ')}
+                  {d.via ? ` (via ${d.via})` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {r.services.length ? (
+        <div>
+          <div className="text-xs font-medium text-muted">Services ({r.services.length})</div>
+          <ul className="space-y-0.5">
+            {r.services.map((s) => (
+              <li key={s.id}>
+                {s.name}{' '}
+                <span className="text-xs text-muted">
+                  {s.reason === 'dependency' ? 'needs' : s.reason === 'parent' ? 'inside' : 'runs on'} {s.via}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {r.automations.length ? (
+        <div>
+          <div className="text-xs font-medium text-muted">Automations ({r.automations.length})</div>
+          <ul className="space-y-0.5">
+            {r.automations.map((a) => (
+              <li key={a.id}>
+                {a.name}{' '}
+                <span className="text-xs text-muted">
+                  ({a.source}: {a.devices.join(', ')})
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function BlastOverlay({ graph, setHighlight }: MapOverlayProps) {
+  const [url, setUrl] = useUrlState();
+  const target = String(url.blast ?? '');
+  const choices = useMemo(
+    () => graph.nodes.filter((n) => n.kind === 'device').sort((a, b) => a.label.localeCompare(b.label)),
+    [graph],
+  );
+  const q = useBlastRadius(target || null);
+  useEffect(() => {
+    if (!target || !q.data) {
+      setHighlight(null);
+      return;
+    }
+    const nodes: Record<string, MapTone> = { [target]: 'danger' };
+    for (const d of q.data.devices) nodes[d.id] = 'warn';
+    setHighlight({ dimOthers: true, nodes });
+    return () => setHighlight(null);
+  }, [target, q.data, setHighlight]);
+  const label = (id: string) => graph.nodes.find((n) => n.id === id)?.label;
+  return (
+    <div className="space-y-2 text-sm">
+      <label className="block text-xs text-muted">
+        If this fails
+        <Select
+          aria-label="Blast radius device"
+          value={target}
+          onChange={(e) => setUrl({ blast: e.target.value })}
+        >
+          <option value="">Pick a device…</option>
+          {choices.map((n) => (
+            <option key={n.id} value={n.id}>
+              {n.label}
+            </option>
+          ))}
+        </Select>
+      </label>
+      {target ? (
+        <BlastList deviceId={target} label={label} />
+      ) : (
+        <p className="text-xs text-muted">
+          Follows cables to the edge, UPS and PDU outlets, IoT hubs, service hosts and dependencies, and Home
+          Assistant automations.
+        </p>
+      )}
+    </div>
+  );
+}
 
 /** Lint findings on the map: devices and VLANs with problems get a coloured ring and a count. */
 function IssuesOverlay({ siteId, graph, setHighlight }: MapOverlayProps) {
@@ -506,7 +637,7 @@ export function registerMapOverlays(): void {
     order: 70,
     label: 'Blast radius',
     icon: Bomb,
-    phase: 7,
-    description: 'Everything downstream of a device: network, power, services.',
+    component: BlastOverlay,
+    description: 'Everything downstream of a device: network, power, hubs, services and automations.',
   });
 }

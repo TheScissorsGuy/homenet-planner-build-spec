@@ -90,6 +90,8 @@ const KEYS_BY_ENTITY: Record<string, string[]> = {
   maintenance_window: ['maintenance', 'config-targets'],
   backup_plan: ['backup-plans', 'backups'],
   playbook_run: ['playbook'],
+  // Integrations (Phase 16): on main; their facts show on device pages and the blast radius.
+  integration: ['integrations', 'device', 'blast'],
 };
 const ALWAYS = ['audit', 'overview'];
 const QUIET = new Set(['agent_report', 'agent_job']);
@@ -111,6 +113,7 @@ const GLOBAL = new Set([
   'maintenance_window',
   'backup_plan',
   'playbook_run',
+  'integration',
 ]);
 
 /** Extension frames re-read the plan when it changes. */

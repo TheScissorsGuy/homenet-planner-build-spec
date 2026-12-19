@@ -61,6 +61,7 @@ const IncidentsPage = lazy(() => import('./operations/IncidentsPage'));
 const PlaybookPage = lazy(() => import('./operations/PlaybookPage'));
 const BackupsPage = lazy(() => import('./operations/BackupsPage'));
 const DiscoveryQueuePage = lazy(() => import('./connect/DiscoveryQueuePage'));
+const IntegrationsPage = lazy(() => import('./connect/IntegrationsPage'));
 const MonitoringSettingsPage = lazy(() => import('./settings/MonitoringSettingsPage'));
 const ExposurePage = lazy(() => import('./security/ExposurePage'));
 const AccessPathsPage = lazy(() => import('./security/AccessPathsPage'));
@@ -593,7 +594,34 @@ export function registerBuiltins(): void {
     60,
   );
 
-  page('connect', 'integrations', 'Integrations', { phase: 16 }, 10);
+  page(
+    'connect',
+    'integrations',
+    'Integrations',
+    {
+      component: IntegrationsPage,
+      icon: Plug,
+      description: 'Home Assistant, firewalls, controllers, hypervisors, SNMP, DNS filters, NUT and Kuma.',
+      keywords: [
+        'integration',
+        'home assistant',
+        'opnsense',
+        'pfsense',
+        'unifi',
+        'omada',
+        'proxmox',
+        'docker',
+        'snmp',
+        'lldp',
+        'pi-hole',
+        'adguard',
+        'nut',
+        'uptime kuma',
+        'drift',
+      ],
+    },
+    10,
+  );
   page(
     'connect',
     'import-export',

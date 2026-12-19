@@ -535,7 +535,12 @@ export class AgentService {
     this.db
       .update(s.agentJobs)
       // An integration bundle can be megabytes of device data: it's parsed, not kept with the job.
-      .set({ status: result.ok ? 'done' : 'failed', result: { ...result, bundle: undefined }, finishedAt: now, updatedAt: now })
+      .set({
+        status: result.ok ? 'done' : 'failed',
+        result: { ...result, bundle: undefined },
+        finishedAt: now,
+        updatedAt: now,
+      })
       .where(eq(s.agentJobs.id, j.id))
       .run();
     // The iperf3 server couldn't start: its client fails with the same reason.

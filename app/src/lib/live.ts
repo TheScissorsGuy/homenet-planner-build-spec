@@ -82,6 +82,14 @@ const KEYS_BY_ENTITY: Record<string, string[]> = {
   agent: ['agents', 'monitor', 'device'],
   agent_report: ['agents', 'monitor'],
   agent_job: ['agent-jobs', 'monitor'],
+  // Operations (Phase 15): on main only, like agents.
+  discovered_host: ['discovery'],
+  config_target: ['config-targets', 'backups'],
+  config_version: ['config-targets', 'backups', 'alerts'],
+  incident: ['incidents'],
+  maintenance_window: ['maintenance', 'config-targets'],
+  backup_plan: ['backup-plans', 'backups'],
+  playbook_run: ['playbook'],
 };
 const ALWAYS = ['audit', 'overview'];
 const QUIET = new Set(['agent_report', 'agent_job']);
@@ -96,6 +104,13 @@ const GLOBAL = new Set([
   'agent',
   'agent_report',
   'agent_job',
+  'discovered_host',
+  'config_target',
+  'config_version',
+  'incident',
+  'maintenance_window',
+  'backup_plan',
+  'playbook_run',
 ]);
 
 /** Extension frames re-read the plan when it changes. */

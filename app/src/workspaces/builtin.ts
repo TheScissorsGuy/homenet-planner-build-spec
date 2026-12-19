@@ -47,6 +47,7 @@ import {
   Workflow,
   ArrowLeftRight,
   Puzzle,
+  Radar,
 } from 'lucide-react';
 import { registries, type PageDef } from '@/lib/registry';
 
@@ -55,6 +56,11 @@ const ExtensionsPage = lazy(() => import('./connect/ExtensionsPage'));
 const AgentsPage = lazy(() => import('./connect/AgentsPage'));
 const LiveMonitorPage = lazy(() => import('./operations/LiveMonitorPage'));
 const WanPage = lazy(() => import('./operations/WanPage'));
+const ConfigBackupsPage = lazy(() => import('./operations/ConfigBackupsPage'));
+const IncidentsPage = lazy(() => import('./operations/IncidentsPage'));
+const PlaybookPage = lazy(() => import('./operations/PlaybookPage'));
+const BackupsPage = lazy(() => import('./operations/BackupsPage'));
+const DiscoveryQueuePage = lazy(() => import('./connect/DiscoveryQueuePage'));
 const MonitoringSettingsPage = lazy(() => import('./settings/MonitoringSettingsPage'));
 const ExposurePage = lazy(() => import('./security/ExposurePage'));
 const AccessPathsPage = lazy(() => import('./security/AccessPathsPage'));
@@ -469,24 +475,50 @@ export function registerBuiltins(): void {
     'operations',
     'config-backups',
     'Config Backups',
-    { phase: 15, description: 'Versioned device configs with diffs.' },
+    {
+      component: ConfigBackupsPage,
+      icon: FileClock,
+      description: 'Versioned device configs with diffs, pulled by an agent.',
+      keywords: ['config', 'backup', 'diff', 'running-config', 'export', 'drift'],
+    },
     30,
   );
   page(
     'operations',
     'incidents',
     'Incidents & Maintenance',
-    { phase: 15, description: 'Outage log and maintenance windows.' },
+    {
+      component: IncidentsPage,
+      icon: LifeBuoy,
+      description: 'Outage log and maintenance windows.',
+      keywords: ['incident', 'outage', 'maintenance', 'window', 'mute', 'mttr'],
+    },
     40,
   );
   page(
     'operations',
     'power-playbook',
     'Power-Loss Playbook',
-    { phase: 15, description: 'Shutdown and boot order.' },
+    {
+      component: PlaybookPage,
+      icon: Zap,
+      description: 'Shutdown and boot order, UPS triggers and runs.',
+      keywords: ['ups', 'power', 'shutdown', 'boot', 'wake-on-lan', 'wol', 'outage'],
+    },
     50,
   );
-  page('operations', 'backups', 'Backups', { phase: 15, description: '3-2-1 backup coverage.' }, 60);
+  page(
+    'operations',
+    'backups',
+    'Backups',
+    {
+      component: BackupsPage,
+      icon: Boxes,
+      description: '3-2-1 backup coverage.',
+      keywords: ['backup', '3-2-1', 'offsite', 'restore', 'snapshot'],
+    },
+    60,
+  );
 
   page(
     'docs',
@@ -598,6 +630,18 @@ export function registerBuiltins(): void {
       keywords: ['agent', 'pair', 'install', 'auto-fill', 'monitoring'],
     },
     30,
+  );
+  page(
+    'connect',
+    'discovery',
+    'Discovered hosts',
+    {
+      component: DiscoveryQueuePage,
+      icon: Radar,
+      description: 'Approve hosts that agent sweeps found on the LAN.',
+      keywords: ['discovery', 'sweep', 'scan', 'unknown', 'new device', 'mdns', 'arp'],
+    },
+    35,
   );
   page(
     'connect',
@@ -769,15 +813,5 @@ export function registerBuiltins(): void {
     label: 'Theme settings',
     icon: Moon,
     run: (c) => c.navigate('/settings/display'),
-  });
-
-  // ---- device tabs (live ones are registered in inventory/deviceTabs.tsx) ----
-  const T = registries.deviceTabs;
-  T.register({
-    id: 'backups',
-    order: 110,
-    label: 'Backups',
-    phase: 15,
-    description: 'Config backups and backup coverage.',
   });
 }

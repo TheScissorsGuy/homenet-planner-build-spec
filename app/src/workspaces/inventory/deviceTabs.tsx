@@ -22,6 +22,7 @@ import { DeviceAccessTab } from '@/workspaces/network/DeviceAccessTab';
 import { DevicePowerTab } from './power/DevicePowerTab';
 import { DeviceSecurityTab } from '@/workspaces/security/DeviceSecurityTab';
 import { DeviceMonitoringTab } from '@/workspaces/operations/DeviceMonitoringTab';
+import { DeviceBackupsTab } from '@/workspaces/operations/BackupsPage';
 import { DeviceJournalTab, DeviceWikiTab } from '@/workspaces/docs/DeviceDocsTabs';
 import { useNetMutation } from '@/workspaces/network/common';
 import { AuditTrail } from '@/components/common/AuditTrail';
@@ -480,6 +481,7 @@ export function registerDeviceTabs(): void {
   T.register({ id: 'iot', order: 80, label: 'IoT', component: IotTab });
   T.register({ id: 'security', order: 90, label: 'Security', component: DeviceSecurityTab });
   T.register({ id: 'monitoring', order: 100, label: 'Monitoring', component: DeviceMonitoringTab });
+  T.register({ id: 'backups', order: 110, label: 'Backups', component: DeviceBackupsTab });
   T.register({ id: 'wiki', order: 120, label: 'Wiki', component: DeviceWikiTab });
   T.register({ id: 'journal', order: 130, label: 'Journal', component: DeviceJournalTab });
   T.register({ id: 'history', order: 140, label: 'History', component: HistoryTab });

@@ -26,6 +26,8 @@ export function JobStatus({ job }: { job: AgentJobView }) {
     if (job.kind === 'iperf3') text = formatBps(r.receivedBps ?? r.sentBps);
     else if (job.kind === 'speedtest') text = `↓ ${formatBps(r.downBps)}`;
     else if (job.kind === 'traceroute') text = `${r.hops?.length ?? 0} hops`;
+    else if (job.kind === 'discovery') text = `${r.hosts?.length ?? 0} hosts`;
+    else if (job.kind === 'action' && r.output) text = r.output.slice(0, 120);
   }
   return (
     <span className="inline-flex items-center gap-2" data-testid="job-status">

@@ -38,6 +38,7 @@ import {
 } from '@/lib/monitor';
 import { useApiMutation, useDevices } from '@/lib/queries';
 import { useUrlState } from '@/lib/url-state';
+import { AgentActionsPane } from './AgentActions';
 import { relativeTime } from '@/lib/utils';
 import { toast } from '@/lib/toast';
 import { Button } from '@/components/ui/button';
@@ -811,6 +812,7 @@ function AgentDetailPanel({ id, agents }: { id: string; agents: AgentView[] }) {
             Auto-fill {a.autofill.length ? <Badge tone="accent">{a.autofill.length}</Badge> : null}
           </TabsTrigger>
           <TabsTrigger value="tests">Tests</TabsTrigger>
+          <TabsTrigger value="actions">Actions</TabsTrigger>
           {owner ? <TabsTrigger value="settings">Settings</TabsTrigger> : null}
         </TabsList>
         <TabsContent value="system" className="pt-4">
@@ -833,6 +835,9 @@ function AgentDetailPanel({ id, agents }: { id: string; agents: AgentView[] }) {
         </TabsContent>
         <TabsContent value="tests" className="pt-4">
           <TestsPane a={a} agents={agents} />
+        </TabsContent>
+        <TabsContent value="actions" className="pt-4">
+          <AgentActionsPane a={a} />
         </TabsContent>
         {owner ? (
           <TabsContent value="settings" className="pt-4">

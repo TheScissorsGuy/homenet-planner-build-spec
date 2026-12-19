@@ -329,3 +329,61 @@ export const playbookRuns = sqliteTable(
   },
   (t) => [index('playbook_runs_site_idx').on(t.siteId, t.startedAt)],
 );
+
+/**
+ * An integration (Phase 16): which system, which agent fetches from it, and the name of the
+ * credential in that agent host's credentials.json. Holds no secret (§1).
+ */
+export const integrations = sqliteTable(
+  'integrations',
+  {
+    id: pk(),
+    siteId: text()
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    /** A built-in kind, or `ext:<extensionId>:<id>` for one an extension contributes. */
+    kind: text().notNull(),
+    name: text().notNull(),
+    /** The plan device it's about (the firewall, switch, hypervisor, NUT host…). */
+    deviceId: text().references(() => devices.id, { onDelete: 'set null' }),
+    /** Not a foreign key: agents aren't in site backups. */
+    agentId: text(),
+    transport: text().notNull().default('https'),
+    host: text().notNull().default(''),
+    port: integer().notNull().default(0),
+    /** A key in the agent host's credentials file, never the secret itself. */
+    credentialRef: text().notNull().default(''),
+    options: json<Record<string, string>>().notNull().default({}),
+    /** Minutes between syncs; 0 = on request only. */
+    everyMin: integer().notNull().default(60),
+    enabled: integer({ mode: 'boolean' }).notNull().default(true),
+    /** TLS certificate / SSH host key SHA-256, pinned on the first successful fetch. */
+    fingerprint: text(),
+    /** Proposal ids someone chose to ignore; they stay hidden on later syncs. */
+    ignored: json<string[]>().notNull().default([]),
+    notes: text(),
+    ...timestamps,
+  },
+  (t) => [index('integrations_site_idx').on(t.siteId)],
+);
+
+/**
+ * The latest sync of each integration: status and the normalized data (never the raw responses).
+ * Observations, kept apart from the audited row like config_target_state.
+ */
+export const integrationState = sqliteTable('integration_state', {
+  integrationId: text()
+    .primaryKey()
+    .references(() => integrations.id, { onDelete: 'cascade' }),
+  lastAttemptAt: text(),
+  lastSuccessAt: text(),
+  lastJobId: text(),
+  /** ok | failed | pending */
+  lastStatus: text(),
+  lastError: text(),
+  /** IntegrationData from the last successful sync. */
+  data: json<unknown>(),
+  dataAt: text(),
+  /** pasted | agent | extension */
+  dataSource: text(),
+});

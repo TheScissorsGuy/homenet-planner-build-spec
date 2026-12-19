@@ -117,6 +117,8 @@ async function handle(method, args) {
       return need(ext?.lintRules, args.ruleId, 'lint rule')(args.snapshot, host);
     case 'export':
       return need(ext?.exporters, args.exporterId, 'exporter')(args.snapshot, args.options ?? {}, host);
+    case 'integration':
+      return need(ext?.integrations, args.integrationId, 'integration')(args.bundle ?? {}, host);
     case 'overlay':
       return need(
         ext?.mapOverlays,

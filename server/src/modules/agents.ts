@@ -51,7 +51,7 @@ export async function agentWireRoutes(app: FastifyInstance): Promise<void> {
   // Keep the exact bytes: the signature covers them.
   app.addContentTypeParser(
     'application/json',
-    { parseAs: 'string', bodyLimit: 8 * 1024 * 1024 },
+    { parseAs: 'string', bodyLimit: 20 * 1024 * 1024 }, // integration bundles reach 16 MB
     (req, body, done) => {
       (req as FastifyRequest).rawBody = body as string;
       try {

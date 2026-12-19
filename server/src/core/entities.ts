@@ -242,6 +242,13 @@ export const ENTITIES = {
     search: (r) => ({ title: str(r.name), body: join('Config backup', r.preset, r.host, r.notes) }),
     url: (r) => `/operations/config-backups?target=${str(r.id)}`,
   },
+  // Phase 16: integrations. Edited on main only (/api/v1/integrations).
+  integration: {
+    table: s.integrations,
+    label: (r) => str(r.name),
+    search: (r) => ({ title: str(r.name), body: join('Integration', r.kind, r.host, r.notes) }),
+    url: (r) => `/connect/integrations?integration=${str(r.id)}`,
+  },
   backup_plan: {
     table: s.backupPlans,
     label: (r) => str(r.name),

@@ -46,7 +46,7 @@ function siteSubnets(m: Mutator | { tx: Db }, siteId: string): SubnetRow[] {
   return m.tx.select().from(s.subnets).where(eq(s.subnets.siteId, siteId)).all();
 }
 
-function checkSubnet(
+export function checkSubnet(
   m: Mutator,
   siteId: string,
   d: { cidr: string; gateway?: string | null; vlanId?: string | null; dhcpServerId?: string | null },
@@ -76,7 +76,7 @@ function subnetFor(subnets: SubnetRow[], address: string): SubnetRow | undefined
     .sort((a, b) => parseCidr(b.cidr)!.prefix - parseCidr(a.cidr)!.prefix)[0];
 }
 
-function checkRange(m: Mutator, subnetId: string, start: string, end: string, exceptId?: string) {
+export function checkRange(m: Mutator, subnetId: string, start: string, end: string, exceptId?: string) {
   const sub = m.require<SubnetRow>('subnet', subnetId);
   if (compareIps(start, end) > 0) throw badRequest('The pool starts after it ends');
   for (const a of [start, end]) {

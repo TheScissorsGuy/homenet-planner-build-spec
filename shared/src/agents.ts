@@ -12,6 +12,7 @@
  */
 import { z } from 'zod';
 import { cidrContains, normalizeIp, parseCidr } from './ipam.js';
+import { zIntegrationBundle, zIntegrationFetchParams } from './integrations.js';
 import {
   zActionParams,
   zAgentControls,
@@ -310,6 +311,7 @@ export const AGENT_JOB_KINDS = [
   'action',
   'discovery',
   'config-pull',
+  'integration-fetch',
 ] as const;
 export type AgentJobKind = (typeof AGENT_JOB_KINDS)[number];
 
@@ -335,6 +337,8 @@ export const zJobParams = z.discriminatedUnion('kind', [
   zActionParams,
   zDiscoveryParams,
   zConfigPullParams,
+  // Phase 16: integrations (see integrations.ts).
+  zIntegrationFetchParams,
 ]);
 export type JobParams = z.infer<typeof zJobParams>;
 
@@ -366,6 +370,8 @@ export const zJobResult = z.object({
   /** Config pull: the masked config, and the SSH host key / TLS certificate SHA-256 seen. */
   config: z.string().max(4_000_000).nullish(),
   fingerprint: str(200).nullish(),
+  /** Integration fetch: each request's response, masked on the host. Not stored with the job. */
+  bundle: zIntegrationBundle.nullish(),
 });
 export type JobResult = z.infer<typeof zJobResult>;
 

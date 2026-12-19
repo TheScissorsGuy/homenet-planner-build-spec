@@ -61,8 +61,10 @@ import { bus } from './core/bus.js';
 import { AgentService } from './agents/service.js';
 import { MonitorEngine } from './agents/monitor.js';
 import { OpsService } from './agents/ops.js';
+import { IntegrationService } from './agents/integrations.js';
 import { agentPublicRoutes, agentRoutes, agentWireRoutes } from './modules/agents.js';
 import { opsRoutes } from './modules/ops.js';
+import { integrationRoutes } from './modules/integrations.js';
 
 /** Routes that always work on main: accounts, the branch and timeline lists, global settings. */
 const MAIN_ONLY = [
@@ -76,6 +78,7 @@ const MAIN_ONLY = [
   '/api/v1/agent', // agents and /agents: the real network, not a plan
   '/api/v1/monitor',
   '/api/v1/ops', // Phase 15: incidents, maintenance, config backups, playbook, backup plans
+  '/api/v1/integrations', // Phase 16: syncs read the real network; proposals apply to main
 ];
 
 const header = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || undefined;
@@ -141,6 +144,10 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
   const ops = new OpsService(db, agents, (m) => app.log.warn(m));
   app.decorate('ops', ops);
   monitor.attachOps(ops);
+  // Phase 16: integrations (agent fetches or pastes → proposals, drift, live data).
+  const integrations = new IntegrationService(db, agents, extensions, (m) => app.log.warn(m));
+  app.decorate('integrations', integrations);
+  ops.attachIntegrations(integrations);
   app.addHook('onReady', async () => monitor.start(config.monitorIntervalMs));
   app.addHook('onClose', async () => {
     monitor.close();
@@ -298,6 +305,7 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
       await api.register(extensionRoutes);
       await api.register(agentRoutes);
       await api.register(opsRoutes);
+      await api.register(integrationRoutes);
       await api.register(agentWireRoutes);
     },
     { prefix: '/api/v1' },

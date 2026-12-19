@@ -28,6 +28,7 @@ import {
   validateSettings,
   zExtensionHighlight,
   zExtensionManifest,
+  zIntegrationData,
   type ExtensionHighlight,
   type ExtensionInfo,
   type ExtensionLogLine,
@@ -38,6 +39,7 @@ import {
   type ExtensionStaged,
   type ExtensionState,
   type GeneratedFile,
+  type IntegrationData,
   type LiveEvent,
   type Role,
   type SettingsValues,
@@ -641,6 +643,51 @@ export class ExtensionManager {
     const parsed = zExtensionHighlight.safeParse(out ?? {});
     if (!parsed.success)
       throw new AppError(502, 'extension_output', `${rt.caller.name} returned an invalid overlay`);
+    return parsed.data;
+  }
+
+  /** Integrations contributed by running extensions, as `ext:<extensionId>:<id>` kinds. */
+  integrationKinds(): Array<{
+    kind: string;
+    extensionId: string;
+    extensionName: string;
+    label: string;
+    description: string;
+    requests: Array<{ id: string; label: string; hint: string; required: boolean }>;
+  }> {
+    const out = [];
+    for (const [id, rt] of this.runtimes) {
+      if (!rt.proc) continue;
+      const m = this.manifestOf(id);
+      for (const x of m.contributes.integrations)
+        out.push({
+          kind: `ext:${id}:${x.id}`,
+          extensionId: id,
+          extensionName: m.name,
+          label: x.label,
+          description: x.description,
+          requests: x.requests,
+        });
+    }
+    return out;
+  }
+
+  /** Run an extension's integration parser on pasted responses; the output is validated. */
+  async parseIntegration(kind: string, bundle: Record<string, string>): Promise<IntegrationData> {
+    const m = /^ext:([^:]+):([^:]+)$/.exec(kind);
+    if (!m) throw badRequest(`Unknown integration kind "${kind}"`);
+    const [, id, integrationId] = m as unknown as [string, string, string];
+    const rt = this.runtimes.get(id);
+    if (!rt?.proc || !this.manifestOf(id).contributes.integrations.some((x) => x.id === integrationId))
+      throw badRequest(`The extension providing "${kind}" isn't enabled`);
+    const out = await this.callExt(rt, 'integration', { integrationId, bundle }, 30_000);
+    const parsed = zIntegrationData.safeParse(out ?? {});
+    if (!parsed.success)
+      throw new AppError(
+        502,
+        'extension_output',
+        `${rt.caller.name} returned invalid integration data: ${parsed.error.issues[0]?.message ?? ''}`,
+      );
     return parsed.data;
   }
 

@@ -93,7 +93,7 @@ export function wifiView(db: Db, siteId: string): WifiView {
   };
 }
 
-function checkSsid(m: Mutator, siteId: string, d: { vlanId?: string | null; apIds?: string[] }) {
+export function checkSsid(m: Mutator, siteId: string, d: { vlanId?: string | null; apIds?: string[] }) {
   if (d.vlanId) {
     const v = m.require<{ siteId: string }>('vlan', d.vlanId);
     if (v.siteId !== siteId) throw badRequest('That VLAN belongs to a different site');

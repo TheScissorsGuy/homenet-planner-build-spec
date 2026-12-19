@@ -9,6 +9,7 @@ import type { Actor } from './mutate.js';
 import type { AgentService } from '../agents/service.js';
 import type { MonitorEngine } from '../agents/monitor.js';
 import type { OpsService } from '../agents/ops.js';
+import type { IntegrationService } from '../agents/integrations.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -23,6 +24,7 @@ declare module 'fastify' {
     agents: AgentService;
     monitor: MonitorEngine;
     ops: OpsService;
+    integrations: IntegrationService;
   }
   interface FastifyRequest {
     user: User | null;

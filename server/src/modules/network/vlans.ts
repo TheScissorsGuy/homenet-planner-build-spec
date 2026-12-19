@@ -19,7 +19,7 @@ import { mutate, type Mutator } from '../../core/mutate.js';
 import { loadSnapshot } from '../../core/snapshot.js';
 import { deviceVlans } from '../../core/access.js';
 
-function assertVidFree(m: Mutator, siteId: string, vid: number, exceptId?: string) {
+export function assertVidFree(m: Mutator, siteId: string, vid: number, exceptId?: string) {
   const clash = m.tx
     .select({ id: s.vlans.id, name: s.vlans.name })
     .from(s.vlans)

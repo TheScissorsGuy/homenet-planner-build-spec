@@ -309,6 +309,32 @@ export const zContributions = z.object({
     )
     .max(20)
     .default([]),
+  /**
+   * Integrations (Phase 16) the user feeds by pasting or uploading each request's text; the
+   * backend's `integrations[id](bundle)` turns them into IntegrationData. Agents don't fetch
+   * these: they only run the built-in kinds.
+   */
+  integrations: z
+    .array(
+      z.object({
+        id: zContribId,
+        label: z.string().trim().min(1).max(60),
+        description: z.string().max(400).default(''),
+        requests: z
+          .array(
+            z.object({
+              id: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,30}$/),
+              label: z.string().trim().min(1).max(60),
+              hint: z.string().max(300).default(''),
+              required: z.boolean().default(false),
+            }),
+          )
+          .min(1)
+          .max(10),
+      }),
+    )
+    .max(10)
+    .default([]),
   /** Receive change events (which entities changed; read the plan for details). */
   eventHooks: z.boolean().default(false),
   jobs: z
@@ -360,6 +386,7 @@ export const zExtensionManifest = z
       c.lintRules.length ||
       c.exporters.length ||
       c.mapOverlays.length ||
+      c.integrations.length ||
       c.jobs.length ||
       c.eventHooks ||
       c.commands.some((x) => x.handler);
@@ -367,7 +394,8 @@ export const zExtensionManifest = z
       ctx.addIssue({
         code: 'custom',
         path: ['backend'],
-        message: 'lint rules, exporters, overlays, jobs, hooks and command handlers need a backend',
+        message:
+          'lint rules, exporters, overlays, integrations, jobs, hooks and command handlers need a backend',
       });
     const needsPlan = c.lintRules.length || c.exporters.length || c.mapOverlays.length || c.eventHooks;
     if (needsPlan && !m.permissions.includes('plan:read'))

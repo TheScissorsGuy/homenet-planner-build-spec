@@ -14,6 +14,7 @@ import type {
   ExtensionUiContext,
   GeneratedFile,
   GeneratorOptions,
+  IntegrationDataInput,
   LiveEvent,
   SettingsValues,
 } from '@homenet/shared';
@@ -128,6 +129,15 @@ export interface BackendExtension {
   mapOverlays?: Record<
     string,
     (input: { snapshot: ExtensionPlanSnapshot; view: string }, host: HostApi) => Awaitable<ExtensionHighlight>
+  >;
+  /**
+   * With `contributes.integrations`: turn the pasted responses (request id → text) into
+   * IntegrationData (devices, links, services, networks…; see @homenet/shared integrations.ts).
+   * The app validates it, then proposes changes against the plan like a built-in integration.
+   */
+  integrations?: Record<
+    string,
+    (bundle: Record<string, string>, host: HostApi) => Awaitable<IntegrationDataInput>
   >;
   jobs?: Record<string, (host: HostApi) => Awaitable<void>>;
   commands?: Record<

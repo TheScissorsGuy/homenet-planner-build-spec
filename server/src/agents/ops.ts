@@ -72,6 +72,7 @@ import { createDevice } from '../modules/devices/service.js';
 import { addIp, planIndex } from '../modules/io.js';
 import { sha256Hex } from './keys.js';
 import { agentConfigOf, type AgentRow, type AgentService, type JobRow } from './service.js';
+import type { IntegrationService } from './integrations.js';
 
 export const CONFIG_ALERT_SOURCE = 'config-change';
 /** Distinct versions kept per config target; older ones are pruned. */
@@ -113,11 +114,15 @@ export interface UpsReadingView {
   chargePct: number | null;
   runtimeSec: number | null;
   shouldShutdown: boolean;
+  /** Set when the reading came from a NUT integration rather than an agent's own UPS. */
+  integrationId?: string;
 }
 
 export class OpsService {
   /** Sites whose UPS readings have all been on line since this time (for the auto boot delay). */
   private readonly onLineSince = new Map<string, number>();
+  /** Phase 16: NUT readings for the playbook, and scheduled integration syncs. */
+  private integrations: IntegrationService | null = null;
 
   constructor(
     private readonly db: Db,
@@ -128,6 +133,10 @@ export class OpsService {
       if (job.kind === 'discovery') this.onDiscovery(job, result);
       else if (job.kind === 'config-pull') this.onConfigPull(job, result);
     });
+  }
+
+  attachIntegrations(svc: IntegrationService) {
+    this.integrations = svc;
   }
 
   // =========================================================================== control actions
@@ -924,6 +933,9 @@ export class OpsService {
         shouldShutdown: shouldShutdown(u, settings),
       });
     }
+    // NUT integrations: the same UPS read by an agent counts once.
+    for (const u of this.integrations?.upsReadings(siteId, settings, now) ?? [])
+      if (!ups.some((x) => x.name === u.name && x.deviceId === u.deviceId)) ups.push(u);
     return { input: { devices: list, deps, wolAgents, settings }, ups };
   }
 
@@ -1092,6 +1104,7 @@ export class OpsService {
   tick(now = Date.now()) {
     for (const [name, fn] of [
       ['config', () => this.schedulePulls(now)],
+      ['integrations', () => this.integrations?.tick(now)],
       ['playbook', () => this.autoTriggers(now)],
       [
         'runs',

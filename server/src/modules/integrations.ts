@@ -16,6 +16,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
   blastRadius,
+  type BlastResult,
   zId,
   zIdParams,
   zIntegrationCreate,
@@ -28,6 +29,8 @@ import { notFound } from '../core/errors.js';
 import { loadSnapshot } from '../core/snapshot.js';
 import { powerFeeds } from '../core/rackpower.js';
 import type { Row } from '../core/entities.js';
+import type { Db } from '../db/client.js';
+import type { IntegrationService } from '../agents/integrations.js';
 
 const tags = ['Integrations'];
 const owner = { role: 'owner' as const };
@@ -111,23 +114,33 @@ export async function integrationRoutes(app: FastifyInstance): Promise<void> {
       .where(eq(s.devices.id, req.params.id))
       .get();
     if (!dev) throw notFound('device', req.params.id);
-    const snap = loadSnapshot(db, dev.siteId);
-    const serviceIds = snap.services.map((x) => x.id);
-    const deps = serviceIds.length
-      ? db.select().from(s.serviceDeps).where(inArray(s.serviceDeps.serviceId, serviceIds)).all()
-      : [];
-    return blastRadius(
-      {
-        devices: snap.devices,
-        interfaces: snap.interfaces,
-        links: snap.links,
-        power: powerFeeds(snap),
-        iot: snap.iot,
-        services: snap.services,
-        deps,
-        automations: svc.automations(dev.siteId),
-      },
-      req.params.id,
-    );
+    return deviceBlastRadius(db, svc, dev.siteId, req.params.id);
   });
+}
+
+/** What fails with a device, on `db`'s plan (shared with the assistant and MCP tools). */
+export function deviceBlastRadius(
+  db: Db,
+  svc: Pick<IntegrationService, 'automations'>,
+  siteId: string,
+  deviceId: string,
+): BlastResult {
+  const snap = loadSnapshot(db, siteId);
+  const serviceIds = snap.services.map((x) => x.id);
+  const deps = serviceIds.length
+    ? db.select().from(s.serviceDeps).where(inArray(s.serviceDeps.serviceId, serviceIds)).all()
+    : [];
+  return blastRadius(
+    {
+      devices: snap.devices,
+      interfaces: snap.interfaces,
+      links: snap.links,
+      power: powerFeeds(snap),
+      iot: snap.iot,
+      services: snap.services,
+      deps,
+      automations: svc.automations(siteId),
+    },
+    deviceId,
+  );
 }

@@ -66,7 +66,8 @@ describe('app backups', () => {
   it('fails the restore test on a damaged archive', async () => {
     const b = (await call('GET', '/app-backups')).json().find((x: { id: string }) => x.id === id);
     const buf = fs.readFileSync(b.file);
-    buf[Math.floor(buf.length / 2)] ^= 0xff;
+    const at = Math.floor(buf.length / 2);
+    buf[at] = buf[at]! ^ 0xff;
     fs.writeFileSync(b.file, buf);
     const t = (await call('POST', `/app-backups/${id}/test`)).json();
     expect(t.test.ok).toBe(false);

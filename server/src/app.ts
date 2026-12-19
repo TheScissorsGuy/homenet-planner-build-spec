@@ -76,6 +76,9 @@ import { integrationRoutes } from './modules/integrations.js';
 import { connectRoutes } from './modules/connect.js';
 import { WebhookService } from './core/webhooks.js';
 import { AppBackupService } from './core/appbackup.js';
+import { PlanTools, grantFor } from './core/plantools.js';
+import { AssistantService } from './core/assistant.js';
+import { assistantRoutes, mcpRoutes } from './modules/ai.js';
 
 /** Routes that always work on main: accounts, the branch and timeline lists, global settings. */
 const MAIN_ONLY = [
@@ -186,6 +189,10 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
     }),
   );
   app.addHook('onReady', async () => appBackups.start());
+  // Phase 17: the plan as tools, for the MCP server and the local AI assistant.
+  const planTools = new PlanTools(app);
+  app.decorate('planTools', planTools);
+  app.decorate('assistant', new AssistantService(db, planTools));
   app.addHook('onReady', async () => monitor.start(config.monitorIntervalMs));
   app.addHook('onClose', async () => {
     monitor.close();
@@ -211,6 +218,24 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
   app.addHook('onRequest', async (req) => {
     if (!req.url.startsWith('/api/') && !req.url.startsWith('/ws') && !req.url.startsWith('/mcp')) return;
     const need = requiredRole(req.method, req.routeOptions.config?.role);
+
+    // ---- plan-tool proposals (Phase 17): replayed REST calls on the proposal's own branch only ----
+    const internal = header(req.headers['x-homenet-internal']);
+    if (internal) {
+      const g = grantFor(internal);
+      const url = req.url.split('?')[0]!;
+      if (
+        !g ||
+        header(req.headers['x-homenet-branch']) !== g.branch ||
+        !url.startsWith('/api/v1/') ||
+        MAIN_ONLY.some((p) => url.startsWith(p))
+      )
+        throw forbidden('Internal grant refused');
+      req.user = g.user;
+      req.actor = g.actor;
+      if (need !== 'public' && !hasRole(g.user.role, need)) throw forbidden(`This needs the ${need} role`);
+      return;
+    }
 
     // ---- API tokens (Phase 17): `Authorization: Bearer hnp_…`, scoped, never above the user's role ----
     const bearer = /^Bearer\s+(\S+)$/i.exec(header(req.headers.authorization) ?? '')?.[1];
@@ -397,11 +422,13 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
       await api.register(opsRoutes);
       await api.register(integrationRoutes);
       await api.register(connectRoutes);
+      await api.register(assistantRoutes);
       await api.register(agentWireRoutes);
     },
     { prefix: '/api/v1' },
   );
   await app.register(wsRoutes);
+  await app.register(mcpRoutes);
   await app.register(extensionStaticRoutes);
   await app.register(agentPublicRoutes);
 

@@ -12,6 +12,8 @@ import type { OpsService } from '../agents/ops.js';
 import type { IntegrationService } from '../agents/integrations.js';
 import type { WebhookService } from './webhooks.js';
 import type { AppBackupService } from './appbackup.js';
+import type { PlanTools } from './plantools.js';
+import type { AssistantService } from './assistant.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -29,6 +31,8 @@ declare module 'fastify' {
     integrations: IntegrationService;
     webhooks: WebhookService;
     appBackups: AppBackupService;
+    planTools: PlanTools;
+    assistant: AssistantService;
   }
   interface FastifyRequest {
     user: User | null;

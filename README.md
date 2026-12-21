@@ -336,6 +336,11 @@ To run the e2e test against a running container instead, use a fresh volume and 
 E2E_BASE_URL=http://localhost:8080 pnpm e2e
 ```
 
+**CI** (`.github/workflows/ci.yml`) runs on every push and pull request: typecheck, lint, Prettier and the unit
+tests; gofmt, vet, tests and the cross-build for the agent; the e2e suite against the built bundle; and a Docker build
+that must start and answer `/api/v1/health`. CI downloads packages and Chromium; the app itself still makes no
+outbound calls.
+
 API docs (OpenAPI + Swagger UI) are at `/api/docs` once you're signed in.
 
 ## Architecture

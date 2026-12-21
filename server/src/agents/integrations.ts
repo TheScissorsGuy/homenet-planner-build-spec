@@ -27,6 +27,7 @@ import {
   maskBundle,
   matchDevices,
   type PlanMeshLink,
+  type MeshLinkHistory,
   nowIso,
   parseCidr,
   parseIntegration,
@@ -63,7 +64,14 @@ import { mutate, type Actor, type Mutator } from '../core/mutate.js';
 import { bus } from '../core/bus.js';
 import { syncMacAlerts } from '../core/alerts.js';
 import { loadSnapshot } from '../core/snapshot.js';
-import { integrationDataOf, integrationPlan, siteMesh } from '../core/integration-data.js';
+import {
+  integrationDataOf,
+  integrationPlan,
+  meshHistory,
+  pruneMeshSamples,
+  recordMeshSamples,
+  siteMesh,
+} from '../core/integration-data.js';
 import { recordSightings } from '../modules/security.js';
 import { createDevice } from '../modules/devices/service.js';
 import { addIp } from '../modules/io.js';
@@ -143,6 +151,8 @@ const isBuiltin = (kind: string): kind is IntegrationKind =>
 const bundleBytes = (b: IntegrationBundle) => Object.values(b).reduce((n, v) => n + Buffer.byteLength(v), 0);
 
 export class IntegrationService {
+  private prunedAt = 0;
+
   constructor(
     private readonly db: Db,
     private readonly agents: AgentService,
@@ -445,11 +455,20 @@ export class IntegrationService {
       dataAt: at,
       dataSource: o.source,
     });
+    try {
+      recordMeshSamples(this.db, r.siteId, r.deviceId, data, at);
+    } catch (e) {
+      this.log(`[integrations] ${r.name}: link history not recorded: ${(e as Error).message}`);
+    }
     return data;
   }
 
   /** Fetch every due integration whose agent is online. Called by the ops tick. */
   tick(now = Date.now()) {
+    if (now - this.prunedAt > 3_600_000) {
+      this.prunedAt = now;
+      pruneMeshSamples(this.db, now);
+    }
     const rows = this.db.select().from(s.integrations).where(eq(s.integrations.enabled, true)).all();
     for (const r of rows) {
       if (!r.agentId || r.everyMin <= 0 || !isBuiltin(r.kind)) continue;
@@ -790,6 +809,13 @@ export class IntegrationService {
   /** Radio links the meshes report (Zigbee, Z-Wave, Thread), as plan device pairs, for the IoT map. */
   meshLinks(siteId: string): PlanMeshLink[] {
     return siteMesh(this.db, siteId).links;
+  }
+
+  /** One device's radio links over the last `days`, with trends, for its Live data tab. */
+  meshHistory(deviceId: string, days: number): MeshLinkHistory[] {
+    const dev = this.db.select({ id: s.devices.id }).from(s.devices).where(eq(s.devices.id, deviceId)).get();
+    if (!dev) throw notFound('device', deviceId);
+    return meshHistory(this.db, deviceId, days);
   }
 
   /** Home Assistant automations with the plan devices they use, for the blast radius. */

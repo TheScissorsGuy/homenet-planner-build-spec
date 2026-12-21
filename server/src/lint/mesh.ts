@@ -4,7 +4,7 @@
  * rules they need the database as well as the snapshot. No integration data, no findings.
  */
 import { meshHealth, type LintRef, type MeshHealth, type MeshProtocol } from '@homenet/shared';
-import { siteMesh } from '../core/integration-data.js';
+import { siteMesh, worseningLinks } from '../core/integration-data.js';
 import type { LintContext, LintFindingInput, LintRule } from '../core/registry.js';
 import type { SiteSnapshot } from '../core/snapshot.js';
 
@@ -159,6 +159,36 @@ export const MESH_RULES: LintRule[] = [
           fixHint: 'It may be paired to another hub, or out of range: re-pair it or fix the plan.',
           keyParts: [m.kind],
         };
+      }),
+  },
+  {
+    id: 'iot.mesh-link-worsening',
+    category: 'iot',
+    title: 'Mesh link getting worse',
+    description:
+      'A radio link’s quality fell clearly over the last week (medians of the first and last day): something moved, a battery is low, or interference grew.',
+    run: (ctx) =>
+      worseningLinks(ctx.db, ctx.siteId).flatMap((w): LintFindingInput[] => {
+        const a = ctx.snap.device.get(w.aDeviceId);
+        const b = ctx.snap.device.get(w.bDeviceId);
+        if (!a || !b || a.status === 'retired' || b.status === 'retired') return [];
+        const fmt = (v: number) =>
+          w.protocol === 'zigbee'
+            ? `LQI ${Math.round(v)}`
+            : w.protocol === 'zwave'
+              ? `${Math.round(v)} dBm`
+              : `LQ ${Math.round(v)}/3`;
+        return [
+          {
+            severity: 'info',
+            message: `${MESH[w.protocol]} link ${a.name} ↔ ${b.name} fell from ${fmt(w.trend.before!)} to ${fmt(w.trend.now!)} this week`,
+            entity: ref(ctx.snap, a.id),
+            related: [ref(ctx.snap, b.id)],
+            fixHint:
+              'Check whether either device moved, its battery, or new interference (a Wi-Fi channel, a USB 3 port near the coordinator).',
+            keyParts: [w.protocol, b.id],
+          },
+        ];
       }),
   },
 ];

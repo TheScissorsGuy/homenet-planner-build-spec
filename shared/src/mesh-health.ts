@@ -193,3 +193,65 @@ export function meshHealth(input: MeshHealthInput): MeshHealth {
   }
   return out;
 }
+
+// ------------------------------------------------------------------------------- link history
+
+/** The figure a link is judged by, in its mesh's own unit (higher is better in all three). */
+export function linkValue(l: Pick<PlanMeshLink, 'protocol' | 'lqi' | 'rssi' | 'lq'>): number | null {
+  const v = l.protocol === 'zigbee' ? l.lqi : l.protocol === 'zwave' ? l.rssi : l.lq;
+  return v ?? null;
+}
+
+/** How far a link must fall before it counts as getting worse. */
+export const LINK_TREND_DROP: Record<MeshProtocol, number> = { zigbee: 30, zwave: 6, thread: 1 };
+
+export interface LinkTrend {
+  /** Median over the last day. */
+  now: number | null;
+  /** Median over the first day of the window (about `days` ago). */
+  before: number | null;
+  change: number | null;
+  trend: 'worse' | 'better' | 'steady' | 'unknown';
+}
+
+const DAY = 86_400_000;
+const median = (xs: number[]) => {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+};
+
+/**
+ * Compare the last day with the first day of the window. Medians, so one bad sync (a microwave,
+ * a door closed) doesn't make a trend. Under two days of history there's nothing to compare.
+ */
+export function linkTrend(
+  points: ReadonlyArray<readonly [string, number]>,
+  protocol: MeshProtocol,
+  nowMs: number,
+  days = 7,
+): LinkTrend {
+  const t = points
+    .map(([at, v]) => [Date.parse(at), v] as const)
+    .filter(([ms]) => ms <= nowMs && ms >= nowMs - days * DAY);
+  if (!t.length) return { now: null, before: null, change: null, trend: 'unknown' };
+  const first = Math.min(...t.map(([ms]) => ms));
+  const now = median(t.filter(([ms]) => ms >= nowMs - DAY).map(([, v]) => v));
+  if (nowMs - first < 2 * DAY) return { now, before: null, change: null, trend: 'unknown' };
+  const before = median(t.filter(([ms]) => ms < first + DAY).map(([, v]) => v));
+  if (now == null || before == null) return { now, before, change: null, trend: 'unknown' };
+  const change = now - before;
+  const drop = LINK_TREND_DROP[protocol];
+  return { now, before, change, trend: change <= -drop ? 'worse' : change >= drop ? 'better' : 'steady' };
+}
+
+/** One radio link of a device, with its recent quality, for the device page. */
+export interface MeshLinkHistory {
+  peerDeviceId: string;
+  peerName: string;
+  protocol: MeshProtocol;
+  /** [time, value in the mesh's own unit], oldest first. */
+  points: Array<[string, number]>;
+  trend: LinkTrend;
+}

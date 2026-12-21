@@ -11,6 +11,7 @@ import type {
   IntegrationData,
   IntegrationDef,
   IntegrationTransport,
+  MeshLinkHistory,
   Proposal,
 } from '@homenet/shared';
 import { api } from './api';
@@ -117,6 +118,14 @@ export const useDeviceFacts = (deviceId?: string) =>
   useQuery({
     queryKey: ['integrations', 'facts', deviceId ?? ''],
     queryFn: () => api.get<DeviceIntegrationFacts[]>(`/integrations/devices/${deviceId}/facts`),
+    enabled: !!deviceId,
+  });
+
+/** A device's radio links with their recent quality (link history). */
+export const useMeshHistory = (deviceId?: string, days = 7) =>
+  useQuery({
+    queryKey: ['integrations', 'mesh-history', deviceId ?? '', days],
+    queryFn: () => api.get<MeshLinkHistory[]>(`/integrations/devices/${deviceId}/mesh-history?days=${days}`),
     enabled: !!deviceId,
   });
 

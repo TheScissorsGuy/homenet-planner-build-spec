@@ -106,13 +106,13 @@ test('phase 2 network: IP plan, policy matrix, faceplate VLANs, issues', async (
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/overview/);
 
-  // The seeded plan has exactly twenty-three planted findings (four network/cabling, five from Phase 7's
+  // The seeded plan has exactly twenty-four planted findings (four network/cabling, five from Phase 7's
   // racks, power, spares and lifecycle, two from Phase 8's Wi-Fi, four from Phase 9's security, two from
-  // Phase 11's contract renewal and naming standard, two from Phase 12's Core Services, four from the
+  // Phase 11's contract renewal and naming standard, two from Phase 12's Core Services, five from the
   // mesh health checks), shown on Overview → Issues.
   await page.goto('/overview/issues');
   const findings = page.getByTestId('lint-findings').locator(':scope > li');
-  await expect(findings).toHaveCount(23);
+  await expect(findings).toHaveCount(24);
   await expect(findings.filter({ hasText: 'tagged VLANs differ' })).toHaveCount(1);
 
   // IP Plan: pick the Servers subnet and assign its next free address.
@@ -154,13 +154,13 @@ test('phase 2 network: IP plan, policy matrix, faceplate VLANs, issues', async (
   await expect(page.getByRole('dialog')).toBeHidden();
 
   await page.goto('/overview/issues');
-  await expect(findings).toHaveCount(21);
+  await expect(findings).toHaveCount(22);
   await expect(findings.filter({ hasText: 'tagged VLANs differ' })).toHaveCount(0);
   // Suppress one; it drops off the list and shows under "suppressed".
   await findings.filter({ hasText: 'DHCP pool' }).getByRole('button', { name: 'Suppress' }).click();
-  await expect(findings).toHaveCount(20);
-  await page.getByLabel(/Show suppressed/).check();
   await expect(findings).toHaveCount(21);
+  await page.getByLabel(/Show suppressed/).check();
+  await expect(findings).toHaveCount(22);
 
   // The device Access tab explains the TV's scheduled internet.
   await page.goto('/inventory/devices');
@@ -1535,6 +1535,10 @@ test('phase 16 integrations: proposals with approval, drift, paste, live data, b
   await page.getByRole('link', { name: 'sensor-front-door' }).first().click();
   await page.getByRole('tab', { name: 'Live data' }).click();
   await expect(page.getByTestId('device-integration-facts')).toContainText('18%');
+  // Link history: the sensor's link through the bedroom bulb has been getting worse all week.
+  const links = page.getByTestId('radio-links');
+  await expect(links).toContainText('bedroom-lamp');
+  await expect(links).toContainText('worse');
 
   // The map's blast radius: the Home Assistant hub takes its automations with it.
   await page.goto('/network/map?overlay=blast');

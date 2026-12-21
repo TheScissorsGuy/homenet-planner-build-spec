@@ -134,6 +134,13 @@
       "when": 1797691113069,
       "tag": "0018_app_connect",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1797877252565,
+      "tag": "0019_mesh_link_history",
+      "breakpoints": true
     }
   ]
 }

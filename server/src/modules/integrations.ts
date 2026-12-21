@@ -8,6 +8,7 @@
  *  - /integrations/:id/sync|paste           fetch through the agent, or paste the responses
  *  - /integrations/:id/apply|ignore         act on proposals
  *  - /integrations/devices/:id/facts        what integrations know about one device
+ *  - /integrations/devices/:id/mesh-history its radio links' quality over time
  *  - /devices/:id/blast-radius              what fails with a device (branch-aware: plan data)
  */
 import { eq, inArray } from 'drizzle-orm';
@@ -102,6 +103,17 @@ export async function integrationRoutes(app: FastifyInstance): Promise<void> {
   );
   r.get('/integrations/devices/:id/facts', { schema: { tags, params: zIdParams } }, async (req) =>
     svc.deviceFacts(req.params.id),
+  );
+  r.get(
+    '/integrations/devices/:id/mesh-history',
+    {
+      schema: {
+        tags,
+        params: zIdParams,
+        querystring: z.object({ days: z.coerce.number().int().min(1).max(90).default(7) }),
+      },
+    },
+    async (req) => svc.meshHistory(req.params.id, req.query.days),
   );
 
   // The plan side reads the request's database (a branch shows its own blast radius); the

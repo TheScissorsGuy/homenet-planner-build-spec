@@ -3,9 +3,14 @@
  * reconcile sees it, a sync's stored data, and the site's reported radio meshes. Lint rules and the
  * map use these; the service builds on them.
  */
-import { eq } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, lt, or } from 'drizzle-orm';
 import {
+  linkTrend,
+  linkValue,
   matchDevices,
+  type LinkTrend,
+  type MeshLinkHistory,
+  type MeshProtocol,
   planMeshLinks,
   zIntegrationData,
   type IntegrationData,
@@ -123,4 +128,135 @@ export function siteMesh(
     }
   }
   return { links, facts };
+}
+
+// ---------------------------------------------------------------------------- link history
+
+/** How long radio link samples are kept. */
+export const MESH_HISTORY_DAYS = 90;
+
+/** One sample per reported link (pair stored once, a < b) for this sync. */
+export function recordMeshSamples(
+  db: Db | DbTx,
+  siteId: string,
+  integrationDeviceId: string | null,
+  data: IntegrationData,
+  at: string,
+): number {
+  if (!data.links.some((l) => l.source === 'mesh')) return 0;
+  const plan = integrationPlan(loadSnapshot(db, siteId));
+  const matches = Object.fromEntries(matchDevices(data, plan, integrationDeviceId));
+  const rows = planMeshLinks(data, matches).flatMap((l) => {
+    const value = linkValue(l);
+    if (value == null) return [];
+    const [a, b] = [l.aDeviceId, l.bDeviceId].sort() as [string, string];
+    return [{ siteId, aDeviceId: a, bDeviceId: b, protocol: l.protocol, at, value }];
+  });
+  // Chunked: SQLite caps bound parameters per statement.
+  for (let i = 0; i < rows.length; i += 200)
+    db.insert(s.meshLinkSamples)
+      .values(rows.slice(i, i + 200))
+      .run();
+  return rows.length;
+}
+
+export function pruneMeshSamples(db: Db | DbTx, now = Date.now(), days = MESH_HISTORY_DAYS): void {
+  db.delete(s.meshLinkSamples)
+    .where(lt(s.meshLinkSamples.at, new Date(now - days * 86_400_000).toISOString()))
+    .run();
+}
+
+/** Every link of one device over the last `days`, with its trend. */
+export function meshHistory(
+  db: Db | DbTx,
+  deviceId: string,
+  days: number,
+  now = Date.now(),
+  maxPoints = 200,
+): MeshLinkHistory[] {
+  const from = new Date(now - days * 86_400_000).toISOString();
+  const t = s.meshLinkSamples;
+  const rows = db
+    .select()
+    .from(t)
+    .where(and(or(eq(t.aDeviceId, deviceId), eq(t.bDeviceId, deviceId)), gte(t.at, from)))
+    .orderBy(asc(t.at))
+    .all();
+  const by = new Map<string, { peer: string; protocol: MeshProtocol; points: Array<[string, number]> }>();
+  for (const r of rows) {
+    const peer = r.aDeviceId === deviceId ? r.bDeviceId : r.aDeviceId;
+    const key = `${r.protocol}|${peer}`;
+    const e = by.get(key) ?? { peer, protocol: r.protocol as MeshProtocol, points: [] };
+    e.points.push([r.at, r.value]);
+    by.set(key, e);
+  }
+  if (!by.size) return [];
+  const names = new Map(
+    db
+      .select({ id: s.devices.id, name: s.devices.name })
+      .from(s.devices)
+      .where(inArray(s.devices.id, [...new Set([...by.values()].map((e) => e.peer))]))
+      .all()
+      .map((d) => [d.id, d.name]),
+  );
+  return [...by.values()]
+    .map((e) => ({
+      peerDeviceId: e.peer,
+      peerName: names.get(e.peer) ?? e.peer,
+      protocol: e.protocol,
+      points: thin(e.points, maxPoints),
+      trend: linkTrend(e.points, e.protocol, now, Math.min(days, 7)),
+    }))
+    .sort((a, b) => a.peerName.localeCompare(b.peerName));
+}
+
+/** Average into at most `max` buckets (keeps the shape of a long history for a sparkline). */
+function thin(points: Array<[string, number]>, max: number): Array<[string, number]> {
+  if (points.length <= max) return points;
+  const size = points.length / max;
+  const out: Array<[string, number]> = [];
+  for (let i = 0; i < max; i++) {
+    const chunk = points.slice(Math.floor(i * size), Math.floor((i + 1) * size));
+    if (!chunk.length) continue;
+    out.push([chunk[chunk.length - 1]![0], chunk.reduce((n, [, v]) => n + v, 0) / chunk.length]);
+  }
+  return out;
+}
+
+/** Links of a site that got clearly worse over the last week, for the lint rule. */
+export function worseningLinks(
+  db: Db | DbTx,
+  siteId: string,
+  now = Date.now(),
+): Array<{ aDeviceId: string; bDeviceId: string; protocol: MeshProtocol; trend: LinkTrend }> {
+  const t = s.meshLinkSamples;
+  const rows = db
+    .select()
+    .from(t)
+    .where(and(eq(t.siteId, siteId), gte(t.at, new Date(now - 7 * 86_400_000).toISOString())))
+    .orderBy(asc(t.at))
+    .all();
+  const by = new Map<
+    string,
+    { a: string; b: string; protocol: MeshProtocol; points: Array<[string, number]> }
+  >();
+  for (const r of rows) {
+    const key = `${r.protocol}|${r.aDeviceId}|${r.bDeviceId}`;
+    const e = by.get(key) ?? {
+      a: r.aDeviceId,
+      b: r.bDeviceId,
+      protocol: r.protocol as MeshProtocol,
+      points: [],
+    };
+    e.points.push([r.at, r.value]);
+    by.set(key, e);
+  }
+  return [...by.values()]
+    .map((e) => ({
+      aDeviceId: e.a,
+      bDeviceId: e.b,
+      protocol: e.protocol,
+      trend: linkTrend(e.points, e.protocol, now),
+    }))
+    .filter((x) => x.trend.trend === 'worse');
 }

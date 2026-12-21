@@ -1500,3 +1500,20 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
 - **Seed:** the bedroom bulb is now a ZHA router, and the battery front-door sensor reaches the coordinator only
   through it at LQI 62: a weak-link warning, a battery-path warning and a chokepoint. The Nanoleaf bulb is a
   chokepoint for the Eve plug on Thread. The demo now has 23 planted findings.
+
+### Link history
+
+- Each sync that carries mesh links records one sample per reported link pair in `mesh_link_samples` (site, both
+  devices, protocol, time, value in the mesh's own unit: Zigbee LQI, Z-Wave RSSI in dBm, Thread link quality 0–3).
+  Agent metrics have their own rollups, but those rows are keyed by agent, and a radio link belongs to two devices, so
+  it gets its own small table. Samples are kept 90 days and pruned hourly; the rows cascade when a device is deleted.
+- Only pairs matched to plan devices are kept: an unmatched neighbour has no device page to show it on.
+- **Trend:** the median of the last day against the median of the first day of the window (7 days by default).
+  Medians, so one bad sync (a microwave, a closed door) doesn't make a trend. "Worse" means a drop of at least 30 LQI,
+  6 dB or one Thread step; under two days of history the trend is "too new".
+- The device page's Live data tab shows a Radio links card (sparkline, current value, trend). The API is
+  `GET /integrations/devices/:id/mesh-history?days=` (1–90), thinned to at most 200 points per link.
+- A fifth IoT rule, `iot.mesh-link-worsening` (info), names links that got worse this week, e.g. "Zigbee link A ↔ B
+  fell from LQI 130 to LQI 62 this week".
+- **Seed:** seven days of hourly samples; the bedroom bulb ↔ front door link slides from about 130 to 62, the rest
+  wobble. The demo now has 24 planted findings.

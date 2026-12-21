@@ -269,6 +269,48 @@ describe('Integrations API', () => {
     expect(blast.devices.some((d: { id: string }) => d.id === plug.id)).toBe(true);
   });
 
+  it('records radio link quality on every sync and serves it per device', async () => {
+    const ha = (
+      await call('POST', '/integrations', { siteId, kind: 'home-assistant', name: 'HA mesh', host: 'ha2' })
+    ).json();
+    const [a, b] = [byHost('pihole'), byHost('sw-core')];
+    const bundle = (lqi: number) => ({
+      devices: JSON.stringify([
+        { id: 'x', name: 'pihole', connections: [], identifiers: [['zha', '00:00:00:00:00:00:00:01']] },
+        { id: 'y', name: 'sw-core', connections: [], identifiers: [['zha', '00:00:00:00:00:00:00:02']] },
+      ]),
+      zha: JSON.stringify([
+        {
+          ieee: '00:00:00:00:00:00:00:01',
+          device_reg_id: 'x',
+          neighbors: [{ ieee: '00:00:00:00:00:00:00:02', lqi }],
+        },
+      ]),
+    });
+    expect((await call('POST', `/integrations/${ha.id}/paste`, { bundle: bundle(180) })).statusCode).toBe(
+      200,
+    );
+    expect((await call('POST', `/integrations/${ha.id}/paste`, { bundle: bundle(150) })).statusCode).toBe(
+      200,
+    );
+    const h = (await call('GET', `/integrations/devices/${a.id}/mesh-history?days=7`)).json();
+    expect(h).toEqual([
+      expect.objectContaining({
+        peerDeviceId: b.id,
+        protocol: 'zigbee',
+        points: [
+          [expect.any(String), 180],
+          [expect.any(String), 150],
+        ],
+        trend: expect.objectContaining({ trend: 'unknown' }), // under two days of history
+      }),
+    ]);
+    // The same pair seen from the other end.
+    const other = (await call('GET', `/integrations/devices/${b.id}/mesh-history`)).json();
+    expect(other[0].peerDeviceId).toBe(a.id);
+    expect((await call('GET', `/integrations/devices/${a.id}/mesh-history?days=365`)).statusCode).toBe(400);
+  });
+
   it('deletes with an audit entry', async () => {
     const id = db.select().from(s.integrations).where(eq(s.integrations.kind, 'home-assistant')).get()!.id;
     expect((await call('DELETE', `/integrations/${id}`)).statusCode).toBe(204);

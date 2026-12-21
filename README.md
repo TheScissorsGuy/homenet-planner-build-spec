@@ -92,7 +92,7 @@ Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no ou
 > or upload the same responses. Nothing changes the plan until you approve it: new devices, VLANs, subnets, pools,
 > reservations, SSIDs, services, IoT details and LLDP cables arrive as proposals you tick and apply (what a proposal
 > needs is ticked with it). Firewall configs show drift against the policy matrix; Uptime Kuma monitors attach to the
-> devices they watch and flag critical devices nothing watches. Mesh health checks on Issues flag weak radio links, chokepoint routers and battery devices stuck behind a bulb.
+> devices they watch and flag critical devices nothing watches. Mesh health checks on Issues flag weak radio links, chokepoint routers and battery devices stuck behind a bulb, and each sync keeps the links' quality so a device page shows a link that has been getting worse for a week.
 > Device pages gain a Live
 > data tab (battery, Zigbee/Z-Wave/Thread mesh neighbours, DNS stats, UPS, monitors, automations, port counters), the map gains a blast
 > radius overlay that counts Home Assistant automations, and NUT readings feed the power-loss playbook. Phase 17 adds

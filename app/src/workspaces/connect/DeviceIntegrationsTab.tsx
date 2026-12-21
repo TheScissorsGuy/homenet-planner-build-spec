@@ -8,15 +8,99 @@ import {
   formatBps,
   type DeviceDetail,
   type DeviceIntegrationFacts,
+  type MeshLinkHistory,
   type MeshProtocol,
 } from '@homenet/shared';
-import { useDeviceFacts } from '@/lib/integrations';
+import { useDeviceFacts, useMeshHistory } from '@/lib/integrations';
 import { relativeTime } from '@/lib/utils';
 import { Badge, Card, CardHeader, Spinner, Table, Td, Th } from '@/components/ui/misc';
 import { EmptyState, ErrorBox, KeyValue, Mono } from '@/components/common/common';
 import { BlastList } from '@/workspaces/network/map/overlays';
 
 const MESH_LABEL: Record<MeshProtocol, string> = { zigbee: 'Zigbee', zwave: 'Z-Wave', thread: 'Thread' };
+
+const MESH_UNIT: Record<MeshProtocol, string> = { zigbee: 'LQI', zwave: 'dBm', thread: 'LQ' };
+const TREND_TONE = { worse: 'danger', better: 'ok', steady: 'neutral', unknown: 'neutral' } as const;
+
+function fmtLink(protocol: MeshProtocol, v: number | null): string {
+  if (v == null) return '—';
+  const n = Math.round(v * 10) / 10;
+  return protocol === 'zwave' ? `${n} dBm` : `${MESH_UNIT[protocol]} ${n}`;
+}
+
+/** A tiny line of the link's values; higher is better in every mesh's unit. */
+function Sparkline({ points }: { points: Array<[string, number]> }) {
+  if (points.length < 2) return <span className="text-xs text-muted">not enough history</span>;
+  const w = 160;
+  const h = 32;
+  const ts = points.map(([at]) => Date.parse(at));
+  const vs = points.map(([, v]) => v);
+  const [t0, t1] = [Math.min(...ts), Math.max(...ts)];
+  const [lo, hi] = [Math.min(...vs), Math.max(...vs)];
+  const x = (t: number) => (t1 === t0 ? 0 : ((t - t0) / (t1 - t0)) * w);
+  const y = (v: number) => (hi === lo ? h / 2 : h - 2 - ((v - lo) / (hi - lo)) * (h - 4));
+  const d = points.map(([, v], i) => `${i ? 'L' : 'M'}${x(ts[i]!).toFixed(1)},${y(v).toFixed(1)}`).join('');
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label="link quality over time">
+      <path d={d} fill="none" stroke="currentColor" strokeWidth={1.5} className="text-accent" />
+    </svg>
+  );
+}
+
+/** Each radio link this device has, and whether it has been getting worse this week. */
+function RadioLinksCard({ deviceId }: { deviceId: string }) {
+  const hist = useMeshHistory(deviceId);
+  if (!hist.data?.length) return null;
+  return (
+    <Card data-testid="radio-links">
+      <CardHeader
+        title="Radio links"
+        action={<span className="text-xs text-muted">quality from each sync, last 7 days</span>}
+      />
+      <Table>
+        <thead>
+          <tr>
+            <Th>Neighbour</Th>
+            <Th>Mesh</Th>
+            <Th>Week</Th>
+            <Th>Now</Th>
+            <Th>Trend</Th>
+          </tr>
+        </thead>
+        <tbody>
+          {hist.data.map((l: MeshLinkHistory) => (
+            <tr key={`${l.protocol}:${l.peerDeviceId}`}>
+              <Td>
+                <Link
+                  to="/inventory/devices/$deviceId"
+                  params={{ deviceId: l.peerDeviceId }}
+                  className="text-accent"
+                >
+                  {l.peerName}
+                </Link>
+              </Td>
+              <Td>{MESH_LABEL[l.protocol]}</Td>
+              <Td>
+                <Sparkline points={l.points} />
+              </Td>
+              <Td>
+                <Mono>{fmtLink(l.protocol, l.trend.now)}</Mono>
+              </Td>
+              <Td>
+                <Badge tone={TREND_TONE[l.trend.trend]}>
+                  {l.trend.trend === 'unknown' ? 'too new' : l.trend.trend}
+                </Badge>
+                {l.trend.trend === 'worse' || l.trend.trend === 'better' ? (
+                  <span className="ml-2 text-xs text-muted">from {fmtLink(l.protocol, l.trend.before)}</span>
+                ) : null}
+              </Td>
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+    </Card>
+  );
+}
 
 function FactsCard({ f }: { f: DeviceIntegrationFacts }) {
   const kv: Array<[string, React.ReactNode]> = [];
@@ -142,7 +226,12 @@ export function DeviceIntegrationsTab({ detail }: { detail: DeviceDetail }) {
         {facts.isLoading ? (
           <Spinner />
         ) : facts.data?.length ? (
-          facts.data.map((f) => <FactsCard key={f.integrationId} f={f} />)
+          <>
+            {facts.data.map((f) => (
+              <FactsCard key={f.integrationId} f={f} />
+            ))}
+            <RadioLinksCard deviceId={id} />
+          </>
         ) : (
           <EmptyState title="No integration sees this device">
             Add an integration under Connect › Integrations: a controller, switch, Home Assistant or DNS

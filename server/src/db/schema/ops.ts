@@ -387,3 +387,31 @@ export const integrationState = sqliteTable('integration_state', {
   /** pasted | agent | extension */
   dataSource: text(),
 });
+
+/**
+ * Radio link quality per sync (Zigbee LQI, Z-Wave dBm, Thread LQ 0–3: `value` is in the mesh's
+ * own unit), for trends on device pages. Kept 90 days; a pair is stored once, a < b.
+ */
+export const meshLinkSamples = sqliteTable(
+  'mesh_link_samples',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    siteId: text()
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    aDeviceId: text()
+      .notNull()
+      .references(() => devices.id, { onDelete: 'cascade' }),
+    bDeviceId: text()
+      .notNull()
+      .references(() => devices.id, { onDelete: 'cascade' }),
+    protocol: text().notNull(),
+    at: text().notNull(),
+    value: real().notNull(),
+  },
+  (t) => [
+    index('mesh_link_samples_a_idx').on(t.aDeviceId, t.at),
+    index('mesh_link_samples_b_idx').on(t.bDeviceId, t.at),
+    index('mesh_link_samples_at_idx').on(t.at),
+  ],
+);

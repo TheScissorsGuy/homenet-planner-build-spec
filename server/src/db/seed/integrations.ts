@@ -11,10 +11,20 @@
  * data is kept. No credentials: each integration names a credential on the agent host.
  */
 import { eq } from 'drizzle-orm';
-import { maskBundle, parseIntegration, type IntegrationBundle, type IntegrationKind } from '@homenet/shared';
+import {
+  linkValue,
+  maskBundle,
+  matchDevices,
+  parseIntegration,
+  planMeshLinks,
+  type IntegrationBundle,
+  type IntegrationKind,
+} from '@homenet/shared';
 import type { Db } from '../client.js';
 import * as s from '../schema/index.js';
 import { mutate } from '../../core/mutate.js';
+import { integrationPlan } from '../../core/integration-data.js';
+import { loadSnapshot } from '../../core/snapshot.js';
 
 const H = 3_600_000;
 const SEED_ACTOR = { id: null, name: 'Seed data', role: 'owner' as const };
@@ -313,4 +323,43 @@ export function seedDemoIntegrations(db: Db, now = Date.now()): void {
   state(ids.ha, 'home-assistant', HA_BUNDLE, 'agent', now - 20 * 60_000);
   // Fresh enough for the playbook to count it as live.
   state(ids.nut, 'nut', { ups: NUT_UPSC }, 'agent', now - 60_000);
+  seedLinkHistory(db, site.id, ha.id, now);
+}
+
+/**
+ * A week of hourly radio link samples ending at the seeded sync. The front-door sensor's link to
+ * the bedroom bulb slides from about LQI 130 to today's 62 (someone moved the bulb's lamp), so the
+ * device page shows the slide and Issues flags it; the others hold with a little noise.
+ */
+function seedLinkHistory(db: Db, siteId: string, haDeviceId: string, now: number): void {
+  const data = parseIntegration('home-assistant', maskBundle(HA_BUNDLE));
+  const plan = integrationPlan(loadSnapshot(db, siteId));
+  const links = planMeshLinks(data, Object.fromEntries(matchDevices(data, plan, haDeviceId)));
+  const names = new Map(plan.devices.map((d) => [d.id, d.name]));
+  const end = now - 20 * 60_000;
+  const rows: Array<typeof s.meshLinkSamples.$inferInsert> = [];
+  links.forEach((l, i) => {
+    const final = linkValue(l);
+    if (final == null) return;
+    const pair = [names.get(l.aDeviceId), names.get(l.bDeviceId)].sort().join('|');
+    const sliding = pair === 'bedroom-lamp|sensor-front-door';
+    for (let h = 7 * 24; h >= 0; h--) {
+      const noise = Math.sin(h * 1.7 + i * 3.1) * (l.protocol === 'thread' ? 0 : 6);
+      const base = sliding ? final + ((130 - final) * h) / (7 * 24) : final;
+      const value = l.protocol === 'zigbee' ? Math.max(0, Math.min(255, Math.round(base + noise))) : base;
+      const [a, b] = [l.aDeviceId, l.bDeviceId].sort() as [string, string];
+      rows.push({
+        siteId,
+        aDeviceId: a,
+        bDeviceId: b,
+        protocol: l.protocol,
+        at: new Date(end - h * H).toISOString(),
+        value,
+      });
+    }
+  });
+  for (let i = 0; i < rows.length; i += 200)
+    db.insert(s.meshLinkSamples)
+      .values(rows.slice(i, i + 200))
+      .run();
 }

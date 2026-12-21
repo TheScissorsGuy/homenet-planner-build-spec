@@ -91,4 +91,27 @@ describe('Demo integrations', () => {
     );
     expect(of('iot.mesh-plan-mismatch')).toEqual([]);
   });
+
+  it('has a week of link history, and the slipping door sensor link shows as getting worse', async () => {
+    const h = (await get(`/integrations/devices/${byName('sensor-front-door').id}/mesh-history`)) as Array<{
+      peerName: string;
+      points: unknown[];
+      trend: { trend: string; before: number; now: number };
+    }>;
+    expect(h).toHaveLength(1);
+    expect(h[0]).toMatchObject({ peerName: 'bedroom-lamp', trend: { trend: 'worse' } });
+    expect(h[0]!.trend.before).toBeGreaterThan(110);
+    expect(h[0]!.trend.now).toBeLessThan(80);
+    expect(h[0]!.points.length).toBeLessThanOrEqual(200);
+    const steady = (await get(`/integrations/devices/${byName('plug-coffee').id}/mesh-history`)) as Array<{
+      trend: { trend: string };
+    }>;
+    expect(steady.every((x) => x.trend.trend === 'steady')).toBe(true);
+    const r = (await get(`/lint?siteId=${siteId}`)) as {
+      findings: Array<{ ruleId: string; message: string }>;
+    };
+    expect(r.findings.filter((f) => f.ruleId === 'iot.mesh-link-worsening').map((f) => f.message)).toEqual([
+      expect.stringMatching(/^Zigbee link .+ fell from LQI 1\d\d to LQI [5-7]\d this week$/),
+    ]);
+  });
 });

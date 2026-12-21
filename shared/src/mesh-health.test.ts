@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PlanMeshLink } from './integrations.js';
-import { isWeakLink, meshHealth, type MeshHealthInput } from './mesh-health.js';
+import { isWeakLink, linkTrend, linkValue, meshHealth, type MeshHealthInput } from './mesh-health.js';
 
 const zb = (a: string, b: string, lqi: number): PlanMeshLink => ({
   aDeviceId: a,
@@ -123,5 +123,52 @@ describe('mesh health', () => {
     // Hubs (planned parents, iot_hub devices) aren't "unplanned".
     expect(h.mismatches.some((m) => m.deviceId === 'hub' || m.deviceId === 'br')).toBe(false);
     expect(h.mismatches).toHaveLength(3);
+  });
+});
+
+describe('link trend', () => {
+  const now = Date.parse('2026-12-21T12:00:00Z');
+  const at = (hoursAgo: number) => new Date(now - hoursAgo * 3_600_000).toISOString();
+  const series = (from: number, to: number) =>
+    Array.from(
+      { length: 7 * 24 },
+      (_, i) => [at(7 * 24 - i), from + ((to - from) * i) / (7 * 24 - 1)] as const,
+    );
+
+  it('reads the mesh’s own figure', () => {
+    expect(linkValue({ protocol: 'zigbee', lqi: 90, rssi: -50 })).toBe(90);
+    expect(linkValue({ protocol: 'zwave', rssi: -70 })).toBe(-70);
+    expect(linkValue({ protocol: 'thread', lq: 2 })).toBe(2);
+    expect(linkValue({ protocol: 'thread' })).toBeNull();
+  });
+
+  it('spots a link getting worse, better or holding', () => {
+    expect(linkTrend(series(130, 60), 'zigbee', now)).toMatchObject({ trend: 'worse' });
+    expect(linkTrend(series(60, 130), 'zigbee', now)).toMatchObject({ trend: 'better' });
+    expect(linkTrend(series(120, 105), 'zigbee', now)).toMatchObject({ trend: 'steady' });
+    expect(linkTrend(series(-70, -80), 'zwave', now)).toMatchObject({ trend: 'worse' });
+    // Thread link quality is a whole number: it steps from 3 to 2.
+    const step = series(3, 3).map(([ts], i) => [ts, i < 84 ? 3 : 2] as const);
+    expect(linkTrend(step, 'thread', now)).toMatchObject({ trend: 'worse', before: 3, now: 2 });
+  });
+
+  it('uses medians, so one bad sync is not a trend', () => {
+    const steady = [...series(120, 120)];
+    steady[steady.length - 1] = [steady[steady.length - 1]![0], 10];
+    expect(linkTrend(steady, 'zigbee', now)).toMatchObject({ trend: 'steady', now: 120 });
+  });
+
+  it('needs two days of history', () => {
+    expect(
+      linkTrend(
+        [
+          [at(30), 100],
+          [at(1), 20],
+        ],
+        'zigbee',
+        now,
+      ),
+    ).toMatchObject({ trend: 'unknown', now: 20 });
+    expect(linkTrend([], 'zigbee', now).trend).toBe('unknown');
   });
 });

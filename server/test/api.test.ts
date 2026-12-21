@@ -134,6 +134,22 @@ describe('auth and role guards', () => {
     await app.inject({ method: 'POST', url: '/api/v1/auth/logout', headers: { cookie: viewer } });
     expect((await app.inject({ url: '/api/v1/sites', headers: { cookie: viewer } })).statusCode).toBe(401);
   });
+
+  // Last in this block: it trips the throttle for 127.0.0.1.
+  it('throttles failed logins by the real client address, whatever X-Forwarded-For says', async () => {
+    const codes: number[] = [];
+    for (let i = 0; i < 12; i++) {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/login',
+        headers: { ...json, 'x-forwarded-for': `203.0.113.${i}` },
+        payload: { username: 'admin', password: 'nope' },
+      });
+      codes.push(res.statusCode);
+    }
+    expect(codes.slice(0, 10).every((c) => c === 401)).toBe(true);
+    expect(codes.slice(10)).toEqual([429, 429]);
+  });
 });
 
 describe('device flows on demo data (auth disabled)', () => {

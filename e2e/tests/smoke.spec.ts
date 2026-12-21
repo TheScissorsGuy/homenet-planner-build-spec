@@ -1671,6 +1671,13 @@ test('phase 17: API tokens + MCP, AI assistant, app backup, share links, kiosk, 
     await expect(gp.getByText('Read-only shared view')).toBeVisible();
     await expect(gp).toHaveURL(/\/build\/racks$/);
     await expect(gp.getByRole('img', { name: 'Closet rack elevation' })).toBeVisible();
+    // Guests get only what works for them: no write buttons, and only exports made in the browser.
+    await expect(gp.getByRole('button', { name: 'New rack' })).toHaveCount(0);
+    await expect(gp.getByRole('button', { name: /Save as template/ })).toHaveCount(0);
+    await gp.getByRole('main').getByRole('button', { name: 'Export' }).click();
+    await expect(gp.getByRole('menuitem', { name: 'SVG' })).toBeVisible();
+    await expect(gp.getByRole('menuitem', { name: /Print to PDF/ })).toHaveCount(0);
+    await gp.keyboard.press('Escape');
     // Anything outside the link is refused by the server, whatever the UI does.
     const share = shareUrl.split('share=')[1]!;
     expect((await gp.request.get('/api/v1/users', { headers: { 'x-homenet-share': share } })).status()).toBe(

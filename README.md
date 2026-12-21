@@ -123,6 +123,7 @@ All config is environment variables, set in `docker-compose.yml` or a `.env` fil
 | `AUTH_DISABLED`          | `false`            | `true` skips login entirely; everyone is treated as Owner. Only for a trusted single-user LAN. |
 | `SEED_DEMO`              | `true`             | Seed the demo house when the database has no sites. `false` starts with one empty site.        |
 | `COOKIE_SECURE`          | `false`            | Set `true` when serving over HTTPS (e.g. behind a reverse proxy).                              |
+| `TRUST_PROXY`            | `false`            | Behind a reverse proxy, its IP or CIDR (comma-separated), or `true` for any. See _Privacy_.    |
 | `LOG_LEVEL`              | `info`             | `trace` … `fatal`, or `silent`.                                                                |
 | `PORT` / `HOST`          | `8080` / `0.0.0.0` | Listen address inside the container.                                                           |
 | `DATA_DIR`               | `/data`            | Database and uploads. `DB_FILE` overrides the database path.                                   |
@@ -168,6 +169,9 @@ Device credentials are **never stored**. A device has only a _credential referen
   controller itself. A LAN agent runs only each kind's fixed read-only requests, with a credential from its own
   `credentials.json`, pins the TLS certificate or SSH key on first use, and masks secrets before upload. The server
   masks again and keeps only the parsed result. An integration with no agent is paste-only.
+- **Reverse proxies.** `X-Forwarded-For`, `-Host` and `-Proto` are ignored unless they come from a proxy named in
+  `TRUST_PROXY`. Otherwise any client could choose its own address and slip past the login throttle or ask the
+  family page about someone else's device.
 - **API, webhooks and the assistant.** Webhooks and the assistant's endpoint must be LAN hosts (or in
   `ALLOW_OUTBOUND_HOSTS`); the assistant is off until an owner points it at a model and turns it on, and the demo
   webhook is seeded disabled. Tokens and share links are shown once and stored only as SHA-256 hashes; webhook signing

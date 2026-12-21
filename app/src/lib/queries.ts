@@ -448,8 +448,8 @@ export const useAudit = (q: { siteId?: string; entityType?: string; entityId?: s
 export const useUsers = (enabled: boolean) =>
   useQuery({ queryKey: qk.users, queryFn: () => api.get<User[]>('/users'), enabled });
 
-export const useViews = (page: string) =>
-  useQuery({ queryKey: qk.views(page), queryFn: () => api.get<SavedView[]>('/views', { page }) });
+export const useViews = (page: string, enabled = true) =>
+  useQuery({ queryKey: qk.views(page), queryFn: () => api.get<SavedView[]>('/views', { page }), enabled });
 
 export const useImpact = (
   deviceId: string,

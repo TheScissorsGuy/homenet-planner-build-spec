@@ -1341,12 +1341,22 @@ holding their secrets? **Answer: a LAN agent fetches** (with paste/upload as the
   a guest can't widen a view by calling the API directly. Branches and the timeline are off in share mode.
 - The share shell asks for nothing a share can't read (the site comes from `/share/me`, not `/sites`); the e2e test
   fails on any refused call other than its own deliberate probe.
+- **What guests see** (tightened after Phase 17, from a sweep of every shared view): write buttons are gated on
+  the Editor role (the rack page's New rack was the one that wasn't), exports made in the browser (SVG, PNG,
+  draw.io, Mermaid, browser print) stay, and **Print to PDF** is hidden because it's a POST. Saved views belong to an
+  account, so `/views` is denied to every share link (a guest has no user, so the list wasn't filtered) and the
+  Views menu is hidden. The floor plan's read-only cabling defaults (`/settings/cabling`) are readable.
 - A third scope, **kiosk**, opens `/kiosk` only. `&eink=1` switches to a white, greyscale, high-contrast stylesheet with
   no animation, transitions or shadows, for e-ink panels that refresh slowly.
 - The **family page** (`/status`) is off by default; when on, it answers without a login, for one site, in plain words.
-  "Your device" is matched by the request's IP against the plan's IP assignments. Known limit: the server trusts
-  `X-Forwarded-For` (set in Phase 1 for reverse proxies), so someone on the LAN can ask about another device's
-  status by spoofing the header. The page shows only a name and up/down, so this was accepted.
+  "Your device" is matched by the request's IP against the plan's IP assignments.
+- **Proxy headers are no longer trusted by default** (changed after Phase 17). Phase 1 set Fastify's
+  `trustProxy: true`, so any client could set its own address with `X-Forwarded-For`: enough to ask the family page
+  about another device and, worse, to dodge the 10-failures-per-IP login throttle by changing the header on every
+  try. `TRUST_PROXY` (default off) takes `true` or a list of proxy IPs/CIDRs; the CSRF Origin check now uses
+  `req.host`, which follows the same setting, instead of reading `X-Forwarded-Host` itself. Hop counts aren't offered
+  (Fastify's types don't take them). Upgrading behind a proxy: set `TRUST_PROXY` to its address, or every client
+  shares the proxy's address for throttling and the family page.
 
 ### MCP and plan tools
 

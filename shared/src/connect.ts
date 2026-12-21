@@ -254,6 +254,8 @@ export const SHARE_COMMON_API = [
   '/sites',
   '/floors',
   '/settings/display',
+  // Read-only length defaults the floor plan's Cabling defaults dialog and take-off show.
+  '/settings/cabling',
   '/health',
   '/share/me',
   '/catalog',
@@ -266,6 +268,8 @@ export const SHARE_DENIED_API = [
   '/tokens',
   '/webhooks',
   '/share-links',
+  // Saved views belong to a user; a guest has none and mustn't list everyone's.
+  '/views',
   '/settings',
   '/audit',
   '/agents',

@@ -73,7 +73,7 @@ const initialLayers = (): Set<LayerId> => {
 };
 
 export function PlanTab({ plan, siteId }: { plan: FloorPlan; siteId: string }) {
-  const { units, can, display } = useApp();
+  const { units, can, display, share } = useApp();
   const editable = can('editor');
   const [url, setUrl] = useUrlState();
   const floors = useMemo(() => [...plan.floors].sort((a, b) => a.level - b.level), [plan.floors]);
@@ -340,9 +340,12 @@ export function PlanTab({ plan, siteId }: { plan: FloorPlan; siteId: string }) {
                 PNG
               </MenuItem>
               <MenuSeparator />
-              <MenuItem onSelect={() => setPrinting(true)}>
-                <Printer /> Print to PDF…
-              </MenuItem>
+              {/* Server-side PDF printing is a POST, which a share link may not make. */}
+              {share ? null : (
+                <MenuItem onSelect={() => setPrinting(true)}>
+                  <Printer /> Print to PDF…
+                </MenuItem>
+              )}
               <MenuLabel>Browser print, large format</MenuLabel>
               {(Object.keys(PAPER_SIZES) as PaperSize[]).map((size) => (
                 <MenuItem

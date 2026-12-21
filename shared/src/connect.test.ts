@@ -93,6 +93,11 @@ describe('share links', () => {
     expect(shareAllows(site, 'POST', '/devices')).toBe(false);
     expect(shareAllows(site, 'GET', '/users')).toBe(false);
     expect(shareAllows(site, 'GET', '/io/backup')).toBe(false);
+    // Saved views are per account; a guest has no account and mustn't list everyone's.
+    expect(shareAllows(site, 'GET', '/views')).toBe(false);
+    // The floor plan's read-only cabling defaults are readable; other settings aren't.
+    expect(shareAllows({ scope: 'view', view: 'floorplan' }, 'GET', '/settings/cabling')).toBe(true);
+    expect(shareAllows(site, 'PUT', '/settings/cabling')).toBe(false);
     expect(shareAllows(site, 'GET', '/settings/notifications')).toBe(false);
     expect(shareAllows(site, 'GET', '/settings/display')).toBe(true);
     // Prefixes match whole segments only.

@@ -118,7 +118,7 @@ interface Laid {
 }
 
 function MapWorkspace({ siteId, view }: { siteId: string; view: MapView }) {
-  const { can, site } = useApp();
+  const { can, site, share } = useApp();
   const canEdit = can('editor');
   const [url, setUrl] = useUrlState();
   const graphQ = useMapGraph(siteId, view);
@@ -419,14 +419,17 @@ function MapWorkspace({ siteId, view }: { siteId: string; view: MapView }) {
               <MenuItem onSelect={() => void exportAs('drawio')}>draw.io (.drawio)</MenuItem>
               <MenuItem onSelect={() => void exportAs('mermaid')}>Mermaid (.mmd)</MenuItem>
               <MenuSeparator />
-              <MenuItem
-                onSelect={() => {
-                  if (collapsed?.size) expandAll();
-                  setPendingPrint('pdf');
-                }}
-              >
-                <Printer /> Print to PDF…
-              </MenuItem>
+              {/* Server-side PDF printing is a POST, which a share link may not make. */}
+              {share ? null : (
+                <MenuItem
+                  onSelect={() => {
+                    if (collapsed?.size) expandAll();
+                    setPendingPrint('pdf');
+                  }}
+                >
+                  <Printer /> Print to PDF…
+                </MenuItem>
+              )}
               <MenuItem onSelect={() => setPrintOpen(true)}>
                 <Printer /> Print large format…
               </MenuItem>

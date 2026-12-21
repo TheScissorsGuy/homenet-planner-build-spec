@@ -87,6 +87,7 @@ export default function RackBuilderPage() {
   const rackId = String(url.rack ?? racks.data?.[0]?.id ?? '');
   const q = useRackElevation(rackId || undefined);
   const [newRack, setNewRack] = useState(false);
+  const { can } = useApp();
 
   return (
     <div>
@@ -110,9 +111,11 @@ export default function RackBuilderPage() {
                 ))}
               </Select>
             ) : null}
-            <Button variant="secondary" onClick={() => setNewRack(true)}>
-              <Plus /> New rack
-            </Button>
+            {can('editor') ? (
+              <Button variant="secondary" onClick={() => setNewRack(true)}>
+                <Plus /> New rack
+              </Button>
+            ) : null}
             {q.data ? (
               <SaveTemplateButton
                 kind="rack"
@@ -623,7 +626,8 @@ function Palette({ e }: { e: RackElevation }) {
 // ---------------------------------------------------------------- export and new rack
 
 function ExportMenu({ e }: { e: RackElevation }) {
-  const { units } = useApp();
+  // A share link may only read, so server-side PDF printing isn't offered to guests.
+  const { units, share } = useApp();
   const name = slug(e.rack.name);
   const [printing, setPrinting] = useState(false);
   return (
@@ -654,9 +658,11 @@ function ExportMenu({ e }: { e: RackElevation }) {
           >
             <FileDown /> PNG
           </MenuItem>
-          <MenuItem onSelect={() => setPrinting(true)}>
-            <Printer /> Print to PDF…
-          </MenuItem>
+          {share ? null : (
+            <MenuItem onSelect={() => setPrinting(true)}>
+              <Printer /> Print to PDF…
+            </MenuItem>
+          )}
           <MenuItem onSelect={async () => printSvg(await exportRackSvg(e, units), e.rack.name, 'Tabloid')}>
             <Printer /> Browser print
           </MenuItem>

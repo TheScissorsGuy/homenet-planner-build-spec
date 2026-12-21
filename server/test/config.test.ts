@@ -15,5 +15,15 @@ describe('loadConfig', () => {
     expect(c.seedDemo).toBe(true);
     expect(c.staticDir).toBeNull();
     expect(c.allowOutboundHosts).toEqual([]);
+    expect(c.trustProxy).toBe(false);
+  });
+
+  it('parses TRUST_PROXY as off, on or a list of proxies', () => {
+    expect(loadConfig({ TRUST_PROXY: 'false' }).trustProxy).toBe(false);
+    expect(loadConfig({ TRUST_PROXY: 'true' }).trustProxy).toBe(true);
+    expect(loadConfig({ TRUST_PROXY: '10.0.30.5, 172.16.0.0/12' }).trustProxy).toEqual([
+      '10.0.30.5',
+      '172.16.0.0/12',
+    ]);
   });
 });

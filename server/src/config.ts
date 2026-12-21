@@ -17,6 +17,11 @@ export interface Config {
   authDisabled: boolean;
   seedDemo: boolean;
   cookieSecure: boolean;
+  /**
+   * Which proxies may set X-Forwarded-For/-Host/-Proto: false (none, the default), true (any),
+   * or a list of proxy IPs/CIDRs. Passed to Fastify's `trustProxy`.
+   */
+  trustProxy: boolean | string[];
   logLevel: string;
   /** Extra non-LAN hosts the net guard allows (comma-separated). Empty by default. */
   allowOutboundHosts: string[];
@@ -39,6 +44,17 @@ export interface Config {
 const bool = (v: string | undefined, dflt: boolean): boolean =>
   v == null || v === '' ? dflt : ['1', 'true', 'yes', 'on'].includes(v.toLowerCase());
 
+/** TRUST_PROXY: empty/false → none; true → any; else a comma list of proxy IPs/CIDRs. */
+export function parseTrustProxy(v: string | undefined): boolean | string[] {
+  const raw = (v ?? '').trim();
+  if (raw === '' || ['0', 'false', 'no', 'off'].includes(raw.toLowerCase())) return false;
+  if (['true', 'yes', 'on'].includes(raw.toLowerCase())) return true;
+  return raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Partial<Config> = {}): Config {
   const dataDir = path.resolve(env.DATA_DIR ?? './data');
   const here = path.dirname(new URL(import.meta.url).pathname);
@@ -57,6 +73,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     authDisabled: bool(env.AUTH_DISABLED, false),
     seedDemo: bool(env.SEED_DEMO, true),
     cookieSecure: bool(env.COOKIE_SECURE, false),
+    trustProxy: parseTrustProxy(env.TRUST_PROXY),
     logLevel: env.LOG_LEVEL ?? 'info',
     allowOutboundHosts: (env.ALLOW_OUTBOUND_HOSTS ?? '')
       .split(',')

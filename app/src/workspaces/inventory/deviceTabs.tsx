@@ -402,7 +402,12 @@ function ServicesTab({ detail }: { detail: DeviceDetail }) {
 function IotTab({ detail }: { detail: DeviceDetail }) {
   const { iot, iotChildren } = detail;
   if (!iot && !iotChildren.length)
-    return <EmptyState title="No IoT details">IoT mesh maps arrive with the Map in Phase 3.</EmptyState>;
+    return (
+      <EmptyState title="No IoT details">
+        Protocol, hub and mesh neighbours come from an integration such as Home Assistant (Connect ›
+        Integrations).
+      </EmptyState>
+    );
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       {iot ? (

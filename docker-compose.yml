@@ -13,6 +13,8 @@ services:
       SEED_DEMO: '${SEED_DEMO:-true}'
       # Set to "true" when serving over HTTPS behind a reverse proxy.
       COOKIE_SECURE: '${COOKIE_SECURE:-false}'
+      # Behind a reverse proxy: its IP or CIDR (comma-separated), or "true" for any. Off by default.
+      TRUST_PROXY: '${TRUST_PROXY:-false}'
       LOG_LEVEL: '${LOG_LEVEL:-info}'
     volumes:
       # Database (homenet.db) and uploads. A named volume works with the non-root user out of the box.

@@ -350,8 +350,8 @@ function BuildEditor({ buildId }: { buildId: string }) {
           ))}
           {r.lines.some((l) => l.item.category === 'cable') ? (
             <p className="text-xs text-muted">
-              Cable runs use the length on each line ({lengthUnitLabel(units)}); routed lengths from the floor
-              planner arrive in a later phase.
+              Cable runs use the length on each line ({lengthUnitLabel(units)}). Routed lengths are in the
+              Floor Planner&apos;s materials take-off, which can send them to a project BOM.
             </p>
           ) : null}
         </div>

@@ -115,7 +115,9 @@ export function requiredRole(method: string, configured: Role | 'public' | undef
 export async function buildApp(config: Config, db: Db): Promise<FastifyInstance> {
   const app = Fastify({
     logger: config.logLevel === 'silent' ? false : { level: config.logLevel },
-    trustProxy: true,
+    // Off unless TRUST_PROXY names the reverse proxy: otherwise any client could pick its own IP
+    // (login throttling and the family page key on it) by sending X-Forwarded-For.
+    trustProxy: config.trustProxy,
     bodyLimit: 10 * 1024 * 1024,
   });
   app.setValidatorCompiler(validatorCompiler);
@@ -325,8 +327,8 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
     // CSRF defence in depth (cookies are SameSite=Lax): state-changing requests must be JSON
     // and, if the browser sends an Origin, it must match the Host.
     if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers.origin) {
-      const host = req.headers['x-forwarded-host'] ?? req.headers.host;
-      if (new URL(req.headers.origin).host !== host) throw forbidden('Cross-origin request refused');
+      // req.host honours X-Forwarded-Host only from a trusted proxy (TRUST_PROXY).
+      if (new URL(req.headers.origin).host !== req.host) throw forbidden('Cross-origin request refused');
     }
   });
 

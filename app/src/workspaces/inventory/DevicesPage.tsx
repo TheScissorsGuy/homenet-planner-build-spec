@@ -31,7 +31,7 @@ export default function DevicesPage() {
   const devices = useDevices(siteId);
   const rooms = useRooms(siteId);
   const racks = useRacks(siteId);
-  const views = useViews('devices');
+  const views = useViews('devices', !app.share);
   const [url, setUrl] = useUrlState();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkErr, setBulkErr] = useState<string | null>(null);
@@ -205,54 +205,57 @@ export default function DevicesPage() {
             <X /> Clear
           </Button>
         ) : null}
-        <Menu>
-          <MenuTrigger asChild>
-            <Button variant="outline" size="sm" className="ml-auto">
-              <Bookmark /> Views
-            </Button>
-          </MenuTrigger>
-          <MenuContent>
-            <MenuLabel>Saved views</MenuLabel>
-            {views.data?.length ? (
-              views.data.map((v) => (
-                <MenuItem
-                  key={v.id}
-                  onSelect={() =>
-                    setUrl({
-                      ...Object.fromEntries(FILTER_KEYS.map((k) => [k, undefined])),
-                      ...(v.state as Record<string, string>),
-                    })
-                  }
-                >
-                  <span className="flex-1">{v.name}</span>
-                  <button
-                    type="button"
-                    aria-label={`Delete view ${v.name}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void delView.mutateAsync(v.id);
-                    }}
-                    className="rounded p-0.5 hover:text-danger"
+        {/* Saved views belong to an account; a share-link guest has none. */}
+        {app.share ? null : (
+          <Menu>
+            <MenuTrigger asChild>
+              <Button variant="outline" size="sm" className="ml-auto">
+                <Bookmark /> Views
+              </Button>
+            </MenuTrigger>
+            <MenuContent>
+              <MenuLabel>Saved views</MenuLabel>
+              {views.data?.length ? (
+                views.data.map((v) => (
+                  <MenuItem
+                    key={v.id}
+                    onSelect={() =>
+                      setUrl({
+                        ...Object.fromEntries(FILTER_KEYS.map((k) => [k, undefined])),
+                        ...(v.state as Record<string, string>),
+                      })
+                    }
                   >
-                    <Trash2 />
-                  </button>
-                </MenuItem>
-              ))
-            ) : (
-              <MenuItem disabled>None yet</MenuItem>
-            )}
-            <MenuSeparator />
-            <MenuItem
-              disabled={!filtersActive && !url.sort}
-              onSelect={() => {
-                const name = window.prompt('Name this view');
-                if (name?.trim()) void saveView.mutateAsync(name.trim());
-              }}
-            >
-              <Plus /> Save current filters…
-            </MenuItem>
-          </MenuContent>
-        </Menu>
+                    <span className="flex-1">{v.name}</span>
+                    <button
+                      type="button"
+                      aria-label={`Delete view ${v.name}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void delView.mutateAsync(v.id);
+                      }}
+                      className="rounded p-0.5 hover:text-danger"
+                    >
+                      <Trash2 />
+                    </button>
+                  </MenuItem>
+                ))
+              ) : (
+                <MenuItem disabled>None yet</MenuItem>
+              )}
+              <MenuSeparator />
+              <MenuItem
+                disabled={!filtersActive && !url.sort}
+                onSelect={() => {
+                  const name = window.prompt('Name this view');
+                  if (name?.trim()) void saveView.mutateAsync(name.trim());
+                }}
+              >
+                <Plus /> Save current filters…
+              </MenuItem>
+            </MenuContent>
+          </Menu>
+        )}
       </div>
 
       {selected.size > 0 && app.can('editor') ? (

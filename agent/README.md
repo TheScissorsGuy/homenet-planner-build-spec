@@ -230,6 +230,11 @@ first-use pinning:
 | SNMP                               | `community` (v2c), or `username`, `password`, `authProtocol`, `privPassword`, `privProtocol` (v3)           |
 | Pi-hole, AdGuard, NUT, Uptime Kuma | optional `password` (plus `username` where the system has one)                                              |
 
+Home Assistant also reads Z-Wave routes (Z-Wave JS) and Matter diagnostics where those integrations
+are set up. For Thread links, set the integration's **OTBR REST port** option (8081 for the
+OpenThread Border Router add-on, which must expose it): the agent then reads `/diagnostics` and
+`/node` from the border router on the same host, without sending it the Home Assistant token.
+
 SNMP walks only the interface, LLDP, bridge and system subtrees. Each response is capped at 8 MB
 and a whole fetch at 16 MB.
 

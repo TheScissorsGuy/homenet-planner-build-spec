@@ -62,7 +62,9 @@ export type MapEdgeKind =
   /** Inter-VLAN traffic the policy allows (allow or limited). */
   | 'policy'
   /** IoT pairing (Zigbee/Thread/Z-Wave/BLE …). */
-  | 'mesh';
+  | 'mesh'
+  /** A radio link the mesh itself reports (Zigbee neighbours, Z-Wave routes, Thread links). */
+  | 'radio';
 
 export interface MapEdge {
   id: string;

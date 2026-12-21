@@ -243,6 +243,7 @@ const STROKE: Record<MapEdge['kind'], { width: number; dash?: string }> = {
   route: { width: 1.5, dash: '2 4' },
   policy: { width: 1.5, dash: '6 4' },
   mesh: { width: 1.5, dash: '4 3' },
+  radio: { width: 1, dash: '1 3' },
 };
 
 export const FloatingEdge = memo(function FloatingEdge({

@@ -1278,8 +1278,8 @@ holding their secrets? **Answer: a LAN agent fetches** (with paste/upload as the
   active devices that no monitor watches.
 - Clients with a MAC (DHCP leases, controller clients, switch forwarding tables over SNMP, Pi-hole's network table)
   become MAC sightings, so unknown-MAC alerts (Phase 9) see them.
-- **Mesh:** Zigbee neighbour tables come from ZHA. Thread, Z-Wave and Zigbee2MQTT devices are imported with their
-  protocol and hub, without neighbour links.
+- **Mesh:** Zigbee neighbour tables come from ZHA. Zigbee2MQTT devices are imported with their protocol and hub,
+  without neighbour links. (Z-Wave and Thread links were added after Phase 17; see "Mesh maps" there.)
 
 ### Extensions
 
@@ -1298,7 +1298,6 @@ holding their secrets? **Answer: a LAN agent fetches** (with paste/upload as the
 
 ### Deferred
 
-- Thread and Z-Wave neighbour maps.
 - Writing back to integrated systems (pushing firewall rules, creating Kuma monitors).
 - Fetching extension-contributed kinds through an agent.
 
@@ -1420,4 +1419,42 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
 
 - SSE streaming for MCP and the chat; MCP resources and prompts.
 - Per-view share links for Wi-Fi and Docs.
-- Mounting SMB/NFS from inside the app; encrypted backups.
+- Mounting SMB/NFS from inside the app.
+
+## After Phase 17
+
+### Mesh maps (Z-Wave and Thread)
+
+- **One link model for all three meshes.** Integration links gain `protocol` (zigbee, zwave or thread) and the
+  quality each mesh reports: Zigbee LQI (0–255), Z-Wave RSSI (dBm), Thread link quality (0–3). The UI shows the native
+  unit ("LQI 220", "−61 dBm", "LQ 2/3") rather than mapping them onto one made-up scale, which would suggest a
+  precision none of them has.
+- **IoT map:** reported links are a new `radio` edge kind, dotted and coloured per protocol, labelled with the
+  quality. They're added by the map route from every integration's latest data and only between devices already on
+  the map. They don't feed the layout (`layout: false`): the plan's pairings decide where devices sit, and radio links
+  change from one sync to the next, so letting them move the map would make it jump. The plan's pairing edges stay,
+  so the map shows planned against reported side by side.
+- **Z-Wave has routes, not neighbour tables.** Z-Wave JS reports each node's last working route (LWR) and
+  next-to-last (NLWR) to the controller: node → repeaters → controller. Each hop becomes a link. The RSSI shown for a
+  hop is `repeater_rssi[i]` for hops into a repeater and the route's `rssi` for the last hop, so it's approximate
+  (Z-Wave JS doesn't report every hop's RSSI in both directions); values outside −128…−1 (its "not available"
+  codes) are dropped. Only the LWR is drawn; the NLWR is kept in the bundle for later.
+- **Getting Z-Wave routes:** `zwave_js/subscribe_node_statistics` is the only read that returns them. The agent
+  subscribes, takes the first event (sent straight away), and unsubscribes. A node that sends nothing within five
+  seconds is noted and the rest of the Z-Wave fetch is skipped, since a timed-out read leaves the connection unsafe to
+  reuse. Each node counts against the existing sub-request cap (300).
+- **Thread needs the border router's REST API.** Home Assistant doesn't expose Thread neighbour tables, but the
+  OpenThread Border Router does (`GET /diagnostics`, `GET /node`; port 8081 in the HA add-on). It's off unless the
+  new `otbrPort` option is set. The agent reads it on the same address it already resolved for HA, over plain HTTP and
+  **without** HA's token, since the OTBR REST API takes none and shouldn't receive one. Routers link through
+  `Route.RouteData` entries with a nonzero link quality (both directions, keeping the lower); sleepy children come
+  from `ChildTable`.
+- **Matching Thread nodes to devices** needs Matter diagnostics (`matter/node_diagnostics`), which give each Matter
+  device's extended address (`mac_address`). The border router itself is matched through `/node` to the HA device
+  with an `otbr` identifier. Routers that can't be matched are counted in a note rather than guessed at.
+- **Untested against live systems.** The formats come from the Z-Wave JS, Matter server and ot-br-posix sources and
+  docs; the fixtures in `shared/src/integrations.test.ts` follow them. Pasting the responses (Integrations › paste)
+  lets a mismatch be seen and reported without an agent.
+- **Seed:** ha-green is also the border router; the Nanoleaf bulb and the Eve plug are Thread routers, the Eve
+  reaching the border router through the bulb (LQ 2/3). There's no Z-Wave device in the demo plan, so Z-Wave is
+  covered by unit tests only.

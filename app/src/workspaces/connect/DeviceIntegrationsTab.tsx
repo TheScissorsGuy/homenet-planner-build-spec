@@ -4,12 +4,19 @@
  * and its blast radius.
  */
 import { Link } from '@tanstack/react-router';
-import { formatBps, type DeviceDetail, type DeviceIntegrationFacts } from '@homenet/shared';
+import {
+  formatBps,
+  type DeviceDetail,
+  type DeviceIntegrationFacts,
+  type MeshProtocol,
+} from '@homenet/shared';
 import { useDeviceFacts } from '@/lib/integrations';
 import { relativeTime } from '@/lib/utils';
 import { Badge, Card, CardHeader, Spinner, Table, Td, Th } from '@/components/ui/misc';
 import { EmptyState, ErrorBox, KeyValue, Mono } from '@/components/common/common';
 import { BlastList } from '@/workspaces/network/map/overlays';
+
+const MESH_LABEL: Record<MeshProtocol, string> = { zigbee: 'Zigbee', zwave: 'Z-Wave', thread: 'Thread' };
 
 function FactsCard({ f }: { f: DeviceIntegrationFacts }) {
   const kv: Array<[string, React.ReactNode]> = [];
@@ -39,7 +46,9 @@ function FactsCard({ f }: { f: DeviceIntegrationFacts }) {
   if (f.mesh.length)
     kv.push([
       'Mesh neighbours',
-      f.mesh.map((m) => `${m.peerName}${m.lqi != null ? ` (LQI ${m.lqi})` : ''}`).join(', '),
+      f.mesh
+        .map((m) => `${m.peerName} (${[MESH_LABEL[m.protocol], m.quality].filter(Boolean).join(', ')})`)
+        .join(', '),
     ]);
   if (f.dns)
     kv.push(['DNS', `${f.dns.queries} queries${f.dns.blocked != null ? `, ${f.dns.blocked} blocked` : ''}`]);

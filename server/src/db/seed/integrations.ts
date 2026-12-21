@@ -62,7 +62,8 @@ const HA_BUNDLE: IntegrationBundle = {
       model: 'ZBT-1 Zigbee coordinator',
       sw_version: '2024.12.4',
       connections: [],
-      identifiers: zha('00:12:4b:00:00:00:00:01'),
+      // The Green is also the Thread border router (OpenThread Border Router add-on).
+      identifiers: [...zha('00:12:4b:00:00:00:00:01'), ['otbr', 'ha-green-otbr']],
     },
     {
       id: 'door',
@@ -104,6 +105,24 @@ const HA_BUNDLE: IntegrationBundle = {
       connections: [],
       identifiers: [['hue', 'lamp-1']],
     },
+    {
+      id: 'eve',
+      name: 'eve-energy-office',
+      manufacturer: 'Eve Systems',
+      model: 'Eve Energy',
+      sw_version: '3.5.0',
+      connections: [],
+      identifiers: [['matter', 'deviceid_eve']],
+    },
+    {
+      id: 'nanoleaf',
+      name: 'nanoleaf-living',
+      manufacturer: 'Nanoleaf',
+      model: 'Essentials A19',
+      sw_version: '4.1.3',
+      connections: [],
+      identifiers: [['matter', 'deviceid_nanoleaf']],
+    },
   ]),
   entities: JSON.stringify([
     { entity_id: 'binary_sensor.front_door', device_id: 'door' },
@@ -144,6 +163,40 @@ const HA_BUNDLE: IntegrationBundle = {
       device_reg_id: 'plug',
       neighbors: [{ ieee: '84:2e:14:00:00:00:00:04', lqi: 180 }],
     },
+  ]),
+  // Thread: the border router's /diagnostics and /node, and Matter diagnostics to match the routers.
+  // Border router (router id 0) ↔ Nanoleaf (1) ↔ Eve (2): the Eve plug talks through the bulb.
+  thread: JSON.stringify([
+    {
+      ExtAddress: 'f2e1d0c0b0a09001',
+      Rloc16: 0x0000,
+      Route: {
+        RouteData: [
+          { RouteId: 1, LinkQualityIn: 3, LinkQualityOut: 3 },
+          { RouteId: 2, LinkQualityIn: 0, LinkQualityOut: 0 },
+        ],
+      },
+    },
+    {
+      ExtAddress: 'aa11bb22cc33dd01',
+      Rloc16: 0x0400,
+      Route: {
+        RouteData: [
+          { RouteId: 0, LinkQualityIn: 3, LinkQualityOut: 3 },
+          { RouteId: 2, LinkQualityIn: 2, LinkQualityOut: 3 },
+        ],
+      },
+    },
+    {
+      ExtAddress: 'aa11bb22cc33dd02',
+      Rloc16: 0x0800,
+      Route: { RouteData: [{ RouteId: 1, LinkQualityIn: 3, LinkQualityOut: 2 }] },
+    },
+  ]),
+  thread_node: JSON.stringify({ ExtAddress: 'f2e1d0c0b0a09001', RouterCount: 3 }),
+  matter: JSON.stringify([
+    { device_id: 'nanoleaf', ext_address: 'aa11bb22cc33dd01', rloc16: 0x0400 },
+    { device_id: 'eve', ext_address: 'aa11bb22cc33dd02', rloc16: 0x0800 },
   ]),
   automations: JSON.stringify([
     {

@@ -92,7 +92,7 @@ export const INTEGRATION_DEFS: Record<IntegrationKind, IntegrationDef> = {
     kind: 'home-assistant',
     label: 'Home Assistant',
     description:
-      'Devices, areas, batteries, Zigbee mesh (ZHA) and the automations that use each device. IoT devices and their hubs become plan devices on approval.',
+      'Devices, areas, batteries, the Zigbee (ZHA), Z-Wave (Z-Wave JS) and Thread (OpenThread Border Router) mesh, and the automations that use each device. IoT devices and their hubs become plan devices on approval.',
     transports: ['http', 'https'],
     defaultTransport: 'http',
     defaultPort: 8123,
@@ -120,6 +120,30 @@ export const INTEGRATION_DEFS: Record<IntegrationKind, IntegrationDef> = {
         required: false,
       },
       {
+        id: 'zwave',
+        label: 'Z-Wave routes',
+        hint: 'If you use Z-Wave JS: {"controller_node_id": 1, "nodes": [...]} where each node is the first event of zwave_js/subscribe_node_statistics plus its "device_id"',
+        required: false,
+      },
+      {
+        id: 'thread',
+        label: 'Thread diagnostics',
+        hint: 'OpenThread Border Router REST: GET /diagnostics (the routers, their links and children)',
+        required: false,
+      },
+      {
+        id: 'thread_node',
+        label: 'Thread border router',
+        hint: 'OpenThread Border Router REST: GET /node',
+        required: false,
+      },
+      {
+        id: 'matter',
+        label: 'Matter diagnostics',
+        hint: 'A JSON array of WebSocket matter/node_diagnostics results, each with its "device_id" (Thread addresses of Matter devices)',
+        required: false,
+      },
+      {
         id: 'automations',
         label: 'Automations',
         hint: 'A JSON array of {"entity_id", "config"} from WebSocket automation/config',
@@ -128,7 +152,13 @@ export const INTEGRATION_DEFS: Record<IntegrationKind, IntegrationDef> = {
     ],
     features: ['devices', 'batteries', 'automations', 'mesh'],
     everyMin: 60,
-    options: [],
+    options: [
+      {
+        key: 'otbrPort',
+        label: 'OTBR REST port',
+        placeholder: '8081 (leave empty if you have no Thread border router)',
+      },
+    ],
   },
   opnsense: {
     kind: 'opnsense',
@@ -536,10 +566,26 @@ export const zNLink = z.object({
   bKey: zKey,
   bPort: zOptStr(80),
   source: z.enum(LINK_SOURCES),
+  /** Mesh links: the radio protocol (older data has none, and is Zigbee). */
+  protocol: z.enum(['zigbee', 'zwave', 'thread']).nullish(),
   /** Zigbee link quality (0–255) for mesh links. */
   lqi: z.number().nullish(),
+  /** Z-Wave: signal strength of the hop in dBm. */
+  rssi: z.number().nullish(),
+  /** Thread: link quality 0–3 (the lower of in and out). */
+  lq: z.number().nullish(),
   wireless: z.boolean().default(false),
 });
+
+export type MeshProtocol = NonNullable<NLink['protocol']>;
+
+/** A mesh link's quality, as people read it for its protocol ("LQI 210", "-62 dBm", "LQ 3/3"). */
+export function meshQuality(l: Pick<NLink, 'lqi' | 'rssi' | 'lq'>): string | null {
+  if (l.lqi != null) return `LQI ${l.lqi}`;
+  if (l.rssi != null) return `${l.rssi} dBm`;
+  if (l.lq != null) return `LQ ${l.lq}/3`;
+  return null;
+}
 export type NLink = z.infer<typeof zNLink>;
 
 export const zNService = z.object({
@@ -1930,7 +1976,46 @@ export interface DeviceIntegrationFacts {
   ups: NUps | null;
   monitors: NMonitor[];
   services: Array<{ name: string; kind: string; status: string | null }>;
-  mesh: Array<{ peerKey: string; peerName: string; peerDeviceId: string | null; lqi: number | null }>;
+  mesh: Array<{
+    peerKey: string;
+    peerName: string;
+    peerDeviceId: string | null;
+    protocol: MeshProtocol;
+    lqi: number | null;
+    /** "LQI 210", "-62 dBm" or "LQ 3/3". */
+    quality: string | null;
+  }>;
+}
+
+/** A reported radio link between two plan devices, for the IoT map. */
+export interface PlanMeshLink {
+  aDeviceId: string;
+  bDeviceId: string;
+  protocol: MeshProtocol;
+  quality: string | null;
+}
+
+/**
+ * The mesh links whose two ends both match plan devices, one per pair (several integrations, or
+ * a link reported from both sides, collapse into one; the first one's quality is kept).
+ */
+export function planMeshLinks(
+  data: IntegrationData,
+  matches: Record<string, DeviceMatch>,
+  seen = new Set<string>(),
+): PlanMeshLink[] {
+  const out: PlanMeshLink[] = [];
+  for (const l of data.links) {
+    if (l.source !== 'mesh') continue;
+    const a = matches[l.aKey]?.deviceId;
+    const b = matches[l.bKey]?.deviceId;
+    if (!a || !b || a === b) continue;
+    const pair = [a, b].sort().join('|');
+    if (seen.has(pair)) continue;
+    seen.add(pair);
+    out.push({ aDeviceId: a, bDeviceId: b, protocol: l.protocol ?? 'zigbee', quality: meshQuality(l) });
+  }
+  return out;
 }
 
 export function deviceFacts(
@@ -2003,7 +2088,9 @@ export function deviceFacts(
         peerKey: peer,
         peerName: matches[peer]?.name ?? nameOf(peer),
         peerDeviceId: devIdOf(peer),
+        protocol: l.protocol ?? 'zigbee',
         lqi: l.lqi ?? null,
+        quality: meshQuality(l),
       };
     });
   if (

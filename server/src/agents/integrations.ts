@@ -26,6 +26,8 @@ import {
   isAgentOnline,
   maskBundle,
   matchDevices,
+  planMeshLinks,
+  type PlanMeshLink,
   nowIso,
   parseCidr,
   parseIntegration,
@@ -836,6 +838,22 @@ export class IntegrationService {
         upsNames,
       });
       if (f) out.push(f);
+    }
+    return out;
+  }
+
+  /** Radio links the meshes report (Zigbee, Z-Wave, Thread), as plan device pairs, for the IoT map. */
+  meshLinks(siteId: string): PlanMeshLink[] {
+    const rows = this.db.select().from(s.integrations).where(eq(s.integrations.siteId, siteId)).all();
+    let plan: IntegrationPlan | null = null;
+    const seen = new Set<string>();
+    const out: PlanMeshLink[] = [];
+    for (const r of rows) {
+      const got = this.dataOf(r.id);
+      if (!got?.data.links.some((l) => l.source === 'mesh')) continue;
+      plan ??= integrationPlan(loadSnapshot(this.db, siteId));
+      const matches = Object.fromEntries(matchDevices(got.data, plan, r.deviceId));
+      out.push(...planMeshLinks(got.data, matches, seen));
     }
     return out;
   }

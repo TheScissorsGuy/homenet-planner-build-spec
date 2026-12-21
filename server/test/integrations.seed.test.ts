@@ -51,4 +51,19 @@ describe('Demo integrations', () => {
       expect.arrayContaining([expect.objectContaining({ status: 'OL', integrationId: expect.any(String) })]),
     );
   });
+
+  it('draws the reported Zigbee and Thread radio links on the IoT map', async () => {
+    const g = (await get(`/map?siteId=${siteId}&view=iot`)) as {
+      edges: Array<{ kind: string; source: string; target: string; label: string | null; layout: boolean }>;
+    };
+    const radio = g.edges.filter((e) => e.kind === 'radio');
+    const pair = (a: string, b: string) =>
+      radio.find((e) => [e.source, e.target].sort().join() === [byName(a).id, byName(b).id].sort().join());
+    expect(pair('ha-green', 'plug-coffee')).toMatchObject({ label: 'LQI 220', layout: false });
+    expect(pair('ha-green', 'nanoleaf-living')).toMatchObject({ label: 'LQ 3/3' });
+    expect(pair('nanoleaf-living', 'eve-energy-office')).toMatchObject({ label: 'LQ 2/3' });
+    expect(pair('ha-green', 'eve-energy-office')).toBeUndefined();
+    const other = (await get(`/map?siteId=${siteId}&view=logical`)) as { edges: Array<{ kind: string }> };
+    expect(other.edges.some((e) => e.kind === 'radio')).toBe(false);
+  });
 });

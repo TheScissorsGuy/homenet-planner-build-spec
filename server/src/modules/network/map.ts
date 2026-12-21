@@ -15,7 +15,7 @@ import {
   type MapView,
 } from '@homenet/shared';
 import { notFound } from '../../core/errors.js';
-import { buildMapGraph } from '../../core/mapgraph.js';
+import { addRadioLinks, buildMapGraph } from '../../core/mapgraph.js';
 import { loadSnapshot } from '../../core/snapshot.js';
 import type { Db } from '../../db/client.js';
 import * as s from '../../db/schema/index.js';
@@ -49,7 +49,8 @@ export async function mapRoutes(app: FastifyInstance): Promise<void> {
 
   r.get('/map', { schema: { tags: ['Map'], querystring: zMapQuery } }, async (req): Promise<MapGraph> => {
     requireSite(req.query.siteId);
-    return buildMapGraph(loadSnapshot(app.db, req.query.siteId), req.query.view);
+    const graph = buildMapGraph(loadSnapshot(app.db, req.query.siteId), req.query.view);
+    return graph.view === 'iot' ? addRadioLinks(graph, app.integrations.meshLinks(req.query.siteId)) : graph;
   });
 
   r.get(

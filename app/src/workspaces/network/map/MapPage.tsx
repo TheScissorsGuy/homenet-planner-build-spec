@@ -781,6 +781,7 @@ const EDGE_LABELS: Record<MapEdge['kind'], string> = {
   route: 'Gateway',
   policy: 'Allowed by policy',
   mesh: 'Mesh pairing',
+  radio: 'Radio link (reported)',
 };
 const EDGE_SAMPLE: Record<MapEdge['kind'], { width: number; dash?: string; arrow?: boolean }> = {
   wan: { width: 2.5 },
@@ -790,6 +791,7 @@ const EDGE_SAMPLE: Record<MapEdge['kind'], { width: number; dash?: string; arrow
   route: { width: 1.5, dash: '2 4', arrow: true },
   policy: { width: 1.5, dash: '6 4', arrow: true },
   mesh: { width: 1.5, dash: '4 3' },
+  radio: { width: 1, dash: '1 3' },
 };
 
 function Legend({ graph }: { graph: MapGraph }) {

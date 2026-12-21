@@ -19,6 +19,7 @@ import {
   type MapGraph,
   type MapNode,
   type MapView,
+  type PlanMeshLink,
 } from '@homenet/shared';
 import { deviceVlans } from './access.js';
 import type { DeviceRow, InterfaceRow, SiteSnapshot, VlanRow } from './snapshot.js';
@@ -536,6 +537,30 @@ function iot(snap: SiteSnapshot): Omit<MapGraph, 'siteId' | 'view'> {
     edges,
     notes: nodes.length ? [] : ['No IoT devices yet: add pairing details on a device’s IoT tab.'],
   };
+}
+
+/**
+ * Overlay the radio links a mesh reports (Zigbee neighbours, Z-Wave routes, Thread links) on the
+ * IoT view. Only links between two devices already on the map are drawn, and they don't steer the
+ * layout: the plan's pairings decide where things sit, the radio links show how they really talk.
+ */
+export function addRadioLinks(graph: MapGraph, links: readonly PlanMeshLink[]): MapGraph {
+  if (graph.view !== 'iot' || !links.length) return graph;
+  const ids = new Set(graph.nodes.filter((n) => n.kind === 'device').map((n) => n.id));
+  const extra = links
+    .filter((l) => ids.has(l.aDeviceId) && ids.has(l.bDeviceId))
+    .map((l) =>
+      edge({
+        id: `radio:${l.aDeviceId}:${l.bDeviceId}`,
+        source: l.aDeviceId,
+        target: l.bDeviceId,
+        kind: 'radio',
+        label: l.quality ?? PROTOCOL_LABELS[l.protocol] ?? l.protocol,
+        color: IOT_PROTOCOL_COLORS[l.protocol] ?? null,
+        layout: false,
+      }),
+    );
+  return extra.length ? { ...graph, edges: [...graph.edges, ...extra] } : graph;
 }
 
 const BUILDERS: Record<MapView, (snap: SiteSnapshot) => Omit<MapGraph, 'siteId' | 'view'>> = {

@@ -10,6 +10,8 @@ import {
   maskBundle,
   maskJson,
   maskResponse,
+  meshQuality,
+  planMeshLinks,
   matchDevices,
   monitorDevices,
   portNumber,
@@ -235,6 +237,116 @@ describe('Home Assistant', () => {
   });
   it('needs the device registry', () => {
     expect(() => parseIntegration('home-assistant', {})).toThrow(IntegrationParseError);
+  });
+});
+
+describe('Home Assistant Z-Wave and Thread mesh', () => {
+  const dev = (id: string, domain: string, value: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    name: id,
+    identifiers: [[domain, value]],
+    connections: [],
+    via_device_id: null,
+    entry_type: null,
+    disabled_by: null,
+    ...extra,
+  });
+  const bundle = {
+    devices: JSON.stringify([
+      dev('zstick', 'zwave_js', '3245146787-1', { model: 'Z-Stick 7 controller' }),
+      dev('lock', 'zwave_js', '3245146787-5-881:1:2'),
+      dev('dimmer', 'zwave_js', '3245146787-7'),
+      dev('siren', 'zwave_js', '3245146787-9'),
+      dev('br', 'otbr', 'otbr-entry'),
+      dev('eve', 'matter', 'deviceid_1-2-MatterNodeDevice'),
+      dev('nanoleaf', 'matter', 'deviceid_1-3-MatterNodeDevice'),
+      dev('sensor', 'matter', 'deviceid_1-4-MatterNodeDevice'),
+    ]),
+    zwave: JSON.stringify({
+      controller_node_id: 1,
+      nodes: [
+        // Direct to the controller.
+        { device_id: 'dimmer', lwr: { repeaters: [], rssi: -58, repeater_rssi: [] } },
+        // Through the dimmer, given as a device id; its own hop RSSI is "not available" (127).
+        { device_id: 'lock', lwr: { repeaters: ['dimmer'], rssi: -66, repeater_rssi: [127] } },
+        // A repeater given as a node id, and a node with no route yet.
+        { node_id: 9, lwr: { repeaters: [7], rssi: -70, repeater_rssi: [-61] } },
+        { device_id: 'zstick', lwr: null },
+      ],
+    }),
+    thread: JSON.stringify([
+      {
+        ExtAddress: '1a2b3c4d5e6f7081',
+        Rloc16: 0x5c00,
+        Route: {
+          RouteData: [
+            { RouteId: 23, LinkQualityIn: 3, LinkQualityOut: 3, RouteCost: 0 },
+            { RouteId: 41, LinkQualityIn: 2, LinkQualityOut: 3, RouteCost: 1 },
+            { RouteId: 60, LinkQualityIn: 0, LinkQualityOut: 0, RouteCost: 2 },
+          ],
+        },
+        ChildTable: [],
+      },
+      {
+        ExtAddress: 'AA:BB:CC:DD:EE:FF:00:11',
+        Rloc16: '0xa400',
+        Route: { RouteData: [{ RouteId: 23, LinkQualityIn: 3, LinkQualityOut: 2 }] },
+        ChildTable: [{ ChildId: 1, Timeout: 240 }],
+      },
+      { ExtAddress: '0000000000000099', Rloc16: 0xf000, Route: { RouteData: [] } },
+    ]),
+    thread_node: JSON.stringify({ ExtAddress: '1a2b3c4d5e6f7081', Rloc16: 23552 }),
+    matter: JSON.stringify([
+      { device_id: 'nanoleaf', network_type: 'thread', mac_address: 'aa:bb:cc:dd:ee:ff:00:11' },
+      { device_id: 'sensor', network_type: 'thread', rloc16: 0xa401 },
+      { device_id: 'eve', network_type: 'wifi', mac_address: 'c4:5b:be:01:02:03' },
+    ]),
+  };
+  const d = parseIntegration('home-assistant', bundle);
+  const link = (a: string, b: string) =>
+    d.links.find((l) => [l.aKey, l.bKey].sort().join() === [`ha:${a}`, `ha:${b}`].sort().join());
+
+  it('turns Z-Wave routes into hops: node → repeaters → controller', () => {
+    const z = d.links.filter((l) => l.protocol === 'zwave');
+    expect(z).toHaveLength(3);
+    expect(link('dimmer', 'zstick')).toMatchObject({ protocol: 'zwave', rssi: -58, source: 'mesh' });
+    // lock → dimmer (RSSI not available) and dimmer → zstick (already there, kept once).
+    expect(link('lock', 'dimmer')).toMatchObject({ rssi: null });
+    expect(link('siren', 'dimmer')).toMatchObject({ rssi: -61 });
+    expect(d.notes.some((x) => x.includes('Z-Wave routes: 1 node'))).toBe(false);
+  });
+
+  it('turns Thread diagnostics into router links and children, matched via Matter and the border router', () => {
+    const th = d.links.filter((l) => l.protocol === 'thread');
+    // br ↔ nanoleaf (router 41 is 0xa400 >> 10), sensor → nanoleaf as a child; router 60 has no link quality.
+    expect(link('br', 'nanoleaf')).toMatchObject({ protocol: 'thread', lq: 2 });
+    expect(link('sensor', 'nanoleaf')).toMatchObject({ protocol: 'thread' });
+    expect(th).toHaveLength(2);
+    expect(d.notes.some((x) => x.startsWith('Thread: 1 router(s) not matched'))).toBe(true);
+  });
+
+  it('labels quality per protocol', () => {
+    expect(meshQuality({ lqi: 210 })).toBe('LQI 210');
+    expect(meshQuality({ rssi: -58 })).toBe('-58 dBm');
+    expect(meshQuality({ lq: 2 })).toBe('LQ 2/3');
+    expect(meshQuality({})).toBeNull();
+  });
+
+  it('keeps only links whose both ends are plan devices, once per pair', () => {
+    const m = (id: string) => ({ deviceId: id, name: id, by: 'name' as const });
+    const matches = { 'ha:dimmer': m('D'), 'ha:zstick': m('Z'), 'ha:lock': m('L') };
+    const seen = new Set<string>();
+    const links = planMeshLinks(d, matches as never, seen);
+    expect(links).toEqual([
+      { aDeviceId: 'D', bDeviceId: 'Z', protocol: 'zwave', quality: '-58 dBm' },
+      { aDeviceId: 'L', bDeviceId: 'D', protocol: 'zwave', quality: null },
+    ]);
+    // A second integration reporting the same pair adds nothing.
+    expect(planMeshLinks(d, matches as never, seen)).toEqual([]);
+  });
+
+  it('tags ZHA links as Zigbee', () => {
+    expect(parseIntegration('home-assistant', HA).links.every((l) => l.protocol === 'zigbee')).toBe(true);
   });
 });
 
@@ -1043,7 +1155,16 @@ describe('reconcile against the plan', () => {
     })!;
     expect(f.batteryPct).toBe(17);
     expect(f.automations).toEqual([{ id: 'automation.night', name: 'Night mode', enabled: true }]);
-    expect(f.mesh).toEqual([{ peerKey: 'ha:plug1', peerName: 'Kitchen plug', peerDeviceId: null, lqi: 90 }]);
+    expect(f.mesh).toEqual([
+      {
+        peerKey: 'ha:plug1',
+        peerName: 'Kitchen plug',
+        peerDeviceId: null,
+        protocol: 'zigbee',
+        lqi: 90,
+        quality: 'LQI 90',
+      },
+    ]);
     expect(
       deviceFacts('d-pve', ha, r.matches, p2, {
         integrationId: 'i1',

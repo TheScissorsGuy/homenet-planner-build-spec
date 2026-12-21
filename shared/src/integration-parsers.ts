@@ -111,6 +111,188 @@ function haProtocol(dev: J): NonNullable<NDevice['iot']>['protocol'] | null {
   return null;
 }
 
+/** One mesh link per pair of devices; the first report of a pair wins. */
+function pushMesh(
+  d: IntegrationData,
+  seen: Set<string>,
+  link: Omit<IntegrationData['links'][number], 'source' | 'wireless' | 'aPort' | 'bPort'>,
+) {
+  if (link.aKey === link.bKey) return;
+  const pair = [link.aKey, link.bKey].sort().join('|');
+  if (seen.has(pair)) return;
+  seen.add(pair);
+  d.links.push({ ...link, aPort: null, bPort: null, source: 'mesh', wireless: true });
+}
+
+/** Z-Wave JS identifiers are "<home id>-<node id>" (optionally followed by "-<product>"). */
+function zwaveNodeId(dev: J): number | null {
+  for (const pair of Array.isArray(dev.identifiers) ? (dev.identifiers as unknown[]) : []) {
+    if (!Array.isArray(pair) || pair[0] !== 'zwave_js' || typeof pair[1] !== 'string') continue;
+    const m = /^\d+-(\d+)(?:-|$)/.exec(pair[1]);
+    if (m) return Number(m[1]);
+  }
+  return null;
+}
+
+/** Z-Wave JS reports an unavailable RSSI as 125–127; real readings are negative dBm. */
+const zwaveRssi = (v: unknown) => {
+  const x = n(v);
+  return x != null && x < 0 && x > -128 ? x : null;
+};
+
+/**
+ * Z-Wave mesh from Z-Wave JS node statistics. Z-Wave has no neighbour tables in Home Assistant,
+ * but each node reports its last working route (LWR: the repeaters a frame took to the
+ * controller), so the links are the hops of those routes: node → repeater … → controller. A node
+ * with no repeaters talks to the controller directly. Repeaters may be HA device ids or node ids.
+ */
+function haZwaveMesh(raw: unknown, devices: J[], known: Set<string>, d: IntegrationData) {
+  if (raw == null) return;
+  const nodes = Array.isArray(raw) ? raw.filter(isObj) : list(raw, 'nodes');
+  if (!nodes.length) return;
+  const byNode = new Map<number, string>();
+  for (const dev of devices) {
+    const id = s(dev.id);
+    const node = zwaveNodeId(dev);
+    if (id && known.has(id) && node != null) byNode.set(node, `ha:${id}`);
+  }
+  const keyOf = (v: unknown): string | null => {
+    if (typeof v === 'number') return byNode.get(v) ?? null;
+    const id = s(v);
+    if (!id) return null;
+    if (known.has(id)) return `ha:${id}`;
+    return /^\d+$/.test(id) ? (byNode.get(Number(id)) ?? null) : null;
+  };
+  let controller: string | null = null;
+  const ctrlNode = isObj(raw) ? n(raw.controller_node_id) : null;
+  if (ctrlNode != null) controller = byNode.get(ctrlNode) ?? null;
+  for (const x of nodes)
+    if (!controller && (x.is_controller_node === true || x.isControllerNode === true))
+      controller = keyOf(x.device_id) ?? keyOf(n(x.node_id));
+  controller ??= byNode.get(1) ?? null;
+  if (!controller) {
+    d.notes.push('Z-Wave routes: no controller found, so no Z-Wave mesh links');
+    return;
+  }
+  const seen = new Set<string>();
+  let skipped = 0;
+  for (const x of nodes) {
+    const me = keyOf(x.device_id) ?? keyOf(n(x.node_id));
+    if (!me || me === controller) continue;
+    const lwr = isObj(x.lwr) ? x.lwr : isObj(x.nlwr) ? x.nlwr : null;
+    if (!lwr) {
+      skipped++;
+      continue;
+    }
+    const reps = Array.isArray(lwr.repeaters) ? lwr.repeaters : [];
+    const path = [me, ...reps.map(keyOf)];
+    if (path.some((k) => !k)) {
+      skipped++;
+      continue;
+    }
+    path.push(controller);
+    const repRssi = Array.isArray(lwr.repeater_rssi) ? lwr.repeater_rssi : [];
+    for (let i = 0; i < path.length - 1; i++) {
+      // Hop i arrives at repeater i (its RSSI), the last hop at the controller (the route's RSSI).
+      const rssi = i < reps.length ? zwaveRssi(repRssi[i]) : zwaveRssi(lwr.rssi);
+      pushMesh(d, seen, { aKey: path[i]!, bKey: path[i + 1]!, protocol: 'zwave', rssi });
+    }
+  }
+  if (skipped) d.notes.push(`Z-Wave routes: ${skipped} node(s) had no usable route yet`);
+}
+
+/** Thread extended addresses and RLOC16s, in whatever spelling the source used. */
+const extAddr = (v: unknown) => {
+  const x = s(v)
+    ?.toLowerCase()
+    .replace(/^0x/, '')
+    .replace(/[^0-9a-f]/g, '');
+  return x && x.length === 16 ? x : null;
+};
+const rloc = (v: unknown): number | null => {
+  if (typeof v === 'string' && /^0x[0-9a-f]+$/i.test(v.trim())) return parseInt(v.trim(), 16);
+  const x = n(v);
+  return x != null && x >= 0 && x <= 0xffff ? x : null;
+};
+
+/**
+ * Thread mesh from the OpenThread Border Router's network diagnostics. Each router lists the
+ * routers it hears directly (route data with a link quality) and its children. Thread nodes are
+ * matched to Home Assistant devices by extended address or RLOC16 from Matter diagnostics, and
+ * the border router itself by its /node extended address (or the HA "otbr" device).
+ */
+function haThreadMesh(
+  raw: unknown,
+  nodeRaw: unknown,
+  matter: J[],
+  devices: J[],
+  known: Set<string>,
+  d: IntegrationData,
+) {
+  if (raw == null) return;
+  const routers = Array.isArray(raw) ? raw.filter(isObj) : list(raw, 'diagnostics', 'routers');
+  if (!routers.length) return;
+  const byExt = new Map<string, string>();
+  const byRloc = new Map<number, string>();
+  for (const m of matter) {
+    const id = s(m.device_id);
+    if (!id || !known.has(id)) continue;
+    const ext = extAddr(m.ext_address ?? m.extended_address ?? m.mac_address);
+    if (ext) byExt.set(ext, `ha:${id}`);
+    const r = rloc(m.rloc16);
+    if (r != null) byRloc.set(r, `ha:${id}`);
+  }
+  const brExt = isObj(nodeRaw) ? extAddr(nodeRaw.ExtAddress ?? nodeRaw.ext_address) : null;
+  if (brExt && !byExt.has(brExt)) {
+    const otbr = devices.filter((dev) =>
+      (Array.isArray(dev.identifiers) ? (dev.identifiers as unknown[]) : []).some(
+        (p) => Array.isArray(p) && p[0] === 'otbr',
+      ),
+    );
+    const id = otbr.length === 1 ? s(otbr[0]!.id) : null;
+    if (id && known.has(id)) byExt.set(brExt, `ha:${id}`);
+  }
+  // Router id → device key (RLOC16 of a router is its id << 10).
+  const routerKey = new Map<number, string>();
+  for (const r of routers) {
+    const r16 = rloc(r.Rloc16 ?? r.rloc16);
+    if (r16 == null) continue;
+    const key = byExt.get(extAddr(r.ExtAddress ?? r.ext_address) ?? '') ?? byRloc.get(r16);
+    if (key) routerKey.set(r16 >> 10, key);
+  }
+  const seen = new Set<string>();
+  let unmatched = 0;
+  for (const r of routers) {
+    const r16 = rloc(r.Rloc16 ?? r.rloc16);
+    if (r16 == null) continue;
+    const me = routerKey.get(r16 >> 10);
+    if (!me) {
+      unmatched++;
+      continue;
+    }
+    const route = isObj(r.Route) ? r.Route : isObj(r.route) ? r.route : {};
+    for (const rd of list(route.RouteData ?? route.route_data)) {
+      const peer = routerKey.get(n(rd.RouteId ?? rd.route_id) ?? -1);
+      const lin = n(rd.LinkQualityIn ?? rd.link_quality_in) ?? 0;
+      const lout = n(rd.LinkQualityOut ?? rd.link_quality_out) ?? 0;
+      // Route data covers every router; a direct neighbour is one with a link quality.
+      if (!peer || (lin <= 0 && lout <= 0)) continue;
+      const q = [lin, lout].filter((x) => x > 0);
+      pushMesh(d, seen, { aKey: me, bKey: peer, protocol: 'thread', lq: Math.min(...q) });
+    }
+    for (const c of list(r.ChildTable ?? r.child_table)) {
+      const childId = n(c.ChildId ?? c.child_id);
+      if (childId == null) continue;
+      const child = byRloc.get((r16 & 0xfc00) | childId);
+      if (child) pushMesh(d, seen, { aKey: child, bKey: me, protocol: 'thread' });
+    }
+  }
+  if (unmatched)
+    d.notes.push(
+      `Thread: ${unmatched} router(s) not matched to a Home Assistant device (add "matter" diagnostics to match them)`,
+    );
+}
+
 /** Every device_id and entity_id mentioned anywhere in an automation's config. */
 function automationRefs(v: unknown, out: { devices: Set<string>; entities: Set<string> }, depth = 0) {
   if (depth > 40) return;
@@ -235,11 +417,22 @@ function parseHomeAssistant(b: IntegrationBundle, d: IntegrationData) {
         bKey: bk,
         bPort: null,
         source: 'mesh',
+        protocol: 'zigbee',
         lqi: n(nb.lqi),
         wireless: true,
       });
     }
   }
+
+  haZwaveMesh(json(b, 'zwave', d), devices, known, d);
+  haThreadMesh(
+    json(b, 'thread', d),
+    json(b, 'thread_node', d),
+    list(json(b, 'matter', d)),
+    devices,
+    known,
+    d,
+  );
 
   for (const a of autos) {
     const cfg = isObj(a.config) ? a.config : a;

@@ -31,7 +31,8 @@ const defaultLabel = (e: MapEdge) => e.label;
 const xml = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-const isDashed = (e: MapEdge) => e.state !== 'installed' || e.kind === 'policy' || e.kind === 'mesh';
+const isDashed = (e: MapEdge) =>
+  e.state !== 'installed' || e.kind === 'policy' || e.kind === 'mesh' || e.kind === 'radio';
 const isDirected = (e: MapEdge) => e.kind === 'policy' || e.kind === 'route';
 
 /** Depth in the container tree, so parents are drawn before (under) their children. */

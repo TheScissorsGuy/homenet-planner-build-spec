@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/gosnmp/gosnmp"
 	"golang.org/x/net/websocket"
@@ -271,6 +272,113 @@ func TestHomeAssistantOverWebSocket(t *testing.T) {
 	}
 	if !strings.Contains(r.Bundle["automations"], `"automation.night"`) || !strings.Contains(r.Bundle["automations"], "Night") {
 		t.Errorf("automations: %q", r.Bundle["automations"])
+	}
+}
+
+func TestHomeAssistantMeshes(t *testing.T) {
+	defer func(w time.Duration) { haEventWait = w }(haEventWait)
+	haEventWait = 200 * time.Millisecond
+	var otbrAuth []string
+	otbr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		otbrAuth = append(otbrAuth, r.Header.Get("Authorization"))
+		switch r.URL.Path {
+		case "/diagnostics":
+			fmt.Fprint(w, `[{"ExtAddress":"aa01","Rloc16":1024}]`)
+		case "/node":
+			fmt.Fprint(w, `{"ExtAddress":"f201"}`)
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer otbr.Close()
+	unsubscribed := 0
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/states", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, `[]`) })
+	mux.Handle("/api/websocket", websocket.Handler(func(ws *websocket.Conn) {
+		_ = websocket.JSON.Send(ws, map[string]string{"type": "auth_required"})
+		var auth map[string]string
+		_ = websocket.JSON.Receive(ws, &auth)
+		_ = websocket.JSON.Send(ws, map[string]string{"type": "auth_ok"})
+		for {
+			var m map[string]any
+			if websocket.JSON.Receive(ws, &m) != nil {
+				return
+			}
+			id := m["id"]
+			ok := func(res any) {
+				_ = websocket.JSON.Send(ws, map[string]any{"id": id, "type": "result", "success": true, "result": res})
+			}
+			switch m["type"] {
+			case "config/device_registry/list":
+				ok([]map[string]any{
+					{"id": "ctl", "identifiers": [][]string{{"zwave_js", "42-1"}}},
+					{"id": "lock", "identifiers": [][]string{{"zwave_js", "42-5"}}},
+					{"id": "silent", "identifiers": [][]string{{"zwave_js", "42-9"}}},
+					{"id": "eve", "identifiers": [][]string{{"matter", "x"}}},
+				})
+			case "zwave_js/network_status":
+				ok(map[string]any{"controller": map[string]any{"own_node_id": 1}})
+			case "zwave_js/subscribe_node_statistics":
+				switch m["device_id"] {
+				case "lock": // the event may come before the result
+					_ = websocket.JSON.Send(ws, map[string]any{"id": id, "type": "event", "event": map[string]any{
+						"source": "node", "lwr": map[string]any{"repeaters": []string{}, "rssi": -60}}})
+					ok(nil)
+				case "ctl":
+					ok(nil)
+					_ = websocket.JSON.Send(ws, map[string]any{"id": id, "type": "event", "event": map[string]any{"source": "node", "lwr": nil}})
+				default: // never sends an event: given up after the wait
+					ok(nil)
+				}
+			case "unsubscribe_events":
+				unsubscribed++
+				ok(nil)
+			case "matter/node_diagnostics":
+				ok(map[string]any{"network_type": "thread", "mac_address": "aa01"})
+			default:
+				_ = websocket.JSON.Send(ws, map[string]any{"id": id, "type": "result", "success": false, "error": map[string]string{"message": "Unknown command."}})
+			}
+		}
+	}))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	host, port := hostPort(t, srv.URL)
+	_, otbrPort := hostPort(t, otbr.URL)
+	dir := credDir(t, map[string]local.Credential{"ha": {Host: host, Token: "llat"}})
+	r := Integration(dir, protocol.JobParams{Integration: "home-assistant", Transport: "http", Host: host, Port: port,
+		CredentialRef: "ha", Options: map[string]string{"otbrPort": strconv.Itoa(otbrPort)}})
+	if !r.OK {
+		t.Fatalf("fetch failed: %s", r.Error)
+	}
+	var zw struct {
+		ControllerNodeID int `json:"controller_node_id"`
+		Nodes            []struct {
+			DeviceID string         `json:"device_id"`
+			LWR      map[string]any `json:"lwr"`
+		} `json:"nodes"`
+	}
+	if err := json.Unmarshal([]byte(r.Bundle["zwave"]), &zw); err != nil {
+		t.Fatalf("zwave: %v (%q)", err, r.Bundle["zwave"])
+	}
+	if zw.ControllerNodeID != 1 || len(zw.Nodes) != 1 || zw.Nodes[0].DeviceID != "lock" || zw.Nodes[0].LWR["rssi"] != float64(-60) {
+		t.Errorf("zwave: %s", r.Bundle["zwave"])
+	}
+	if unsubscribed != 2 {
+		t.Errorf("unsubscribed %d times, want 2", unsubscribed)
+	}
+	if !strings.Contains(r.Bundle["matter"], `"device_id":"eve"`) || !strings.Contains(r.Bundle["matter"], "aa01") {
+		t.Errorf("matter: %s", r.Bundle["matter"])
+	}
+	if !strings.Contains(r.Bundle["thread"], "Rloc16") || !strings.Contains(r.Bundle["thread_node"], "f201") {
+		t.Errorf("thread: %s / %s", r.Bundle["thread"], r.Bundle["thread_node"])
+	}
+	for _, a := range otbrAuth {
+		if a != "" {
+			t.Errorf("sent %q to the border router", a)
+		}
+	}
+	if !strings.Contains(r.Output, "subscribe_node_statistics") {
+		t.Errorf("the silent node isn't noted: %q", r.Output)
 	}
 }
 

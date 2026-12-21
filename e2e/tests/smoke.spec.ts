@@ -1837,6 +1837,45 @@ test('new-device checklist: VLAN, fixed address, cloud, password, firmware as ap
   expect(consoleErrors, 'console errors').toEqual([]);
 });
 
+test('wi-fi survey: imported readings on the plan and calibrated wall losses', async ({ page, baseURL }) => {
+  test.setTimeout(90_000);
+  const origin = new URL(baseURL!).origin;
+  const foreign = trackForeignRequests(page, origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  // The seeded walkthrough reads weaker than predicted through drywall: the fit says so.
+  await page.goto('/network/wifi?tab=survey');
+  await expect(page.getByTestId('survey-readings-table')).toContainText('Walkthrough 2026-12-14');
+  const fit = page.getByTestId('survey-fit');
+  await expect(fit).toContainText(/drywall/i);
+  await fit.getByRole('button', { name: 'Apply to predictions' }).click();
+  await expect(page.getByTestId('survey-calibration')).toContainText(/Calibrated from \d+ readings/);
+
+  // A pasted CSV is previewed, then imported.
+  await page.locator('#survey-csv').fill('Location,Signal (dBm),Frequency (MHz)\nOffice,-58,5180\n');
+  await page.getByRole('button', { name: 'Read file' }).click();
+  await expect(page.getByTestId('survey-preview')).toContainText('1 of 1 rows can be imported');
+  await page.getByRole('button', { name: 'Import 1 reading' }).click();
+  await expect(page.getByTestId('survey-preview')).toHaveCount(0);
+  await expect(page.getByTestId('survey-readings-table')).toContainText('-58');
+
+  // The readings sit next to the predicted heatmap on the floor plan.
+  await page.goto('/build/floor-planner?heatmap=5');
+  await expect(page.getByTestId('heatmap')).toBeVisible();
+  await expect(page.getByTestId('survey-readings')).toBeAttached();
+  await expect(page.getByTestId('survey-summary')).toContainText(/survey readings? here/);
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});
+
 async function siteIdOf(page: Page): Promise<string> {
   const sites = (await (await page.request.get('/api/v1/sites')).json()) as Array<{ id: string }>;
   return sites[0]!.id;

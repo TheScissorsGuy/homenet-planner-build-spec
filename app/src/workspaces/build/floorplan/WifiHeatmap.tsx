@@ -7,12 +7,14 @@
  * the browser's smoothing turns the cells into a continuous heatmap (and exports keep it).
  */
 import { useMemo } from 'react';
+import { Link } from '@tanstack/react-router';
 import { MoveRight } from 'lucide-react';
 import {
   SIGNAL_CLASSES,
   WEAK_ROOM_SHARE,
   WIFI_BANDS,
   WIFI_BAND_LABELS,
+  checkReadings,
   coverageGrid,
   roomCoverage,
   suggestApMoves,
@@ -79,6 +81,8 @@ export interface Heatmap {
   moves: ApMove[];
   conflicts: ChannelConflict[];
   apCount: number;
+  /** Survey readings on this floor and band, with what the model predicts at each spot. */
+  readings: Array<{ id: string; at: [number, number]; measured: number; predicted: number | null }>;
 }
 
 /** Everything the heatmap shows for one floor and band. */
@@ -89,6 +93,10 @@ export function useHeatmap(v: WifiView | undefined, floorId: string, band: WifiB
     const g = coverageGrid(v.scene, floorId, band, { ...opts, cellMm: 250 });
     const href = g ? paint(g) : null;
     const onFloor = new Set(v.scene.aps.filter((a) => a.floorId === floorId).map((a) => a.id));
+    const here = (v.readings ?? [])
+      .filter((r) => r.floorId === floorId && r.band === band)
+      .map((r) => ({ ...r, roomId: null, label: null }));
+    const checked = new Map(checkReadings(v.scene, here, opts.clientHeightMm).map((c) => [c.id, c]));
     return {
       band,
       image: g && href ? { href, x: g.x0, y: g.y0, w: g.cols * g.cellMm, h: g.rows * g.cellMm } : null,
@@ -98,6 +106,12 @@ export function useHeatmap(v: WifiView | undefined, floorId: string, band: WifiB
       ),
       conflicts: v.conflicts.filter((c) => c.band === band && (onFloor.has(c.a) || onFloor.has(c.b))),
       apCount: g?.aps.length ?? 0,
+      readings: here.map((r) => ({
+        id: r.id,
+        at: r.at,
+        measured: r.dbm,
+        predicted: checked.get(r.id)?.predicted ?? null,
+      })),
     };
   }, [v, floorId, band]);
 }
@@ -125,7 +139,60 @@ export function MoveArrows({ moves, k, p }: { moves: ApMove[]; k: number; p: Pal
   );
 }
 
+/** Survey readings: a dot in the measured signal's colour, the measured value and the prediction. */
+export function ReadingMarkers({ readings, k, p }: { readings: Heatmap['readings']; k: number; p: Palette }) {
+  return (
+    <g style={{ pointerEvents: 'none' }} data-testid="survey-readings">
+      {readings.map((r) => {
+        const rgb = signalRgb(r.measured);
+        const fs = 11 * k;
+        return (
+          <g key={r.id} data-reading={r.measured}>
+            <circle
+              cx={r.at[0]}
+              cy={r.at[1]}
+              r={7 * k}
+              fill={rgb ? `rgb(${rgb.join(',')})` : p.muted}
+              stroke={p.text}
+              strokeWidth={1.5 * k}
+            />
+            <text
+              x={r.at[0] + 10 * k}
+              y={r.at[1] - 2 * k}
+              fontSize={fs}
+              fill={p.text}
+              stroke={p.bg}
+              strokeWidth={3 * k}
+              paintOrder="stroke"
+            >
+              {Math.round(r.measured)} dBm
+            </text>
+            {r.predicted != null ? (
+              <text
+                x={r.at[0] + 10 * k}
+                y={r.at[1] + fs}
+                fontSize={fs * 0.85}
+                fill={p.muted}
+                stroke={p.bg}
+                strokeWidth={3 * k}
+                paintOrder="stroke"
+              >
+                predicted {Math.round(r.predicted)}
+              </text>
+            ) : null}
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
 const pct = (x: number) => `${Math.round(x * 100)}%`;
+/** Root-mean-square difference between measured and predicted, to one decimal. */
+const surveyError = (rs: Heatmap['readings']) => {
+  const d = rs.filter((r) => r.predicted != null).map((r) => r.measured - r.predicted!);
+  return d.length ? Math.round(Math.sqrt(d.reduce((t, x) => t + x * x, 0) / d.length) * 10) / 10 : 0;
+};
 
 /** Band picker, legend, weak rooms, conflicts and suggested moves, floating over the canvas. */
 export function HeatmapPanel({
@@ -199,6 +266,19 @@ export function HeatmapPanel({
               <p className="mt-1 text-ok">Every room here is covered.</p>
             ) : null}
           </div>
+          {h.readings.length ? (
+            <p data-testid="survey-summary">
+              {h.readings.length} survey reading{h.readings.length === 1 ? '' : 's'} here, predictions off by{' '}
+              {surveyError(h.readings)} dB on average.{' '}
+              <Link
+                className="text-accent hover:underline"
+                to="/network/wifi"
+                search={{ tab: 'survey' } as never}
+              >
+                Survey
+              </Link>
+            </p>
+          ) : null}
           {h.conflicts.length ? (
             <div>
               <div className="mb-1 font-medium text-warn">Channel overlap</div>

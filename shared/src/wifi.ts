@@ -137,11 +137,27 @@ export interface WifiRoom {
   polygon: Point[];
 }
 
+/**
+ * Learned from a Wi-Fi survey: how much more (or less) each wall material blocks than the table says,
+ * as a factor (0.3 = 30% more loss), and a per-band offset for what walls don't explain (the AP's real
+ * power and antennas, the phone's radio). Applied wherever the signal is predicted.
+ */
+export interface WifiCalibration {
+  wallFactor: Partial<Record<WallMaterial, number>>;
+  offsetDb: Partial<Record<WifiBand, number>>;
+  fittedAt: string;
+  readings: number;
+  rmsBefore: number;
+  rmsAfter: number;
+}
+
 export interface WifiScene {
   floors: WifiFloor[];
   walls: WifiWall[];
   rooms: WifiRoom[];
   aps: WifiAp[];
+  /** Null or missing: the published wall losses as they are. */
+  calibration?: WifiCalibration | null;
 }
 
 /** Typical EIRP of a home AP per band, in dBm. */
@@ -190,18 +206,45 @@ function crossAt(p: Point, q: Point, a: Point, b: Point): number | null {
   return t > 0 && t < 1 && u >= 0 && u <= 1 ? u : null;
 }
 
-/** Loss of every wall on a floor that the straight line p→q crosses. */
-export function wallLossDb(walls: WifiWall[], floorId: string, p: Point, q: Point, band: WifiBand): number {
+/**
+ * The table loss of each wall material the straight line p→q crosses on a floor (summed per
+ * material), and of the doors, windows and openings it passes through instead.
+ */
+export function wallCrossings(
+  walls: WifiWall[],
+  floorId: string,
+  p: Point,
+  q: Point,
+  band: WifiBand,
+): { byMaterial: Partial<Record<WallMaterial, number>>; openingsDb: number } {
   const i = bandIdx(band);
-  let loss = 0;
+  const byMaterial: Partial<Record<WallMaterial, number>> = {};
+  let openingsDb = 0;
   for (const w of walls) {
     if (w.floorId !== floorId) continue;
     const u = crossAt(p, q, w.a, w.b);
     if (u === null) continue;
     const along = u * Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
     const gap = w.openings.find((o) => along >= o.fromMm && along <= o.toMm);
-    loss += gap ? OPENING_LOSS_DB[gap.kind][i] : WALL_LOSS_DB[w.material][i];
+    if (gap) openingsDb += OPENING_LOSS_DB[gap.kind][i];
+    else byMaterial[w.material] = (byMaterial[w.material] ?? 0) + WALL_LOSS_DB[w.material][i];
   }
+  return { byMaterial, openingsDb };
+}
+
+/** Loss of every wall on a floor that the straight line p→q crosses, with any survey calibration. */
+export function wallLossDb(
+  walls: WifiWall[],
+  floorId: string,
+  p: Point,
+  q: Point,
+  band: WifiBand,
+  calibration?: WifiCalibration | null,
+): number {
+  const c = wallCrossings(walls, floorId, p, q, band);
+  let loss = c.openingsDb;
+  for (const [m, db] of Object.entries(c.byMaterial) as Array<[WallMaterial, number]>)
+    loss += db * (1 + (calibration?.wallFactor[m] ?? 0));
   return loss;
 }
 
@@ -232,8 +275,10 @@ export function rssiAt(
     fspl1m(radio.band) +
     10 * PATH_LOSS_EXPONENT * Math.log10(d) +
     slabs +
-    wallLossDb(scene.walls, floorId, ap.at, p, radio.band);
-  return (radio.txPowerDbm ?? DEFAULT_TX_DBM[radio.band]) - loss;
+    wallLossDb(scene.walls, floorId, ap.at, p, radio.band, scene.calibration);
+  return (
+    (radio.txPowerDbm ?? DEFAULT_TX_DBM[radio.band]) - loss + (scene.calibration?.offsetDb[radio.band] ?? 0)
+  );
 }
 
 export const radioOn = (ap: WifiAp, band: WifiBand) => ap.radios.find((r) => r.band === band && r.enabled);
@@ -695,4 +740,13 @@ export interface WifiView {
   conflicts: ChannelConflict[];
   /** Everything the heatmap needs, built once on the server. */
   scene: WifiScene;
+  /** Survey readings, drawn on the floor plan next to the prediction. */
+  readings: Array<{
+    id: string;
+    floorId: string;
+    at: Point;
+    band: WifiBand;
+    dbm: number;
+    apId: string | null;
+  }>;
 }

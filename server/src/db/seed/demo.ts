@@ -29,6 +29,7 @@ import { seedDemoAgents } from './agents.js';
 import { seedDemoOps } from './ops.js';
 import { seedDemoIntegrations } from './integrations.js';
 import { seedDemoConnect } from './connect.js';
+import { seedDemoSurvey } from './survey.js';
 import * as s from '../schema/index.js';
 
 const SEED_ACTOR = { id: null, name: 'Seed data', role: 'owner' as const };
@@ -906,6 +907,7 @@ export function seedDemo(db: Db): void {
     notes: 'The network closet key is on the hook by the garage door.',
     includeGuest: true,
   });
+  seedDemoSurvey(db, db.select({ id: s.sites.id }).from(s.sites).get()!.id);
   // A camera Home Assistant reported that hasn't been set up yet: its new-device checklist is open.
   const cam = db.select({ id: s.devices.id }).from(s.devices).where(eq(s.devices.name, 'cam-backyard')).get();
   if (cam)

@@ -17,6 +17,7 @@ import {
   type SecuritySettings,
   type Standards,
   type WifiSettings,
+  type WifiCalibration,
 } from '@homenet/shared';
 import { getSetting } from '../modules/misc.js';
 
@@ -48,6 +49,7 @@ export type WallRow = typeof s.walls.$inferSelect;
 export type OpeningRow = typeof s.openings.$inferSelect;
 export type SsidRow = typeof s.ssids.$inferSelect;
 export type RadioRow = typeof s.wifiRadios.$inferSelect;
+export type WifiReadingRow = typeof s.wifiReadings.$inferSelect;
 export type ExposureRow = typeof s.natRules.$inferSelect;
 export type VpnTunnelRow = typeof s.vpnTunnels.$inferSelect;
 export type VpnPeerRow = typeof s.vpnPeers.$inferSelect;
@@ -97,6 +99,9 @@ export interface SiteSnapshot {
   ssids: SsidRow[];
   radios: RadioRow[];
   wifi: WifiSettings;
+  wifiReadings: WifiReadingRow[];
+  /** The site's applied survey calibration, or null for the table wall losses. */
+  wifiCalibration: WifiCalibration | null;
   exposures: ExposureRow[];
   vpnTunnels: VpnTunnelRow[];
   vpnPeers: VpnPeerRow[];
@@ -183,6 +188,8 @@ export function loadSnapshot(db: Db | DbTx, siteId: string): SiteSnapshot {
     ssids: db.select().from(s.ssids).where(eq(s.ssids.siteId, siteId)).all(),
     radios: db.select().from(s.wifiRadios).where(eq(s.wifiRadios.siteId, siteId)).all(),
     wifi: zWifiSettings.parse(getSetting(db as Db, 'global', 'wifi') ?? {}),
+    wifiReadings: db.select().from(s.wifiReadings).where(eq(s.wifiReadings.siteId, siteId)).all(),
+    wifiCalibration: (getSetting(db as Db, siteId, 'wifi-calibration') as WifiCalibration | null) ?? null,
     exposures: db.select().from(s.natRules).where(eq(s.natRules.siteId, siteId)).all(),
     vpnTunnels: db.select().from(s.vpnTunnels).where(eq(s.vpnTunnels.siteId, siteId)).all(),
     vpnPeers: db.select().from(s.vpnPeers).where(eq(s.vpnPeers.siteId, siteId)).all(),
@@ -270,6 +277,8 @@ type SnapshotRows = Pick<
       | 'ssids'
       | 'radios'
       | 'wifi'
+      | 'wifiReadings'
+      | 'wifiCalibration'
       | 'exposures'
       | 'vpnTunnels'
       | 'vpnPeers'
@@ -308,6 +317,8 @@ export function buildSnapshot(rows: SnapshotRows): SiteSnapshot {
     ssids: rows.ssids ?? [],
     radios: rows.radios ?? [],
     wifi: rows.wifi ?? zWifiSettings.parse({}),
+    wifiReadings: rows.wifiReadings ?? [],
+    wifiCalibration: rows.wifiCalibration ?? null,
     exposures: rows.exposures ?? [],
     vpnTunnels: rows.vpnTunnels ?? [],
     vpnPeers: rows.vpnPeers ?? [],

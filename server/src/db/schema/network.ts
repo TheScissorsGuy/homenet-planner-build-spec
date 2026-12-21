@@ -1,6 +1,6 @@
-import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { devices, interfaces, services } from './inventory.js';
-import { sites } from './place.js';
+import { floors, rooms, sites } from './place.js';
 import { json, pk, timestamps } from './_helpers.js';
 
 export const vlans = sqliteTable(
@@ -113,6 +113,39 @@ export const wifiRadios = sqliteTable(
     ...timestamps,
   },
   (t) => [uniqueIndex('wifi_radios_device_band').on(t.deviceId, t.band)],
+);
+
+/**
+ * A Wi-Fi signal reading taken somewhere in the house (imported from a phone app's CSV or typed in
+ * per room), compared with the predicted heatmap and used to fit the wall losses.
+ */
+export const wifiReadings = sqliteTable(
+  'wifi_readings',
+  {
+    id: pk(),
+    siteId: text()
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    floorId: text()
+      .notNull()
+      .references(() => floors.id, { onDelete: 'cascade' }),
+    roomId: text().references(() => rooms.id, { onDelete: 'set null' }),
+    /** Plan position in mm (the room's middle when only the room was given). */
+    x: real().notNull(),
+    y: real().notNull(),
+    band: text().notNull(),
+    dbm: real().notNull(),
+    /** The AP heard, when known. */
+    apId: text().references(() => devices.id, { onDelete: 'set null' }),
+    ssid: text(),
+    bssid: text(),
+    /** The survey it belongs to, e.g. "Walkthrough 2026-12-20". */
+    label: text(),
+    takenAt: text(),
+    source: text().notNull().default('manual'),
+    ...timestamps,
+  },
+  (t) => [index('wifi_readings_site_idx').on(t.siteId)],
 );
 
 /** One cell of the VLAN × VLAN matrix. */

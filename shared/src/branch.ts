@@ -259,6 +259,7 @@ const PHASE_OF: Record<string, number> = {
   ip_assignment: 7,
   ssid: 8,
   wifi_radio: 8,
+  wifi_reading: 8,
   vpn_tunnel: 8,
   vpn_peer: 9,
   service: 9,

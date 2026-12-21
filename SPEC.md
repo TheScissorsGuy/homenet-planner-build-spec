@@ -150,6 +150,7 @@ Each project is a full page:
 - **Materials take-off:** total bulk cable by type, the number of boxes/spools to buy (e.g. 1000 ft boxes, with leftover shown), plus keystones, wall plates, patch panel ports, patch cords by length, RJ45/fiber connectors, velcro, and conduit. **Push it to a project BOM** with one click.
 - Cable distance limit warnings (100 m copper, fiber budgets) and checks for runs alongside power lines
 - **Wi-Fi heatmap simulation:** per AP, using a simple path-loss model with wall attenuation by material, per band. It shows coverage, weak spots and suggested AP moves, plus channel overlap warnings between nearby APs.
+- **Wi-Fi survey:** real signal readings taken around the house, imported from a phone app's CSV (such as WiFiman) or typed in per room, are shown on the floor plan next to the predicted heatmap with the prediction at each spot. A fit from the readings adjusts the wall loss per material (and a small per-band offset); it is applied to later predictions only when the owner or an editor chooses, and can be reset.
 - **Layers** you can toggle: network, power, Wi-Fi heatmap, IoT mesh, cameras, cabling, labels
 - **3D stacked-floor view** (optional) showing devices and cable risers
 - Export as PNG/SVG/PDF with print presets (§10.6)

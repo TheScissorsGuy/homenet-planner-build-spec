@@ -40,7 +40,7 @@ import { ErrorBox } from '@/components/common/common';
 import { PAPER_SIZES, download, printSvg, svgToPng, type PaperSize } from '../../network/map/exporting';
 import { PlanCanvas, type CableDraft, type CanvasAction } from './PlanCanvas';
 import { Inspector } from './Inspector';
-import { HeatmapPanel, MoveArrows, useHeatmap } from './WifiHeatmap';
+import { HeatmapPanel, MoveArrows, ReadingMarkers, useHeatmap } from './WifiHeatmap';
 import { Palette as PlacePalette } from './Palette';
 import { PlanDialogs, type PlanDialog } from './Dialogs';
 import { CablingSettingsDialog } from './CablingSettings';
@@ -493,7 +493,14 @@ export function PlanTab({ plan, siteId }: { plan: FloorPlan; siteId: string }) {
             svgRef={svgRef}
             heat={heat?.image}
             overlay={
-              heat?.moves.length ? (k) => <MoveArrows moves={heat.moves} k={k} p={palette} /> : undefined
+              heat?.moves.length || heat?.readings.length
+                ? (k) => (
+                    <>
+                      <MoveArrows moves={heat.moves} k={k} p={palette} />
+                      <ReadingMarkers readings={heat.readings} k={k} p={palette} />
+                    </>
+                  )
+                : undefined
             }
           />
         </div>

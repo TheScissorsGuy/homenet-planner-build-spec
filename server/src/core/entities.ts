@@ -174,6 +174,11 @@ export const ENTITIES = {
     label: (r) => `${str(r.band)} GHz radio`,
     url: (r) => `/network/wifi?ap=${str(r.deviceId)}`,
   },
+  wifi_reading: {
+    table: s.wifiReadings,
+    label: (r) => `${str(r.dbm)} dBm reading`,
+    url: () => `/network/wifi`,
+  },
   vpn_tunnel: {
     table: s.vpnTunnels,
     label: (r) => str(r.name),

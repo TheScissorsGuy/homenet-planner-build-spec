@@ -36,6 +36,7 @@ import { wsRoutes } from './core/ws.js';
 import { authRoutes } from './modules/auth.js';
 import { deviceRoutes } from './modules/devices/routes.js';
 import { onboardingRoutes } from './modules/devices/onboarding.js';
+import { wifiSurveyRoutes } from './modules/wifi-survey.js';
 import { interfaceRoutes } from './modules/interfaces.js';
 import { APP_VERSION, miscRoutes } from './modules/misc.js';
 import { placeRoutes } from './modules/place.js';
@@ -418,6 +419,7 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
       await api.register(rackRoutes);
       await api.register(powerRoutes);
       await api.register(wifiRoutes);
+      await api.register(wifiSurveyRoutes);
       await api.register(securityRoutes);
       await api.register(branchRoutes);
       await api.register(templateRoutes);

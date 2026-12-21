@@ -90,6 +90,14 @@ export function wifiView(db: Db, siteId: string): WifiView {
       .sort((a, b) => a.name.localeCompare(b.name)),
     conflicts: channelConflicts(scene, snap.wifi.hearDbm),
     scene,
+    readings: snap.wifiReadings.map((r) => ({
+      id: r.id,
+      floorId: r.floorId,
+      at: [r.x, r.y] as [number, number],
+      band: r.band as WifiBand,
+      dbm: r.dbm,
+      apId: r.apId,
+    })),
   };
 }
 

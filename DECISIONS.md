@@ -1597,3 +1597,32 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
   place for those.
 - **Seed:** cam-backyard has an open checklist from "Home Assistant"; the suggestions move it to Cameras with a
   reservation.
+
+### Wi-Fi survey
+
+- **Readings are plan rows.** `wifi_readings` (floor, optional room, x/y on the plan in mm, band, dBm, optional AP,
+  SSID, BSSID, survey name, time, source) go through `mutate()` like everything else, so they are audited, searchable,
+  branch-aware and in backups. Clearing a survey deletes its rows in one transaction.
+- **CSV import is preview first.** The server parses (`parseSurveyCsv`, pure, in shared) and returns every row with
+  its problems; nothing is saved until Import. Columns are matched by common header names (location/room/place,
+  signal/rssi/dbm, x/y with m/cm/mm/ft from the header or guessed from the size, band/frequency/channel, bssid,
+  ssid). A row without x/y goes to the middle of the named room. Positive signal values are taken as negative dBm.
+  The AP comes from an exact BSSID, else the same first five octets if only one AP matches (radios often add one to
+  the last octet), else the AP's name. **I couldn't check WiFiman's export columns offline**, so the importer leans
+  on aliases and the preview rather than a fixed format; a file it can't read says which column it's missing.
+- **What is fitted:** one factor per wall material that scales its table loss (`loss × (1 + factor)`), and one
+  offset per band for everything the model doesn't know (AP transmit power, phone antenna, furniture). Ridge
+  regression on prediction errors, pulling each value toward 0 (no change), so a material crossed by few readings
+  barely moves. A material needs at least 10 dB of crossings in the readings to get a factor, and a fit needs at
+  least 3 readings. Factors are clamped to −0.8…+1.5 and offsets to ±15 dB, so a bad reading can't turn a wall
+  into a mirror or a brick into a vault. The fit always starts from the table losses, not the current calibration,
+  so re-fitting doesn't compound.
+- **Applied on demand, per site.** The fit is shown (each factor, RMS error before and after) and stored as a site
+  setting only when someone with edit rights clicks Apply. The heatmap, coverage, AP moves and the 3D view then use
+  it; Reset deletes the setting.
+- **Shown next to the prediction, not blended in.** The floor plan draws each reading as a dot in the measured
+  signal's colour with the measured and predicted values, and the panel says how far off the predictions are on
+  average. Interpolating readings into the heatmap would hide where the model is wrong.
+- **Seed:** an 18-reading "Walkthrough 2026-12-14", generated from the demo plan with drywall 40 % and concrete
+  30 % lossier than the table and 5 GHz 3 dB weaker, plus small deterministic noise, so the fit has something real to
+  find.

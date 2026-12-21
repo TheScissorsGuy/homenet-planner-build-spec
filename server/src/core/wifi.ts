@@ -103,6 +103,7 @@ export function wifiScene(snap: SiteSnapshot): WifiScene {
       .filter((r) => r.polygon && r.polygon.length >= 3)
       .map((r) => ({ id: r.id, name: r.name, floorId: r.floorId, polygon: r.polygon! })),
     aps,
+    calibration: snap.wifiCalibration,
   };
 }
 

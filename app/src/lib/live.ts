@@ -68,6 +68,7 @@ const KEYS_BY_ENTITY: Record<string, string[]> = {
   cable_route: [PLAN, 'links', 'device'],
   ssid: [WIFI, 'bible'],
   wifi_radio: [WIFI, 'device'],
+  wifi_reading: [WIFI],
   exposure: [SEC, 'lint'],
   certificate: [SEC],
   firmware_record: [SEC, 'device'],

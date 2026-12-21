@@ -38,6 +38,7 @@ import { Badge, Card, CardHeader, Spinner, Table, Td, Th } from '@/components/ui
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { EmptyState, ErrorBox, Field, PageHeader, StatusBadge } from '@/components/common/common';
 import { CARD_H, CARD_W, guestCardSvg, printCard } from './qrcard';
+import { SurveyTab } from './SurveyTab';
 
 export default function WifiPage() {
   const siteId = useSiteId();
@@ -74,6 +75,7 @@ export default function WifiPage() {
             <TabsList className="mb-3">
               <TabsTrigger value="networks">Networks {q.data.ssids.length}</TabsTrigger>
               <TabsTrigger value="aps">Access points {q.data.aps.length}</TabsTrigger>
+              <TabsTrigger value="survey">Survey {q.data.readings.length}</TabsTrigger>
               <TabsTrigger value="settings">Settings</TabsTrigger>
             </TabsList>
             <TabsContent value="networks">
@@ -81,6 +83,9 @@ export default function WifiPage() {
             </TabsContent>
             <TabsContent value="aps">
               <AccessPoints v={q.data} />
+            </TabsContent>
+            <TabsContent value="survey">
+              <SurveyTab v={q.data} />
             </TabsContent>
             <TabsContent value="settings">
               <SettingsCard s={q.data.settings} />

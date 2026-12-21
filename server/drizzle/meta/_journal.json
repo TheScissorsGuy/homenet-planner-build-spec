@@ -162,6 +162,13 @@
       "when": 1797880229140,
       "tag": "0022_device_onboarding",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1797881343628,
+      "tag": "0023_wifi_survey",
+      "breakpoints": true
     }
   ]
 }

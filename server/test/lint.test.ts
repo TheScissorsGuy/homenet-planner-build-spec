@@ -33,7 +33,7 @@ function demo() {
 }
 
 describe('lint on the demo seed', () => {
-  it('finds exactly the twenty-four planted problems', () => {
+  it('finds exactly the twenty-six planted problems', () => {
     const { lint } = demo();
     const r = lint();
     expect(r.findings.map((f) => f.ruleId).sort()).toEqual([
@@ -59,10 +59,12 @@ describe('lint on the demo seed', () => {
       'spares.low',
       'standards.naming',
       'trunk.mismatch',
+      'vpn.policy-reach',
+      'vpn.policy-reach',
       'wifi.channel-overlap',
       'wifi.ssid-vlan-missing',
     ]);
-    expect(r.counts).toMatchObject({ error: 1, warning: 17, info: 6 });
+    expect(r.counts).toMatchObject({ error: 1, warning: 19, info: 6 });
     expect(r.findings.find((f) => f.ruleId === 'standards.naming')!.message).toMatch(/^ISP modem: /);
     expect(r.findings.find((f) => f.ruleId === 'docs.contact-renewal')!.message).toMatch(
       /^FiberNet \(internet provider\) renews on \d{4}-\d{2}-\d{2}$/,
@@ -154,7 +156,7 @@ describe('rules', () => {
       void sub;
     });
     const ids = t.ids();
-    expect(ids.filter((x) => x === 'subnet.overlap').length).toBe(8); // the /16 overlaps all eight /24s
+    expect(ids.filter((x) => x === 'subnet.overlap').length).toBe(9); // the /16 overlaps all nine /24s (eight VLANs and the VPN)
     expect(ids).toContain('subnet.gateway');
     expect(ids).toContain('subnet.no-vlan');
     expect(t.lint().findings.some((x) => x.ruleId === 'dhcp.pool' && x.message.includes('overlap'))).toBe(

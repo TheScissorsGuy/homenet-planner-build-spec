@@ -20,6 +20,7 @@ import { mutate, type Mutator } from '../../core/mutate.js';
 import { putSetting } from '../../modules/misc.js';
 import { seedDemoPlan } from './plan.js';
 import { seedDemoPower } from './power.js';
+import { seedDemoVpn } from './vpn.js';
 import { seedDemoWifi } from './wifi.js';
 import { seedDemoSecurity } from './security.js';
 import { seedDemoDocs } from './docs.js';
@@ -861,6 +862,7 @@ export function seedDemo(db: Db): void {
     seedDemoPower(m, { siteId, rackId: rack.id });
     seedDemoWifi(m, { siteId, vlans: V });
     seedDemoSecurity(m, { siteId });
+    seedDemoVpn(m, { siteId, vlans: V, fwId: fw.device.id });
     seedDemoDocs(m, { siteId });
 
     const builds = seedDemoBuilds(m, { siteId, rackId: rack.id, coreId: core.device.id, vlans: V });

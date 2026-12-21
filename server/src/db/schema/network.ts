@@ -192,3 +192,56 @@ export const schedules = sqliteTable('schedules', {
   enabled: integer({ mode: 'boolean' }).notNull().default(true),
   ...timestamps,
 });
+
+/**
+ * WireGuard tunnels (VPN planner). Private keys are never stored: `credentialRef` says where the
+ * server's key is kept, and generated configs carry a placeholder.
+ */
+export const vpnTunnels = sqliteTable('vpn_tunnels', {
+  id: pk(),
+  siteId: text()
+    .notNull()
+    .references(() => sites.id, { onDelete: 'cascade' }),
+  name: text().notNull(),
+  interfaceName: text().notNull().default('wg0'),
+  serverDeviceId: text().references(() => devices.id, { onDelete: 'set null' }),
+  endpoint: text(),
+  listenPort: integer().notNull().default(51820),
+  cidr: text().notNull(),
+  dns: json<string[]>().notNull().default([]),
+  /** The VLAN that stands for the tunnel in the policy matrix. */
+  zoneVlanId: text().references(() => vlans.id, { onDelete: 'set null' }),
+  mtu: integer(),
+  publicKey: text(),
+  credentialRef: text(),
+  notes: text(),
+  ...timestamps,
+});
+
+/** A phone, laptop or other site that connects to a tunnel. */
+export const vpnPeers = sqliteTable(
+  'vpn_peers',
+  {
+    id: pk(),
+    siteId: text()
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    tunnelId: text()
+      .notNull()
+      .references(() => vpnTunnels.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    kind: text().notNull().default('phone'),
+    deviceId: text().references(() => devices.id, { onDelete: 'set null' }),
+    address: text().notNull(),
+    mode: text().notNull().default('split'),
+    reachVlanIds: json<string[]>().notNull().default([]),
+    remoteCidrs: json<string[]>().notNull().default([]),
+    keepalive: integer(),
+    publicKey: text(),
+    credentialRef: text(),
+    enabled: integer({ mode: 'boolean' }).notNull().default(true),
+    notes: text(),
+    ...timestamps,
+  },
+  (t) => [index('vpn_peers_tunnel_idx').on(t.tunnelId)],
+);

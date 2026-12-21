@@ -53,6 +53,7 @@ import {
   MonitorSmartphone,
   QrCode,
   Webhook,
+  KeyRound,
 } from 'lucide-react';
 import { registries, type PageDef } from '@/lib/registry';
 
@@ -100,6 +101,7 @@ const PowerPage = lazy(() => import('./inventory/power/PowerPage'));
 const SparesPage = lazy(() => import('./inventory/spares/SparesPage'));
 const LifecyclePage = lazy(() => import('./inventory/lifecycle/LifecyclePage'));
 const WifiPage = lazy(() => import('./network/wifi/WifiPage'));
+const VpnPage = lazy(() => import('./network/VpnPage'));
 const WikiPage = lazy(() => import('./docs/WikiPage'));
 const JournalPage = lazy(() => import('./docs/JournalPage'));
 const BiblePage = lazy(() => import('./docs/BiblePage'));
@@ -320,6 +322,18 @@ export function registerBuiltins(): void {
       keywords: ['ssid', 'wireless', 'channel', 'ap', 'access point', 'qr', 'guest', 'dfs'],
     },
     40,
+  );
+  page(
+    'network',
+    'vpn',
+    'VPN',
+    {
+      component: VpnPage,
+      icon: KeyRound,
+      description: 'WireGuard remote access: peers, tunnel subnet, split or full tunnel, generated configs.',
+      keywords: ['wireguard', 'vpn', 'remote access', 'peer', 'tunnel', 'wg'],
+    },
+    45,
   );
   page(
     'network',

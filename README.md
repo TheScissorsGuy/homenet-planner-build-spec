@@ -92,7 +92,7 @@ Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no ou
 > or upload the same responses. Nothing changes the plan until you approve it: new devices, VLANs, subnets, pools,
 > reservations, SSIDs, services, IoT details and LLDP cables arrive as proposals you tick and apply (what a proposal
 > needs is ticked with it). Firewall configs show drift against the policy matrix; Uptime Kuma monitors attach to the
-> devices they watch and flag critical devices nothing watches. Mesh health checks on Issues flag weak radio links, chokepoint routers and battery devices stuck behind a bulb, and each sync keeps the links' quality so a device page shows a link that has been getting worse for a week.
+> devices they watch and flag critical devices nothing watches. Mesh health checks on Issues flag weak radio links, chokepoint routers and battery devices stuck behind a bulb, and each sync keeps the links' quality so a device page shows a link that has been getting worse for a week. Network › VPN plans WireGuard remote access (peers, tunnel subnet, split or full tunnel), checks each peer's planned reach against the firewall policy, and generates configs with placeholders where the private keys go.
 > Device pages gain a Live
 > data tab (battery, Zigbee/Z-Wave/Thread mesh neighbours, DNS stats, UPS, monitors, automations, port counters), the map gains a blast
 > radius overlay that counts Home Assistant automations, and NUT readings feed the power-loss playbook. Phase 17 adds
@@ -485,6 +485,8 @@ difference. Accounts, settings, alerts, templates and the branch list itself alw
     details, outlet batches, spares (with an atomic count adjust), lifecycle rows and replacements to a project BOM
   - `wifi`: the Wi-Fi view (SSIDs, APs and radios, conflicts, scene), SSIDs, radios per AP (validated per band and
     regulatory domain), the channel plan and applying it, and Wi-Fi settings
+  - `network/vpn`: WireGuard tunnels and peers (next free address on create), the VPN view with each peer's routes
+    and the checks, and the server and peer configs as text files
   - `security`: exposures (CRUD, mark reviewed), access paths, scores and per-device checklists, certificates (and
     local PEM parsing), firmware, compliance (report, export, baseline statuses, custom controls), MAC sightings
     (record, approve, add as device), alert status and security settings
@@ -543,7 +545,7 @@ and the materials take-off. `rack.ts` is rack fit analysis (overflow, overlap, d
 `power.ts` is downstream load through UPS/PDU chains, UPS runtime reports and energy cost with time-of-use;
 `lifecycle.ts` is date states, age and reminders, and spare stock state. `wifi.ts` is the Wi-Fi model: channels per
 band and regulatory domain, the path-loss model with wall and floor attenuation, the coverage grid, room coverage and
-suggested AP moves, channel conflicts, the channel planner and the `WIFI:` QR payload. `security.ts` is the hardening
+suggested AP moves, channel conflicts, the channel planner and the `WIFI:` QR payload. `vpn.ts` is the WireGuard planner: tunnel and peer schemas, address allocation, AllowedIPs for split and full tunnels, the wg-quick config writers and the checks against the IP plan and policy matrix. `security.ts` is the hardening
 check catalog, version comparison, port-spec matching, lease/ARP table parsing, certificate and exposure states, the
 scoring formulas, the home baseline controls and the compliance report exporters. `branch.ts` is the branch model:
 the three-way row diff and conflict kinds, merge patches, foreign-key merge order, the migration planner (phases,

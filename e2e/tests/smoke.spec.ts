@@ -106,13 +106,13 @@ test('phase 2 network: IP plan, policy matrix, faceplate VLANs, issues', async (
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/overview/);
 
-  // The seeded plan has exactly twenty-four planted findings (four network/cabling, five from Phase 7's
+  // The seeded plan has exactly twenty-six planted findings (four network/cabling, five from Phase 7's
   // racks, power, spares and lifecycle, two from Phase 8's Wi-Fi, four from Phase 9's security, two from
   // Phase 11's contract renewal and naming standard, two from Phase 12's Core Services, five from the
-  // mesh health checks), shown on Overview → Issues.
+  // mesh health checks, two from the VPN planner), shown on Overview → Issues.
   await page.goto('/overview/issues');
   const findings = page.getByTestId('lint-findings').locator(':scope > li');
-  await expect(findings).toHaveCount(24);
+  await expect(findings).toHaveCount(26);
   await expect(findings.filter({ hasText: 'tagged VLANs differ' })).toHaveCount(1);
 
   // IP Plan: pick the Servers subnet and assign its next free address.
@@ -154,19 +154,41 @@ test('phase 2 network: IP plan, policy matrix, faceplate VLANs, issues', async (
   await expect(page.getByRole('dialog')).toBeHidden();
 
   await page.goto('/overview/issues');
-  await expect(findings).toHaveCount(22);
+  await expect(findings).toHaveCount(24);
   await expect(findings.filter({ hasText: 'tagged VLANs differ' })).toHaveCount(0);
   // Suppress one; it drops off the list and shows under "suppressed".
   await findings.filter({ hasText: 'DHCP pool' }).getByRole('button', { name: 'Suppress' }).click();
-  await expect(findings).toHaveCount(21);
+  await expect(findings).toHaveCount(23);
   await page.getByLabel(/Show suppressed/).check();
-  await expect(findings).toHaveCount(22);
+  await expect(findings).toHaveCount(24);
 
   // The device Access tab explains the TV's scheduled internet.
   await page.goto('/inventory/devices');
   await page.getByRole('link', { name: 'living-tv' }).first().click();
   await page.getByRole('tab', { name: 'Access' }).click();
   await expect(page.getByTestId('access-internet')).toContainText('scheduled');
+
+  // VPN planner: the policy lets the VPN reach IoT, which the phone's plan doesn't list.
+  await page.goto('/network/vpn');
+  await expect(page.getByTestId('vpn-findings')).toContainText(
+    "sam-phone can reach IoT (policy VPN → IoT: allow), but its plan doesn't list it. Is that intended?",
+  );
+  await page.getByRole('button', { name: 'Config for sam-phone' }).click();
+  const conf = page.getByTestId('vpn-config');
+  await expect(conf).toContainText('Endpoint = vpn.example.net:51820');
+  await expect(conf).toContainText('PrivateKey = <sam-phone private key');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  // Adding a peer hands out the next free tunnel address; one that lists everything the VPN can
+  // reach (and its DNS server's network) raises no questions.
+  await page.getByRole('button', { name: 'Add peer' }).click();
+  await page.locator('#vp-name').fill('e2e-tablet');
+  await page.getByRole('checkbox', { name: /20\s*Trusted/ }).check();
+  await page.getByRole('checkbox', { name: /30\s*Servers/ }).check();
+  await page.getByRole('checkbox', { name: /40\s*IoT$/ }).check();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByRole('row', { name: /e2e-tablet/ })).toContainText('10.0.80.4');
 
   expect(foreign, 'requests left the app origin').toEqual([]);
   expect(consoleErrors, 'console errors').toEqual([]);

@@ -1,0 +1,45 @@
+CREATE TABLE `vpn_peers` (
+	`id` text PRIMARY KEY NOT NULL,
+	`site_id` text NOT NULL,
+	`tunnel_id` text NOT NULL,
+	`name` text NOT NULL,
+	`kind` text DEFAULT 'phone' NOT NULL,
+	`device_id` text,
+	`address` text NOT NULL,
+	`mode` text DEFAULT 'split' NOT NULL,
+	`reach_vlan_ids` text DEFAULT '[]' NOT NULL,
+	`remote_cidrs` text DEFAULT '[]' NOT NULL,
+	`keepalive` integer,
+	`public_key` text,
+	`credential_ref` text,
+	`enabled` integer DEFAULT true NOT NULL,
+	`notes` text,
+	`created_at` text NOT NULL,
+	`updated_at` text NOT NULL,
+	FOREIGN KEY (`site_id`) REFERENCES `sites`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`tunnel_id`) REFERENCES `vpn_tunnels`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`device_id`) REFERENCES `devices`(`id`) ON UPDATE no action ON DELETE set null
+);
+--> statement-breakpoint
+CREATE INDEX `vpn_peers_tunnel_idx` ON `vpn_peers` (`tunnel_id`);--> statement-breakpoint
+CREATE TABLE `vpn_tunnels` (
+	`id` text PRIMARY KEY NOT NULL,
+	`site_id` text NOT NULL,
+	`name` text NOT NULL,
+	`interface_name` text DEFAULT 'wg0' NOT NULL,
+	`server_device_id` text,
+	`endpoint` text,
+	`listen_port` integer DEFAULT 51820 NOT NULL,
+	`cidr` text NOT NULL,
+	`dns` text DEFAULT '[]' NOT NULL,
+	`zone_vlan_id` text,
+	`mtu` integer,
+	`public_key` text,
+	`credential_ref` text,
+	`notes` text,
+	`created_at` text NOT NULL,
+	`updated_at` text NOT NULL,
+	FOREIGN KEY (`site_id`) REFERENCES `sites`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`server_device_id`) REFERENCES `devices`(`id`) ON UPDATE no action ON DELETE set null,
+	FOREIGN KEY (`zone_vlan_id`) REFERENCES `vlans`(`id`) ON UPDATE no action ON DELETE set null
+);

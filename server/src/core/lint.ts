@@ -81,6 +81,10 @@ export function refUrl(
       return '/inventory/spares';
     case 'ssid':
       return '/network/wifi';
+    case 'vpn_tunnel':
+      return `/network/vpn?tunnel=${ref.id}`;
+    case 'vpn_peer':
+      return '/network/vpn';
     case 'exposure':
       return '/security/exposure';
     case 'certificate':

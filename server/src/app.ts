@@ -41,6 +41,7 @@ import { placeRoutes } from './modules/place.js';
 import { serviceRoutes } from './modules/services.js';
 import { ipamRoutes } from './modules/network/ipam.js';
 import { policyRoutes } from './modules/network/policy.js';
+import { vpnRoutes } from './modules/network/vpn.js';
 import { portRoutes } from './modules/network/ports.js';
 import { vlanRoutes } from './modules/network/vlans.js';
 import { lintRoutes } from './modules/lint.js';
@@ -403,6 +404,7 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
       await api.register(vlanRoutes);
       await api.register(ipamRoutes);
       await api.register(policyRoutes);
+      await api.register(vpnRoutes);
       await api.register(portRoutes);
       await api.register(lintRoutes);
       await api.register(mapRoutes);

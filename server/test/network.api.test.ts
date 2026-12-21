@@ -41,7 +41,7 @@ describe('network API on demo data', () => {
   describe('VLANs', () => {
     it('summarizes usage', async () => {
       const list = (await call('GET', `/vlans/summary?siteId=${siteId}`)).json<VlanSummary[]>();
-      expect(list.map((v) => v.vid)).toEqual([10, 20, 30, 40, 41, 50, 60, 70]);
+      expect(list.map((v) => v.vid)).toEqual([10, 20, 30, 40, 41, 50, 60, 70, 80]);
       const servers = list.find((v) => v.vid === 30)!;
       expect(servers).toMatchObject({ role: 'servers', subnets: ['10.0.30.0/24', 'fd42:4e:7a00:30::/64'] });
       expect(servers.accessPorts).toBe(3); // core ether3/4 + sw-poe port1

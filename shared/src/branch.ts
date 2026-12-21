@@ -30,6 +30,7 @@ const ACRONYMS: Record<string, string> = {
   bom: 'BOM',
   iot: 'IoT',
   mac: 'MAC',
+  vpn: 'VPN',
 };
 
 /** "dhcp_range" → "DHCP range", "rack_item" → "rack item" (reads well mid-sentence in checklists). */
@@ -258,6 +259,8 @@ const PHASE_OF: Record<string, number> = {
   ip_assignment: 7,
   ssid: 8,
   wifi_radio: 8,
+  vpn_tunnel: 8,
+  vpn_peer: 9,
   service: 9,
   service_dep: 9,
   exposure: 9,

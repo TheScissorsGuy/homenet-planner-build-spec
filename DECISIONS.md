@@ -1517,3 +1517,33 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
   fell from LQI 130 to LQI 62 this week".
 - **Seed:** seven days of hourly samples; the bedroom bulb ↔ front door link slides from about 130 to 62, the rest
   wobble. The demo now has 24 planted findings.
+
+### WireGuard VPN planner
+
+- **Where it lives:** Network › VPN, with two new tables (`vpn_tunnels`, `vpn_peers`) that go through `mutate()` like
+  everything else, so they get audit, search, branches and the timeline. The old WireGuard _service_ on the firewall
+  stays: it says what runs there; the tunnel says how it's planned.
+- **The tunnel in the policy matrix:** WireGuard on OPNsense/pfSense is its own interface, so firewall rules treat it as
+  a zone. The tunnel names a VLAN that stands for that zone (the demo adds "VPN", VID 80, with the tunnel's subnet).
+  This keeps one source of truth for what's allowed: the matrix. A VLAN is used rather than a new zone concept so the
+  matrix, access profiles and Core Services need no changes.
+- **What "can reach" means:** the firewall applies the zone's row to every peer alike, while each peer's plan lists what
+  it should reach. A VLAN the zone may reach but the peer doesn't list is a warning ("is that intended?"), one finding per
+  peer naming every such VLAN. A split tunnel's own routes don't make this safe: the peer controls its config, so the
+  firewall is what counts. The fix is to narrow the zone row or add per-peer rules on the firewall (by tunnel address).
+  A listed VLAN the policy denies is a warning too.
+- **Other checks:** tunnel subnet overlapping a LAN (error; a subnet in the zone VLAN or with exactly the tunnel's range is
+  the tunnel itself), peer address outside the tunnel, reserved, the server's own or reused (error), another house's LAN
+  overlapping ours, the tunnel or another site's (error: the classic two-houses-on-192.168.1.0/24), DNS servers not routed
+  into a peer's tunnel or blocked by the policy (warning), a full tunnel into a zone without internet (warning), no
+  tunnel VLAN to check against (info), and no UDP port forward for the listen port under Security › Exposure (info).
+- **Addresses:** the server takes the first usable address; peers get the next free one unless one is given.
+- **Configs and keys:** wg-quick format. Private keys are never stored or asked for; the config says
+  `<sam-phone private key (kept in: …)>` using the credential reference. Public keys are not secret and may be stored
+  (validated as a 32-byte base64 key; a private key has the same shape, so the form says "public key only"). Names are
+  stripped of line breaks before they go into config comments, so a name can't inject config lines. Preshared keys
+  aren't modelled.
+- **Seed:** "Home VPN" on fw-01 (10.0.80.0/24, DNS on Pi-hole), with sam-phone (split: Trusted, Servers), work-laptop
+  (full: Trusted, Servers, IoT) and parents-house (another site with 192.168.178.0/24 behind it, reaching Servers for
+  photo backups). The VPN row allows IoT, so the phone and the parents' house each get an "is that intended?" finding.
+  The demo now has 26 planted findings.

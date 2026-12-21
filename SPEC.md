@@ -201,6 +201,12 @@ Each project is a full page:
 - Config generators (dnsmasq, Pi-hole, hosts file, MikroTik, OpenWrt, OPNsense/pfSense) live under Connect → Import/Export
 - *(Phase 12 ships all of 7.5. Services are marked with the roles they provide (DNS, DHCP, NTP, reverse proxy, VPN, sign-in); subnets gained NTP servers, a DHCP server and a DNS domain, and sites a DNS domain. A gateway address no device holds is taken to be the first router or firewall, and DHCP falls back to the gateway; both are shown as "assumed". Four lint rules cover unknown or blocked DNS, providers on dynamic addresses and DHCP ranges nobody serves. Naming checks shipped in Phase 11; Phase 12 adds the pattern for new names and "Suggest a name" in the device wizard. See DECISIONS.md.)*
 
+### 7.6 VPN (WireGuard)
+- **Remote access as part of the plan:** tunnels (server device, endpoint, listen port, tunnel subnet, DNS for peers) and peers (phones, laptops, travel routers, another house), each with the VLANs it should reach and split or full tunnel
+- **Checked against the plan:** the tunnel's VLAN in the policy matrix is compared with each peer's planned reach ("this peer can reach the IoT VLAN, is that intended?"), plus address clashes (tunnel vs LAN, another house's LAN vs ours), DNS the peer can't reach, full tunnels without internet and a missing UDP port forward
+- **Configs:** wg-quick files for the server and each peer, with placeholders where private keys go (§1: keys are never stored; a credential reference says where each is kept)
+- *(Added after Phase 17. See DECISIONS.md.)*
+
 ---
 
 ## 8. 📦 Inventory: what you own

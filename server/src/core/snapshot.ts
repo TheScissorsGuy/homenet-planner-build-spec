@@ -49,6 +49,8 @@ export type OpeningRow = typeof s.openings.$inferSelect;
 export type SsidRow = typeof s.ssids.$inferSelect;
 export type RadioRow = typeof s.wifiRadios.$inferSelect;
 export type ExposureRow = typeof s.natRules.$inferSelect;
+export type VpnTunnelRow = typeof s.vpnTunnels.$inferSelect;
+export type VpnPeerRow = typeof s.vpnPeers.$inferSelect;
 export type CertificateRow = typeof s.certificates.$inferSelect;
 export type FirmwareRecordRow = typeof s.firmwareRecords.$inferSelect;
 export type HardeningRow = typeof s.hardeningChecks.$inferSelect;
@@ -96,6 +98,8 @@ export interface SiteSnapshot {
   radios: RadioRow[];
   wifi: WifiSettings;
   exposures: ExposureRow[];
+  vpnTunnels: VpnTunnelRow[];
+  vpnPeers: VpnPeerRow[];
   certificates: CertificateRow[];
   firmware: FirmwareRecordRow[];
   hardening: HardeningRow[];
@@ -180,6 +184,8 @@ export function loadSnapshot(db: Db | DbTx, siteId: string): SiteSnapshot {
     radios: db.select().from(s.wifiRadios).where(eq(s.wifiRadios.siteId, siteId)).all(),
     wifi: zWifiSettings.parse(getSetting(db as Db, 'global', 'wifi') ?? {}),
     exposures: db.select().from(s.natRules).where(eq(s.natRules.siteId, siteId)).all(),
+    vpnTunnels: db.select().from(s.vpnTunnels).where(eq(s.vpnTunnels.siteId, siteId)).all(),
+    vpnPeers: db.select().from(s.vpnPeers).where(eq(s.vpnPeers.siteId, siteId)).all(),
     certificates: db.select().from(s.certificates).where(eq(s.certificates.siteId, siteId)).all(),
     firmware: deviceIds.length
       ? db.select().from(s.firmwareRecords).where(inArray(s.firmwareRecords.deviceId, deviceIds)).all()
@@ -265,6 +271,8 @@ type SnapshotRows = Pick<
       | 'radios'
       | 'wifi'
       | 'exposures'
+      | 'vpnTunnels'
+      | 'vpnPeers'
       | 'certificates'
       | 'firmware'
       | 'hardening'
@@ -301,6 +309,8 @@ export function buildSnapshot(rows: SnapshotRows): SiteSnapshot {
     radios: rows.radios ?? [],
     wifi: rows.wifi ?? zWifiSettings.parse({}),
     exposures: rows.exposures ?? [],
+    vpnTunnels: rows.vpnTunnels ?? [],
+    vpnPeers: rows.vpnPeers ?? [],
     certificates: rows.certificates ?? [],
     firmware: rows.firmware ?? [],
     hardening: rows.hardening ?? [],

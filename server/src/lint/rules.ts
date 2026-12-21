@@ -48,6 +48,7 @@ import { coreInput } from '../core/exportplan.js';
 import { effectiveAccess, deviceVlans } from '../core/access.js';
 import { serverRegistries, type LintFindingInput, type LintRule } from '../core/registry.js';
 import { MESH_RULES } from './mesh.js';
+import { VPN_RULES } from './vpn.js';
 import type {
   DeviceRow,
   InterfaceRow,
@@ -1465,5 +1466,8 @@ export function registerBuiltinLintRules(): void {
   // Mesh health needs the integrations' data as well as the snapshot.
   MESH_RULES.forEach((rule, i) =>
     serverRegistries.lintRules.register({ ...rule, order: BUILTIN_RULES.length + i }),
+  );
+  VPN_RULES.forEach((rule, i) =>
+    serverRegistries.lintRules.register({ ...rule, order: BUILTIN_RULES.length + MESH_RULES.length + i }),
   );
 }

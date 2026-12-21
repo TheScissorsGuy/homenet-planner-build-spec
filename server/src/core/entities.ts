@@ -174,6 +174,18 @@ export const ENTITIES = {
     label: (r) => `${str(r.band)} GHz radio`,
     url: (r) => `/network/wifi?ap=${str(r.deviceId)}`,
   },
+  vpn_tunnel: {
+    table: s.vpnTunnels,
+    label: (r) => str(r.name),
+    search: (r) => ({ title: str(r.name), body: join('WireGuard VPN tunnel', r.cidr, r.endpoint, r.notes) }),
+    url: (r) => `/network/vpn?tunnel=${str(r.id)}`,
+  },
+  vpn_peer: {
+    table: s.vpnPeers,
+    label: (r) => str(r.name),
+    search: (r) => ({ title: str(r.name), body: join('VPN peer', r.kind, r.address, r.notes) }),
+    url: (r) => `/network/vpn?tunnel=${str(r.tunnelId)}`,
+  },
   exposure: {
     table: s.natRules,
     label: (r) =>

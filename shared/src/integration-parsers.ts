@@ -362,6 +362,7 @@ function parseHomeAssistant(b: IntegrationBundle, d: IntegrationData) {
       os: null,
       area: areas.get(s(dev.area_id)) ?? null,
       online,
+      domains: [...new Set(ents.map((e) => e.split('.')[0]!).filter(Boolean))].slice(0, 20),
       iot: protocol
         ? {
             protocol,

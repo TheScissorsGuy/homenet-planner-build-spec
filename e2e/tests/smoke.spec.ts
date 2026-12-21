@@ -106,13 +106,13 @@ test('phase 2 network: IP plan, policy matrix, faceplate VLANs, issues', async (
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/overview/);
 
-  // The seeded plan has exactly nineteen planted findings (four network/cabling, five from Phase 7's
+  // The seeded plan has exactly twenty-three planted findings (four network/cabling, five from Phase 7's
   // racks, power, spares and lifecycle, two from Phase 8's Wi-Fi, four from Phase 9's security, two from
-  // Phase 11's contract renewal and naming standard, two from Phase 12's Core Services), shown on
-  // Overview → Issues.
+  // Phase 11's contract renewal and naming standard, two from Phase 12's Core Services, four from the
+  // mesh health checks), shown on Overview → Issues.
   await page.goto('/overview/issues');
   const findings = page.getByTestId('lint-findings').locator(':scope > li');
-  await expect(findings).toHaveCount(19);
+  await expect(findings).toHaveCount(23);
   await expect(findings.filter({ hasText: 'tagged VLANs differ' })).toHaveCount(1);
 
   // IP Plan: pick the Servers subnet and assign its next free address.
@@ -154,13 +154,13 @@ test('phase 2 network: IP plan, policy matrix, faceplate VLANs, issues', async (
   await expect(page.getByRole('dialog')).toBeHidden();
 
   await page.goto('/overview/issues');
-  await expect(findings).toHaveCount(17);
+  await expect(findings).toHaveCount(21);
   await expect(findings.filter({ hasText: 'tagged VLANs differ' })).toHaveCount(0);
   // Suppress one; it drops off the list and shows under "suppressed".
   await findings.filter({ hasText: 'DHCP pool' }).getByRole('button', { name: 'Suppress' }).click();
-  await expect(findings).toHaveCount(16);
+  await expect(findings).toHaveCount(20);
   await page.getByLabel(/Show suppressed/).check();
-  await expect(findings).toHaveCount(17);
+  await expect(findings).toHaveCount(21);
 
   // The device Access tab explains the TV's scheduled internet.
   await page.goto('/inventory/devices');

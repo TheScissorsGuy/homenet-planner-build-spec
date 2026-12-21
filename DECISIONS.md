@@ -1475,3 +1475,28 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
   redirect it without volume permission trouble, then follows the plain ZIP steps. Encrypting the ZIP after building it
   keeps the restore path identical for both kinds.
 - Existing plain backups stay as they are and still test and restore; turning encryption off again is allowed.
+
+### Mesh health checks
+
+- Four lint rules (category IoT) read the integrations' last sync: weak link, chokepoint, battery device behind a
+  router that can go dark, and reported-versus-planned mismatch. The graph work is a pure function in
+  `shared/src/mesh-health.ts`; the rules in `server/src/lint/mesh.ts` are the only ones that need the database as well
+  as the snapshot, so they register with the full lint context. A sync publishes an entity event, so the report
+  refreshes after every sync.
+- **Thresholds:** Zigbee LQI under 80, Z-Wave RSSI under −85 dBm, Thread link quality 1 (of 3). Vendors and forums
+  disagree on exact figures; these sit where links usually start dropping messages. A weak link is a warning only when
+  it's some device's only path to the hub; a weak link with other paths is info.
+- **Hubs** are the roots of the plan's pairing chains plus devices of type `iot_hub`. A mesh with no hub among its
+  reported devices gets no reach checks: guessing the hub would invent chokepoints.
+- **Chokepoint:** a router whose removal cuts devices off from every hub. Warning at three or more devices, info
+  below, since one sensor behind one router is normal in a small home.
+- **"A plug that gets switched off" is not the risk it sounds like:** a smart plug keeps powering its own radio when its
+  relay is off, so it keeps routing. The real risk is a bulb on a wall switch, which loses power entirely. The rule
+  flags battery devices whose only path runs through a light (an HA `light.` entity) or through a router whose
+  entities are all unavailable right now. The integration parser now keeps each device's HA entity domains for this.
+- **Mismatch** flags a different protocol than planned (warning), a device on a mesh with no IoT details (info), and a
+  planned hub the device can't reach over the reported links (warning). A device routing through a router other than
+  its planned hub is normal mesh behaviour and is not flagged.
+- **Seed:** the bedroom bulb is now a ZHA router, and the battery front-door sensor reaches the coordinator only
+  through it at LQI 62: a weak-link warning, a battery-path warning and a chokepoint. The Nanoleaf bulb is a
+  chokepoint for the Eve plug on Thread. The demo now has 23 planted findings.

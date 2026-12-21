@@ -155,8 +155,15 @@ const HA_BUNDLE: IntegrationBundle = {
       device_reg_id: 'coord',
       neighbors: [
         { ieee: '84:2e:14:00:00:00:00:03', lqi: 220 },
-        { ieee: '54:ef:44:10:00:00:00:02', lqi: 96 },
+        { ieee: '00:17:88:01:00:00:00:05', lqi: 150 },
       ],
+    },
+    // The front door sensor (battery) only hears the bedroom bulb, and faintly: the mesh health
+    // checks flag the weak link, the bulb as a chokepoint, and the wall switch that can cut it.
+    {
+      ieee: '00:17:88:01:00:00:00:05',
+      device_reg_id: 'lamp',
+      neighbors: [{ ieee: '54:ef:44:10:00:00:00:02', lqi: 62 }],
     },
     {
       ieee: '84:2e:14:00:00:00:00:03',

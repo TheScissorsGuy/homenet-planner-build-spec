@@ -63,7 +63,32 @@ describe('Demo integrations', () => {
     expect(pair('ha-green', 'nanoleaf-living')).toMatchObject({ label: 'LQ 3/3' });
     expect(pair('nanoleaf-living', 'eve-energy-office')).toMatchObject({ label: 'LQ 2/3' });
     expect(pair('ha-green', 'eve-energy-office')).toBeUndefined();
+    expect(pair('bedroom-lamp', 'sensor-front-door')).toMatchObject({ label: 'LQI 62' });
     const other = (await get(`/map?siteId=${siteId}&view=logical`)) as { edges: Array<{ kind: string }> };
     expect(other.edges.some((e) => e.kind === 'radio')).toBe(false);
+  });
+
+  it('flags the weak, single-path link through a bulb in the mesh health checks', async () => {
+    const r = (await get(`/lint?siteId=${siteId}`)) as {
+      findings: Array<{ ruleId: string; severity: string; message: string; entity: { id: string } | null }>;
+    };
+    const of = (rule: string) => r.findings.filter((f) => f.ruleId === rule);
+    const door = byName('sensor-front-door').id;
+    expect(of('iot.mesh-weak-link')).toEqual([
+      expect.objectContaining({ severity: 'warning', entity: expect.objectContaining({ id: door }) }),
+    ]);
+    expect(of('iot.mesh-battery-path')).toEqual([
+      expect.objectContaining({
+        severity: 'warning',
+        message: expect.stringContaining('bedroom-lamp, a bulb'),
+      }),
+    ]);
+    expect(of('iot.mesh-chokepoint').map((f) => f.message)).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('only through bedroom-lamp'),
+        expect.stringContaining('only through nanoleaf-living'),
+      ]),
+    );
+    expect(of('iot.mesh-plan-mismatch')).toEqual([]);
   });
 });

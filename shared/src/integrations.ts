@@ -548,6 +548,8 @@ export const zNDevice = z.object({
   os: zOptStr(120),
   area: zOptStr(120),
   online: z.boolean().nullish(),
+  /** Home Assistant entity domains (light, switch, sensor…): a light is a bulb that a wall switch can cut. */
+  domains: z.array(z.string().max(40)).max(20).nullish(),
   /** IoT radio and the hub/coordinator it pairs with (another device key). */
   iot: z
     .object({ protocol: z.enum(IOT_PROTOCOLS), parentKey: zOptStr(200), integration: zOptStr(60) })
@@ -1993,6 +1995,10 @@ export interface PlanMeshLink {
   bDeviceId: string;
   protocol: MeshProtocol;
   quality: string | null;
+  /** The raw figures behind `quality`, for the mesh health checks. */
+  lqi?: number | null;
+  rssi?: number | null;
+  lq?: number | null;
 }
 
 /**
@@ -2013,7 +2019,15 @@ export function planMeshLinks(
     const pair = [a, b].sort().join('|');
     if (seen.has(pair)) continue;
     seen.add(pair);
-    out.push({ aDeviceId: a, bDeviceId: b, protocol: l.protocol ?? 'zigbee', quality: meshQuality(l) });
+    out.push({
+      aDeviceId: a,
+      bDeviceId: b,
+      protocol: l.protocol ?? 'zigbee',
+      quality: meshQuality(l),
+      lqi: l.lqi ?? null,
+      rssi: l.rssi ?? null,
+      lq: l.lq ?? null,
+    });
   }
   return out;
 }

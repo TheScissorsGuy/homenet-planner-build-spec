@@ -338,8 +338,20 @@ describe('Home Assistant Z-Wave and Thread mesh', () => {
     const seen = new Set<string>();
     const links = planMeshLinks(d, matches as never, seen);
     expect(links).toEqual([
-      { aDeviceId: 'D', bDeviceId: 'Z', protocol: 'zwave', quality: '-58 dBm' },
-      { aDeviceId: 'L', bDeviceId: 'D', protocol: 'zwave', quality: null },
+      expect.objectContaining({
+        aDeviceId: 'D',
+        bDeviceId: 'Z',
+        protocol: 'zwave',
+        quality: '-58 dBm',
+        rssi: -58,
+      }),
+      expect.objectContaining({
+        aDeviceId: 'L',
+        bDeviceId: 'D',
+        protocol: 'zwave',
+        quality: null,
+        rssi: null,
+      }),
     ]);
     // A second integration reporting the same pair adds nothing.
     expect(planMeshLinks(d, matches as never, seen)).toEqual([]);

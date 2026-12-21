@@ -26,7 +26,6 @@ import {
   isAgentOnline,
   maskBundle,
   matchDevices,
-  planMeshLinks,
   type PlanMeshLink,
   nowIso,
   parseCidr,
@@ -37,7 +36,6 @@ import {
   withPortRates,
   zDeviceCreate,
   zDhcpRangeCreate,
-  zIntegrationData,
   zIpCreate,
   zLinkCreate,
   zServiceCreate,
@@ -64,7 +62,8 @@ import { badRequest, notFound } from '../core/errors.js';
 import { mutate, type Actor, type Mutator } from '../core/mutate.js';
 import { bus } from '../core/bus.js';
 import { syncMacAlerts } from '../core/alerts.js';
-import { loadSnapshot, type SiteSnapshot } from '../core/snapshot.js';
+import { loadSnapshot } from '../core/snapshot.js';
+import { integrationDataOf, integrationPlan, siteMesh } from '../core/integration-data.js';
 import { recordSightings } from '../modules/security.js';
 import { createDevice } from '../modules/devices/service.js';
 import { addIp } from '../modules/io.js';
@@ -136,58 +135,7 @@ export interface ApplyResult {
   skipped: Array<{ id: string; title: string; reason: string }>;
 }
 
-/** The plan as reconcile sees it. */
-export function integrationPlan(snap: SiteSnapshot): IntegrationPlan {
-  return {
-    devices: snap.devices.map((d) => ({
-      id: d.id,
-      name: d.name,
-      type: d.type,
-      status: d.status,
-      hostname: d.hostname,
-      vendor: d.vendor,
-      model: d.model,
-      firmware: d.firmware,
-      serial: d.serial,
-      os: d.os,
-      macs: d.macs,
-      critical: d.critical,
-    })),
-    interfaces: snap.interfaces.map((i) => ({ id: i.id, deviceId: i.deviceId, name: i.name, mac: i.mac })),
-    links: snap.links.map((l) => ({ aInterfaceId: l.aInterfaceId, bInterfaceId: l.bInterfaceId })),
-    ips: snap.ips.map((x) => ({
-      deviceId: x.deviceId,
-      address: x.address,
-      dnsName: x.dnsName,
-      kind: x.kind,
-    })),
-    iot: snap.iot.map((x) => ({
-      deviceId: x.deviceId,
-      protocol: x.protocol,
-      parentDeviceId: x.parentDeviceId,
-      integration: x.integration,
-    })),
-    vlans: snap.vlans.map((v) => ({ id: v.id, vid: v.vid, name: v.name })),
-    subnets: snap.subnets.map((x) => ({ id: x.id, vlanId: x.vlanId, cidr: x.cidr, gateway: x.gateway })),
-    dhcpRanges: snap.ranges.map((r) => ({ subnetId: r.subnetId, start: r.start, end: r.end })),
-    ssids: snap.ssids.map((x) => ({ name: x.name, vlanId: x.vlanId, security: x.security })),
-    services: snap.services.map((x) => ({
-      id: x.id,
-      name: x.name,
-      kind: x.kind,
-      hostDeviceId: x.hostDeviceId,
-      parentServiceId: x.parentServiceId,
-      version: x.version,
-      webUrl: x.webUrl,
-    })),
-    policies: snap.policies.map((p) => ({
-      srcVlanId: p.srcVlanId,
-      dstVlanId: p.dstVlanId,
-      action: p.action,
-      ports: p.ports,
-    })),
-  };
-}
+export { integrationPlan } from '../core/integration-data.js';
 
 const isBuiltin = (kind: string): kind is IntegrationKind =>
   (INTEGRATION_KINDS as readonly string[]).includes(kind);
@@ -260,10 +208,7 @@ export class IntegrationService {
 
   /** Data from the last good sync, validated (it was stored by this code, but schemas move on). */
   dataOf(id: string): { data: IntegrationData; at: string | null } | null {
-    const st = this.stateOf(id);
-    if (!st?.data) return null;
-    const parsed = zIntegrationData.safeParse(st.data);
-    return parsed.success ? { data: parsed.data, at: st.dataAt } : null;
+    return integrationDataOf(this.db, id);
   }
 
   /**
@@ -844,18 +789,7 @@ export class IntegrationService {
 
   /** Radio links the meshes report (Zigbee, Z-Wave, Thread), as plan device pairs, for the IoT map. */
   meshLinks(siteId: string): PlanMeshLink[] {
-    const rows = this.db.select().from(s.integrations).where(eq(s.integrations.siteId, siteId)).all();
-    let plan: IntegrationPlan | null = null;
-    const seen = new Set<string>();
-    const out: PlanMeshLink[] = [];
-    for (const r of rows) {
-      const got = this.dataOf(r.id);
-      if (!got?.data.links.some((l) => l.source === 'mesh')) continue;
-      plan ??= integrationPlan(loadSnapshot(this.db, siteId));
-      const matches = Object.fromEntries(matchDevices(got.data, plan, r.deviceId));
-      out.push(...planMeshLinks(got.data, matches, seen));
-    }
-    return out;
+    return siteMesh(this.db, siteId).links;
   }
 
   /** Home Assistant automations with the plan devices they use, for the blast radius. */

@@ -47,6 +47,7 @@ import { floorLevels, runFacts } from '../core/cabling.js';
 import { coreInput } from '../core/exportplan.js';
 import { effectiveAccess, deviceVlans } from '../core/access.js';
 import { serverRegistries, type LintFindingInput, type LintRule } from '../core/registry.js';
+import { MESH_RULES } from './mesh.js';
 import type {
   DeviceRow,
   InterfaceRow,
@@ -1460,5 +1461,9 @@ export function registerBuiltinLintRules(): void {
   registered = true;
   BUILTIN_RULES.forEach((rule, i) =>
     serverRegistries.lintRules.register({ ...rule, order: i, run: (ctx) => rule.run(ctx.snap) }),
+  );
+  // Mesh health needs the integrations' data as well as the snapshot.
+  MESH_RULES.forEach((rule, i) =>
+    serverRegistries.lintRules.register({ ...rule, order: BUILTIN_RULES.length + i }),
   );
 }

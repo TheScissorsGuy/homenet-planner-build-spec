@@ -1566,3 +1566,34 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
   phrases. Per-device locations come from the existing credential reference field.
 - **Settings** (intro, password locations, notes, guest Wi-Fi on or off) are a per-site setting, not audited, like the
   other docs settings. The demo says passwords are in "the Vaultwarden family vault".
+
+### New-device checklist
+
+- **What opens one:** approving a host from discovery and creating a device from an integration proposal (Home
+  Assistant and the rest) set `devices.onboarding` (source, label, date, steps done). Anyone with edit rights can open
+  one for any device from its action menu. It closes itself once every step that applies is done, or by hand.
+- **Steps that apply:** VLAN and address only for devices with an IP of their own (not Zigbee, Z-Wave, Thread, BLE
+  or 433 MHz devices behind a hub); cloud or local for IoT, cameras, recorders, TVs and printers; default password
+  for devices with an admin login (the same list as the hardening check); firmware for everything but passive gear.
+- **"The usual approval flow":** the same shape as integration proposals. Answers are turned into changes on the
+  server (`onboardingChanges`, pure, in shared), shown with what they do, and applied only when ticked, each in its
+  own audited transaction. The server recomputes the changes from the answers when applying, so a stale preview
+  can't apply something that no longer fits. Branch-aware: on a plan branch the changes land on the branch.
+- **VLAN and address together:** moving VLAN means a new address, so a move is one change that releases the old
+  addresses and, for a fixed address, adds the next free one outside the DHCP pools (or the one typed in, checked
+  against the subnet, the gateway, the pools and other devices). On DHCP no address is invented: the device gets one
+  from the new VLAN. On the same VLAN, a fixed address keeps one outside the pool (changing its kind) or replaces a
+  pool lease. Moving also says to connect it to an SSID or switch port on that VLAN; ports and SSIDs aren't changed.
+- **Suggestions:** cameras and recorders on a Cameras VLAN, IoT, TVs and printers on IoT, servers on Servers,
+  network gear on Management, computers and phones on Trusted (falling back by role when the plan has no such VLAN);
+  a DHCP reservation for things others connect to, DHCP for clients.
+- **Recording, not doing:** the app can't change a password or flash firmware. "Changed" marks the default-password
+  hardening check as passed (with where the login is kept, checked for anything that looks like a password);
+  "not changed yet" marks it failed and the step stays open. Firmware records the installed and newest versions;
+  if they differ the step stays open until it's updated. An answer that matches the plan is a change with nothing
+  to do: applying it ticks the step.
+- **Cloud or local** sets the IoT details' cloud dependency and local control, creating them (Wi-Fi for IoT devices,
+  Ethernet otherwise) for a device that had none. It doesn't add firewall rules; the policy matrix stays the one
+  place for those.
+- **Seed:** cam-backyard has an open checklist from "Home Assistant"; the suggestions move it to Cameras with a
+  reservation.

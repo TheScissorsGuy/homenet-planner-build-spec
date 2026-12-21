@@ -35,6 +35,7 @@ import { serverRegistries } from './core/registry.js';
 import { wsRoutes } from './core/ws.js';
 import { authRoutes } from './modules/auth.js';
 import { deviceRoutes } from './modules/devices/routes.js';
+import { onboardingRoutes } from './modules/devices/onboarding.js';
 import { interfaceRoutes } from './modules/interfaces.js';
 import { APP_VERSION, miscRoutes } from './modules/misc.js';
 import { placeRoutes } from './modules/place.js';
@@ -399,6 +400,7 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
       await api.register(authRoutes);
       await api.register(placeRoutes);
       await api.register(deviceRoutes);
+      await api.register(onboardingRoutes);
       await api.register(interfaceRoutes);
       await api.register(serviceRoutes);
       await api.register(vlanRoutes);

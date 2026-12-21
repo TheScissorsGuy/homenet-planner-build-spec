@@ -1,0 +1,1 @@
+ALTER TABLE `devices` ADD `onboarding` text;

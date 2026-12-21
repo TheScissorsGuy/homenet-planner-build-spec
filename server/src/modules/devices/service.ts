@@ -4,6 +4,7 @@ import type {
   Device,
   DeviceConnection,
   DeviceDetail,
+  DeviceOnboarding,
   Interface,
   IotDetails,
   IpAssignment,
@@ -253,12 +254,17 @@ function rackRoom(m: Mutator, rackId: string | null | undefined): string | null 
   return m.require<{ roomId: string | null }>('rack', rackId).roomId ?? undefined;
 }
 
-export function createDevice(m: Mutator, input: z.output<typeof zDeviceCreate>): Device {
+/** `extra` carries server-set fields the create schema doesn't take (an open new-device checklist). */
+export function createDevice(
+  m: Mutator,
+  input: z.output<typeof zDeviceCreate>,
+  extra: { onboarding?: DeviceOnboarding } = {},
+): Device {
   const { interfaces: ports, ...data } = input;
   m.require('site', data.siteId);
   checkRefs(m, data.siteId, data);
   const roomId = rackRoom(m, data.rackId) ?? data.roomId ?? null;
-  const device = m.create<Device>('device', { ...data, roomId });
+  const device = m.create<Device>('device', { ...data, roomId, ...extra });
   ports.forEach((p, i) =>
     m.create('interface', {
       ...p,

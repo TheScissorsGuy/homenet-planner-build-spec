@@ -906,6 +906,19 @@ export function seedDemo(db: Db): void {
     notes: 'The network closet key is on the hook by the garage door.',
     includeGuest: true,
   });
+  // A camera Home Assistant reported that hasn't been set up yet: its new-device checklist is open.
+  const cam = db.select({ id: s.devices.id }).from(s.devices).where(eq(s.devices.name, 'cam-backyard')).get();
+  if (cam)
+    mutate(db, { actor: SEED_ACTOR }, (m) =>
+      m.update('device', cam.id, {
+        onboarding: {
+          source: 'integration',
+          label: 'Home Assistant',
+          since: '2026-12-18T09:30:00.000Z',
+          done: [],
+        },
+      }),
+    );
 }
 
 /**

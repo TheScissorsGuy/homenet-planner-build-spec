@@ -1,4 +1,5 @@
 /** Row/DTO shapes returned by the API. Kept hand-written so the client never imports server code. */
+import type { DeviceOnboarding } from './onboarding.js';
 import type {
   AuditOp,
   DeviceStatus,
@@ -99,6 +100,8 @@ export interface Device extends Timestamps {
   photo: string | null;
   credentialRef: string | null;
   lights: Array<{ light: string; looks: string; means: string; ok: boolean }>;
+  /** Open new-device checklist, or null. */
+  onboarding: DeviceOnboarding | null;
   notes: string | null;
 }
 

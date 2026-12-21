@@ -1771,6 +1771,72 @@ test('phase 17: API tokens + MCP, AI assistant, app backup, share links, kiosk, 
   expect(consoleErrors, 'console errors').toEqual([]);
 });
 
+test('new-device checklist: VLAN, fixed address, cloud, password, firmware as approved plan changes', async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(90_000);
+  const origin = new URL(baseURL!).origin;
+  const foreign = trackForeignRequests(page, origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  // The seeded camera Home Assistant reported: suggestions put it on the Cameras VLAN with a reservation.
+  await page.goto('/inventory/new-devices');
+  await expect(page.getByTestId('onboarding-list')).toContainText('cam-backyard');
+  await expect(page.getByTestId('onboarding-list')).toContainText('from Home Assistant');
+  // Devices approved from discovery and integrations earlier in this run are waiting too.
+  await page
+    .getByTestId('onboarding-list')
+    .getByRole('button', { name: /cam-backyard/ })
+    .click();
+  await expect(page.getByTestId('onboarding-checklist')).toContainText('cam-backyard');
+  const changes = page.getByTestId('onboarding-changes');
+  await expect(changes).toContainText('Move to Cameras (VLAN 50)');
+  await expect(changes).toContainText(/Give it 10\.0\.50\.\d+ on 10\.0\.50\.0\/24 as a DHCP reservation/);
+  await page.locator('#ob-password').selectOption('yes');
+  await page.getByLabel('Login kept in').fill('Vaultwarden: cam-backyard admin');
+  await page.getByLabel('Installed firmware').fill('5.7.1');
+  await page.getByLabel('Newest firmware').fill('5.7.1');
+  await expect(changes).toContainText('Login kept in: Vaultwarden: cam-backyard admin');
+  await expect(changes).toContainText('Firmware 5.7.1 is current');
+  await page.getByRole('button', { name: 'Apply 4 changes' }).click();
+  await expect(page.getByTestId('onboarding-list')).not.toContainText('cam-backyard');
+  const site = await siteIdOf(page);
+  const devices = (await (await page.request.get(`/api/v1/devices?siteId=${site}`)).json()) as Array<{
+    id: string;
+    name: string;
+    credentialRef: string | null;
+  }>;
+  const cam = devices.find((d) => d.name === 'cam-backyard')!;
+  expect(cam.credentialRef).toBe('Vaultwarden: cam-backyard admin');
+  const ips = (await (await page.request.get(`/api/v1/ips?siteId=${site}`)).json()) as Array<{
+    address: string;
+    kind: string;
+    deviceId: string | null;
+  }>;
+  expect(ips.filter((ip) => ip.deviceId === cam.id).map((ip) => ip.kind)).toEqual(['reservation']);
+
+  // Any device can be put through the checklist from its action menu.
+  await page.goto('/inventory/devices');
+  await page.getByRole('button', { name: 'Actions for living-tv' }).click();
+  await page.getByRole('menuitem', { name: 'New-device checklist' }).click();
+  await expect(page).toHaveURL(/\/inventory\/new-devices\?device=/);
+  await expect(page.getByTestId('onboarding-checklist')).toContainText('living-tv');
+  await expect(page.getByTestId('onboarding-list')).toContainText('living-tv');
+  await page.getByRole('button', { name: 'Close checklist' }).click();
+  await expect(page.getByTestId('onboarding-list')).not.toContainText('living-tv');
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});
+
 async function siteIdOf(page: Page): Promise<string> {
   const sites = (await (await page.request.get('/api/v1/sites')).json()) as Array<{ id: string }>;
   return sites[0]!.id;

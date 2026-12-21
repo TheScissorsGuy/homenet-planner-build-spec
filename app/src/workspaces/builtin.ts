@@ -107,6 +107,7 @@ const WikiPage = lazy(() => import('./docs/WikiPage'));
 const JournalPage = lazy(() => import('./docs/JournalPage'));
 const BiblePage = lazy(() => import('./docs/BiblePage'));
 const HandoverPage = lazy(() => import('./docs/HandoverPage'));
+const NewDevicesPage = lazy(() => import('./inventory/NewDevicesPage'));
 const LabelsPage = lazy(() => import('./docs/LabelsPage'));
 const ContactsPage = lazy(() => import('./docs/ContactsPage'));
 const CoreServicesPage = lazy(() => import('./network/CoreServicesPage'));
@@ -356,6 +357,26 @@ export function registerBuiltins(): void {
     'Devices',
     { component: DevicesPage, icon: Server, description: 'Everything you own.', keywords: ['hardware'] },
     10,
+  );
+  page(
+    'inventory',
+    'new-devices',
+    'New devices',
+    {
+      component: NewDevicesPage,
+      icon: ClipboardCheck,
+      description: 'A checklist for each device that turns up: VLAN, address, cloud, password, firmware.',
+      keywords: [
+        'onboarding',
+        'new device',
+        'checklist',
+        'discovery',
+        'vlan',
+        'default password',
+        'firmware',
+      ],
+    },
+    15,
   );
   page(
     'inventory',

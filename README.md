@@ -92,7 +92,7 @@ Everything runs on your LAN: no cloud services, no telemetry, no CDNs, and no ou
 > or upload the same responses. Nothing changes the plan until you approve it: new devices, VLANs, subnets, pools,
 > reservations, SSIDs, services, IoT details and LLDP cables arrive as proposals you tick and apply (what a proposal
 > needs is ticked with it). Firewall configs show drift against the policy matrix; Uptime Kuma monitors attach to the
-> devices they watch and flag critical devices nothing watches. Mesh health checks on Issues flag weak radio links, chokepoint routers and battery devices stuck behind a bulb, and each sync keeps the links' quality so a device page shows a link that has been getting worse for a week. Network › VPN plans WireGuard remote access (peers, tunnel subnet, split or full tunnel), checks each peer's planned reach against the firewall policy, and generates configs with placeholders where the private keys go. Docs › Handover pack prints an "If I'm not around" guide for a partner or house-sitter: restart order, floor-plan snippets of where each box is, what the lights mean, who to call and where the passwords are kept (never the passwords).
+> devices they watch and flag critical devices nothing watches. Mesh health checks on Issues flag weak radio links, chokepoint routers and battery devices stuck behind a bulb, and each sync keeps the links' quality so a device page shows a link that has been getting worse for a week. Network › VPN plans WireGuard remote access (peers, tunnel subnet, split or full tunnel), checks each peer's planned reach against the firewall policy, and generates configs with placeholders where the private keys go. Docs › Handover pack prints an "If I'm not around" guide for a partner or house-sitter: restart order, floor-plan snippets of where each box is, what the lights mean, who to call and where the passwords are kept (never the passwords). Inventory › New devices walks each device that turns up from discovery or an integration through a short checklist (VLAN, fixed address, cloud or local, default password, firmware); each answer becomes a plan change you tick before it's applied.
 > Device pages gain a Live
 > data tab (battery, Zigbee/Z-Wave/Thread mesh neighbours, DNS stats, UPS, monitors, automations, port counters), the map gains a blast
 > radius overlay that counts Home Assistant automations, and NUT readings feed the power-loss playbook. Phase 17 adds
@@ -485,6 +485,8 @@ difference. Accounts, settings, alerts, templates and the branch list itself alw
     details, outlet batches, spares (with an atomic count adjust), lifecycle rows and replacements to a project BOM
   - `wifi`: the Wi-Fi view (SSIDs, APs and radios, conflicts, scene), SSIDs, radios per AP (validated per band and
     regulatory domain), the channel plan and applying it, and Wi-Fi settings
+  - `devices/onboarding`: the new-device checklist (open ones, a device's steps and suggestions, preview the
+    changes some answers make, apply the picked ones each in its own audited transaction, open or close by hand)
   - `network/vpn`: WireGuard tunnels and peers (next free address on create), the VPN view with each peer's routes
     and the checks, and the server and peer configs as text files
   - `security`: exposures (CRUD, mark reviewed), access paths, scores and per-device checklists, certificates (and

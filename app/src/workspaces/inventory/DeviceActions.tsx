@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Archive, Copy, MoreHorizontal, MoveRight, Pencil, Trash2 } from 'lucide-react';
+import { useNavigate } from '@tanstack/react-router';
+import { Archive, ClipboardCheck, Copy, MoreHorizontal, MoveRight, Pencil, Trash2 } from 'lucide-react';
+import { api } from '@/lib/api';
 import type { Device } from '@homenet/shared';
 import { useApp } from '@/lib/app-state';
 import { Button } from '@/components/ui/button';
@@ -24,7 +26,12 @@ export function DeviceActions({
 }) {
   const app = useApp();
   const [open, setOpen] = useState<Which>(null);
+  const navigate = useNavigate();
   if (!app.can('editor')) return null;
+  const checklist = () =>
+    void api
+      .post(`/devices/${device.id}/onboarding/start`)
+      .then(() => navigate({ to: '/inventory/new-devices', search: { device: device.id } as never }));
   const dialogs = (
     <>
       <EditDeviceDialog
@@ -64,6 +71,9 @@ export function DeviceActions({
       </MenuItem>
       <MenuItem onSelect={() => setOpen('clone')}>
         <Copy /> Clone…
+      </MenuItem>
+      <MenuItem onSelect={checklist}>
+        <ClipboardCheck /> New-device checklist
       </MenuItem>
       <MenuSeparator />
       <MenuItem onSelect={() => setOpen('decommission')} disabled={device.status === 'retired'}>

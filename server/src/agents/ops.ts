@@ -314,6 +314,7 @@ export class OpsService {
           hostname: h.hostname ? h.hostname.replace(/\.local\.?$/i, '').split('.')[0] : null,
           notes: h.services.length ? `mDNS services seen by discovery: ${h.services.join(', ')}` : null,
         }),
+        { onboarding: { source: 'discovery', label: 'Discovery', since: nowIso(), done: [] } },
       );
       if (h.ip) addIp(m, snap, h.siteId, dev.id, h.ip, 'dynamic');
       syncMacAlerts(m, h.siteId);

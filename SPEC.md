@@ -41,7 +41,7 @@ Everything lives in **8 workspaces plus Settings** and a few global tools, so yo
 🏠 Overview      Health, status, alerts, quick actions
 🛠️ Build          Part Picker · Projects · Floor Planner · Rack Builder · Catalog
 🌐 Network       Map · IP Plan · VLANs & Policy · Wi-Fi · Core Services
-📦 Inventory     Devices · Services · Cabling · Power & UPS · Spares · Lifecycle
+📦 Inventory     Devices · New devices · Services · Cabling · Power & UPS · Spares · Lifecycle
 🛡️ Security      Exposure · Access Paths · Hardening · Certificates & Firmware · Compliance
 📡 Operations    Live Monitor · WAN/ISP · Config Backups · Incidents & Maintenance · Power-Loss Playbook · Backups
 📚 Docs          Wiki/Runbooks · Journal · Network Bible · Handover pack · Labels & Cards · Contacts · Standards
@@ -216,6 +216,7 @@ Each project is a full page:
 - The device page has tabs: Overview · Ports · IPs · Connections · Services · Access · Power · IoT · Security · Monitoring · Backups · Wiki · Journal · History
 - **Per-device wiki/runbook** and a **maintenance journal** (dated entries)
 - **Pi-hole/AdGuard query stats** and **Home Assistant battery level** shown here when those integrations are connected
+- **New-device checklist:** a device approved from discovery or created by an integration (such as a new Home Assistant device) gets a short checklist: which VLAN, a fixed address or not, cloud or local, default password changed (and where the login is kept, never the password), firmware up to date. Suggestions come from the device type. Each answer becomes a plan change that is previewed and applied only when ticked, each one audited, like integration proposals. Any device can be put through it from its action menu.
 
 ### 8.2 Services
 - Everything that runs anywhere: OS, VMs, containers, apps. Nested host trees (Proxmox → VM → Docker → container), exposure level, web UI links, dependencies.

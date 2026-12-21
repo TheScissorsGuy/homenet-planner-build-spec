@@ -1,5 +1,5 @@
 import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
-import type { ServicePort } from '@homenet/shared';
+import type { DeviceOnboarding, ServicePort } from '@homenet/shared';
 import { catalogItems } from './catalog.js';
 import { floors, racks, rooms, sites } from './place.js';
 import { json, pk, tags, timestamps } from './_helpers.js';
@@ -56,6 +56,8 @@ export const devices = sqliteTable(
     credentialRef: text(),
     /** Status lights and what they mean (handover pack). */
     lights: json<Array<{ light: string; looks: string; means: string; ok: boolean }>>().notNull().default([]),
+    /** Open new-device checklist (source, done steps), or null. */
+    onboarding: json<DeviceOnboarding>(),
     notes: text(),
     ...timestamps,
   },

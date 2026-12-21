@@ -600,6 +600,7 @@ export class IntegrationService {
             macs: pl.macs.slice(0, 32),
             notes: note,
           }),
+          { onboarding: { source: 'integration', label: r.name, since: nowIso(), done: [] } },
         );
         for (const ip of pl.ips) addIp(m, snap, siteId, dev.id, ip, 'dynamic');
         if (pl.macs.length) syncMacAlerts(m, siteId);

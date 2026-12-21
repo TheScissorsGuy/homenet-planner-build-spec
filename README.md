@@ -276,11 +276,12 @@ restart, and tick _Encrypt with BACKUP_PASSPHRASE_. Backups are then `homenet-â€
 derived by scrypt (N=2^17, r=8), the parameters and salt in a 40-byte authenticated header. The passphrase is read from
 the environment and never written to the database, the backup or the logs. The restore test decrypts in memory, and
 downloads stay encrypted. **Keep the passphrase somewhere other than the server**: lose it and the backups are
-unreadable. To restore one, decrypt it to a plain ZIP first (from the folder holding the `.enc` file), then unzip and
-restore as above:
+unreadable. To restore one, copy the `.enc` file next to `docker-compose.yml`, decrypt it to a plain ZIP from there, then
+unzip and restore as above. `--user` lets the tool read the file whoever owns it, and the passphrase comes from the same
+`BACKUP_PASSPHRASE` the compose file passes in:
 
 ```bash
-docker compose run --rm --no-deps -T -v "$PWD:/in:ro" --entrypoint node homenet \
+docker compose run --rm --no-deps -T --user "$(id -u):$(id -g)" -v "$PWD:/in:ro" --entrypoint node homenet \
   server/dist/decrypt-backup.js /in/homenet-20260101-030000-abc123.zip.enc - > backup.zip
 ```
 

@@ -148,6 +148,13 @@
       "when": 1797878042226,
       "tag": "0020_vpn_planner",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1797878923959,
+      "tag": "0021_device_lights",
+      "breakpoints": true
     }
   ]
 }

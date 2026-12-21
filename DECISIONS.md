@@ -1547,3 +1547,22 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
   (full: Trusted, Servers, IoT) and parents-house (another site with 192.168.178.0/24 behind it, reaching Servers for
   photo backups). The VPN row allows IoT, so the phone and the parents' house each get an "is that intended?" finding.
   The demo now has 26 planted findings.
+
+### Handover pack
+
+- **Separate from the Network Bible:** the Bible stays the fuller reference. The handover pack is shorter, written for
+  someone who has never opened the app, and adds what the Bible lacks: floor-plan snippets, light meanings and where the
+  passwords are kept. Both share the "internet is down" and "who to call" sections (now exported from `shared/docs.ts`),
+  so they can't drift apart.
+- **Restart order** comes from the power-loss playbook's boot stages, but stops at the network tiers: a house-sitter needs
+  the internet back, not the NAS. A note says the later steps are only for when everything lost power.
+- **Light meanings** are a new `lights` list on each device (light, looks like, means, "all fine" flag). The "all fine"
+  row is what the restart table shows under "Ready when". Devices with none fall back to a generic line for their type.
+- **Where things are:** each floor gets an SVG snippet of its room outlines with numbered markers matching the tables.
+  A device's position comes from the device, then its rack, then the middle of its room. The same SVG is drawn in the
+  PDF (svg-to-pdfkit) and the preview, so they match.
+- **Never a password:** the pack has fields for where passwords are kept, not for passwords. Its own notes are refused
+  (400) if they look like a secret ("password: …", a PIN, a long key), using the same check as wiki pages plus a few
+  phrases. Per-device locations come from the existing credential reference field.
+- **Settings** (intro, password locations, notes, guest Wi-Fi on or off) are a per-site setting, not audited, like the
+  other docs settings. The demo says passwords are in "the Vaultwarden family vault".

@@ -285,7 +285,12 @@ function stampPages(doc: Doc, fn: (i: number, n: number) => void) {
 // ---------------------------------------------------------------- Network Bible
 
 /** The emergency guide: big type, short sentences, generous spacing, page numbers. */
-export async function renderBiblePdf(b: Bible, paper: 'letter' | 'a4', site: string): Promise<Buffer> {
+export async function renderBiblePdf(
+  b: Bible,
+  paper: 'letter' | 'a4',
+  site: string,
+  docName = 'network guide',
+): Promise<Buffer> {
   const P = PAPERS[paper];
   const doc = newDoc([P.w, P.h], b.title, { bufferPages: true });
   const m = P.margin + 6;
@@ -404,6 +409,30 @@ export async function renderBiblePdf(b: Bible, paper: 'letter' | 'a4', site: str
             .restore();
           y += 30;
           break;
+        case 'figure': {
+          // Up to half a page tall, scaled to the text width; caption underneath.
+          const scale = Math.min(W / blk.w, (P.h - 2 * m) / 2 / blk.h);
+          const fw = blk.w * scale;
+          const fh = blk.h * scale;
+          ensure(fh + 22);
+          SVGtoPDF(doc, blk.svg, m + (W - fw) / 2, y, {
+            width: fw,
+            height: fh,
+            preserveAspectRatio: 'xMidYMid meet',
+            fontCallback: (_family, bold) => (bold ? 'bold' : 'sans'),
+          });
+          y += fh + 4;
+          if (blk.caption) {
+            doc
+              .font('sans')
+              .fontSize(9.5)
+              .fillColor(MUTED)
+              .text(blk.caption, m, y, { width: W, align: 'center' });
+            y += 14;
+          }
+          y += 8;
+          break;
+        }
         case 'table': {
           const widths = (blk.widths ?? blk.head.map(() => 1 / blk.head.length)).map((f) => f * W);
           const row = (cells: string[], font: string, fill?: string) => {
@@ -453,7 +482,7 @@ export async function renderBiblePdf(b: Bible, paper: 'letter' | 'a4', site: str
       .fontSize(8)
       .fillColor(MUTED)
       .text(
-        `${site} · network guide rev ${b.revision} · ${b.generatedOn} · page ${i + 1} of ${n}`,
+        `${site} · ${docName} rev ${b.revision} · ${b.generatedOn} · page ${i + 1} of ${n}`,
         m,
         P.h - m - 10,
         {

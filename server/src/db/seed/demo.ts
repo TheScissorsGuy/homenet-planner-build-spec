@@ -219,6 +219,16 @@ export function seedDemo(db: Db): void {
       powerMaxW: 12,
       ports: ports('eth', 1, { speedMbps: 2500 }),
       notes: 'Owned, not rented. ISP account details are in Docs → Contacts.',
+      lights: [
+        { light: 'Online', looks: 'solid white', means: 'Connected to the provider', ok: true },
+        { light: 'Online', looks: 'blinking white', means: 'Still connecting; give it 5 minutes', ok: false },
+        {
+          light: 'Online',
+          looks: 'off',
+          means: 'No internet from the provider: restart once, then call them',
+          ok: false,
+        },
+      ],
     });
     const fw = dev('fw-01', 'firewall', {
       ...inRack(11),
@@ -232,6 +242,10 @@ export function seedDemo(db: Db): void {
       purchasePriceCents: 33900,
       warrantyUntil: '2026-03-02',
       credentialRef: 'Vaultwarden: fw-01 admin',
+      lights: [
+        { light: 'Power', looks: 'solid blue', means: 'On', ok: true },
+        { light: 'Power', looks: 'off', means: 'No power: check the plug on the battery backup', ok: false },
+      ],
       tags: ['core'],
       ports: [
         {
@@ -416,6 +430,15 @@ export function seedDemo(db: Db): void {
         poeClass: 4,
         poeDrawW: 9,
         tags: ['wifi'],
+        lights: [
+          { light: 'Ring', looks: 'solid blue', means: 'Working', ok: true },
+          {
+            light: 'Ring',
+            looks: 'flashing white',
+            means: 'Starting up or lost its cable: check the cable to sw-poe',
+            ok: false,
+          },
+        ],
         ports: ports('eth', 1, { poeCapable: true, poeStandard: 'at' }, 0),
         ...(status === 'active' ? { ip: [10, hostIp] as [number, number] } : {}),
       });
@@ -874,6 +897,15 @@ export function seedDemo(db: Db): void {
   seedDemoOps(db);
   seedDemoIntegrations(db);
   seedDemoConnect(db);
+  // The owner's notes for the handover pack (places, never passwords).
+  putSetting(db, db.select({ id: s.sites.id }).from(s.sites).get()!.id, 'handover', {
+    intro:
+      'Thanks for looking after the house. The internet almost never needs anything; if it does, this is all you need.',
+    passwordsKeptIn: 'the Vaultwarden family vault (the emergency sheet is in the desk drawer)',
+    wifiPasswordsKeptIn: null,
+    notes: 'The network closet key is on the hook by the garage door.',
+    includeGuest: true,
+  });
 }
 
 /**

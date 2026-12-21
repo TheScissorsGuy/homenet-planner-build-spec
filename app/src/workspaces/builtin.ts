@@ -54,6 +54,7 @@ import {
   QrCode,
   Webhook,
   KeyRound,
+  HandHeart,
 } from 'lucide-react';
 import { registries, type PageDef } from '@/lib/registry';
 
@@ -105,6 +106,7 @@ const VpnPage = lazy(() => import('./network/VpnPage'));
 const WikiPage = lazy(() => import('./docs/WikiPage'));
 const JournalPage = lazy(() => import('./docs/JournalPage'));
 const BiblePage = lazy(() => import('./docs/BiblePage'));
+const HandoverPage = lazy(() => import('./docs/HandoverPage'));
 const LabelsPage = lazy(() => import('./docs/LabelsPage'));
 const ContactsPage = lazy(() => import('./docs/ContactsPage'));
 const CoreServicesPage = lazy(() => import('./network/CoreServicesPage'));
@@ -592,6 +594,27 @@ export function registerBuiltins(): void {
       keywords: ['bible', 'emergency', 'guide', 'house sitter', 'pdf', 'reboot order'],
     },
     30,
+  );
+  page(
+    'docs',
+    'handover',
+    'Handover pack',
+    {
+      component: HandoverPage,
+      icon: HandHeart,
+      description: "“If I'm not around”: a printable guide for a partner or house-sitter.",
+      keywords: [
+        'handover',
+        'house sitter',
+        'partner',
+        'not around',
+        'lights',
+        'passwords',
+        'pdf',
+        'restart',
+      ],
+    },
+    35,
   );
   page(
     'docs',

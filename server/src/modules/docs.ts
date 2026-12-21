@@ -12,6 +12,11 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
   buildBible,
+  buildHandover,
+  NETWORK_TIERS_MAX,
+  zHandoverSettings,
+  type HandoverInput,
+  type HandoverSettings,
   DEFAULT_LEGEND,
   labelSheet,
   parseWikiRefs,
@@ -562,6 +567,110 @@ export async function docsRoutes(app: FastifyInstance): Promise<void> {
     const buf = await renderBiblePdf(bible, req.query.paper, site.name);
     return sendPdf(reply, buf, `${site.name}-network-guide`);
   });
+
+  // ---- handover pack ("if I'm not around") ----
+  const handoverSettings = (siteId: string): HandoverSettings =>
+    zHandoverSettings.parse(getSetting(app.db, siteId, 'handover') ?? {});
+  const handoverFor = (siteId: string) => {
+    const site = siteRow(app.db, siteId);
+    const snap = loadSnapshot(app.db, siteId);
+    const ups = protectedBy(snap);
+    const centre = (poly: Array<[number, number]> | null | undefined): [number, number] | null =>
+      poly?.length
+        ? [poly.reduce((a, p) => a + p[0], 0) / poly.length, poly.reduce((a, p) => a + p[1], 0) / poly.length]
+        : null;
+    const settings = handoverSettings(siteId);
+    // The playbook's boot order (it already knows what depends on what).
+    const plan = app.ops.playbook(siteId).plan;
+    const input: HandoverInput = {
+      siteName: site.name,
+      address: site.address,
+      generatedOn: todayIso(),
+      revision: planRevision(app.db, siteId),
+      settings,
+      boot: plan.boot.map((st) => ({
+        label: st.label,
+        network: st.tier <= NETWORK_TIERS_MAX,
+        deviceIds: st.steps.map((x) => x.deviceId),
+      })),
+      devices: snap.devices
+        .filter((d) => d.status === 'active')
+        .map((d) => {
+          const rack = d.rackId ? snap.rack.get(d.rackId) : undefined;
+          const room = snap.room.get(d.roomId ?? rack?.roomId ?? '');
+          // Where to put its marker: its own spot, its rack's, else the middle of its room.
+          const pos: [number, number] | null =
+            d.posX != null && d.posY != null
+              ? [d.posX, d.posY]
+              : rack?.posX != null && rack.posY != null
+                ? [rack.posX, rack.posY]
+                : centre(room?.polygon);
+          return {
+            id: d.id,
+            name: d.name,
+            type: d.type as DeviceType,
+            room: room?.name ?? null,
+            floorId: room?.floorId ?? null,
+            rack: rack?.name ?? null,
+            ip: snap.ipsByDevice.get(d.id)?.[0]?.address ?? null,
+            onUps: !!ups(d.id),
+            credentialRef: d.credentialRef,
+            lights: d.lights ?? [],
+            x: pos?.[0] ?? null,
+            y: pos?.[1] ?? null,
+          };
+        }),
+      floors: snap.floors
+        .slice()
+        .sort((a, b) => (a.elevationMm ?? 0) - (b.elevationMm ?? 0))
+        .map((f) => ({
+          id: f.id,
+          name: f.name,
+          rooms: snap.rooms
+            .filter((r) => r.floorId === f.id && r.polygon?.length)
+            .map((r) => ({ name: r.name, polygon: r.polygon! })),
+        })),
+      contacts: snap.contacts,
+      ssids: snap.ssids.map((x) => {
+        const v = x.vlanId ? snap.vlan.get(x.vlanId) : undefined;
+        return {
+          name: x.name,
+          security: x.security,
+          hidden: x.hidden,
+          guest: v?.role === 'guest' || /guest/i.test(x.name),
+          vlan: v ? v.name : null,
+        };
+      }),
+    };
+    return { site, pack: buildHandover(input) };
+  };
+  const zHandoverQuery = z.object({ siteId: zId, paper: z.enum(['letter', 'a4']).default('letter') });
+
+  r.get(
+    '/docs/handover',
+    { schema: { tags, querystring: zHandoverQuery } },
+    async (req) => handoverFor(req.query.siteId).pack,
+  );
+  r.get('/docs/handover.pdf', { schema: { tags, querystring: zHandoverQuery } }, async (req, reply) => {
+    const { site, pack } = handoverFor(req.query.siteId);
+    const buf = await renderBiblePdf(pack, req.query.paper, site.name, 'handover pack');
+    return sendPdf(reply, buf, `${site.name}-handover-pack`);
+  });
+  r.get(
+    '/docs/handover/settings',
+    { schema: { tags, querystring: z.object({ siteId: zId }) } },
+    async (req) => handoverSettings(req.query.siteId),
+  );
+  r.put(
+    '/docs/handover/settings',
+    { schema: { tags, querystring: z.object({ siteId: zId }), body: toPatch(zHandoverSettings) } },
+    async (req) => {
+      siteRow(app.db, req.query.siteId);
+      const next = zHandoverSettings.parse({ ...handoverSettings(req.query.siteId), ...req.body });
+      putSetting(app.db, req.query.siteId, 'handover', next);
+      return next;
+    },
+  );
 
   // ---- label sheets ----
   const labelBody = zLabelRequest.extend({ outline: z.boolean().default(false) });

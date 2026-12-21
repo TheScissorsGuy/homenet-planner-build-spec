@@ -98,6 +98,7 @@ export interface Device extends Timestamps {
   tags: string[];
   photo: string | null;
   credentialRef: string | null;
+  lights: Array<{ light: string; looks: string; means: string; ok: boolean }>;
   notes: string | null;
 }
 

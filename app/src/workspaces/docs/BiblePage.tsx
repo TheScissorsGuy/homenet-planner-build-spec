@@ -97,7 +97,8 @@ export default function BiblePage() {
   );
 }
 
-function Block({ b }: { b: BibleBlock }) {
+/** One block of a printed guide, as the page previews it (shared with the handover pack). */
+export function Block({ b }: { b: BibleBlock }) {
   switch (b.kind) {
     case 'para':
       return <p>{b.text}</p>;
@@ -117,6 +118,22 @@ function Block({ b }: { b: BibleBlock }) {
           <span className="w-48">{b.label}</span>
           <span className="flex-1 border-b border-dashed border-border" />
         </div>
+      );
+    case 'figure':
+      // Shown as an image: an SVG in <img> can't run scripts, whatever the room names say.
+      return (
+        <figure className="my-2">
+          <img
+            src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(b.svg)}`}
+            width={b.w}
+            height={b.h}
+            alt={b.caption ?? 'Floor plan'}
+            className="mx-auto h-auto max-w-full rounded border border-border"
+          />
+          {b.caption ? (
+            <figcaption className="mt-1 text-center text-xs text-muted">{b.caption}</figcaption>
+          ) : null}
+        </figure>
       );
     case 'table':
       return (

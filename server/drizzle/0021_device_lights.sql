@@ -1,0 +1,1 @@
+ALTER TABLE `devices` ADD `lights` text DEFAULT '[]' NOT NULL;

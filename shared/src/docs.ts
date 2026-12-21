@@ -650,7 +650,9 @@ export type BibleBlock =
   | { kind: 'steps'; items: string[] }
   | { kind: 'table'; head: string[]; rows: string[][]; widths?: number[] }
   | { kind: 'note'; text: string }
-  | { kind: 'fill'; label: string };
+  | { kind: 'fill'; label: string }
+  /** A drawing (an SVG made from the plan, e.g. a floor-plan snippet), `w`×`h` in its own units. */
+  | { kind: 'figure'; svg: string; w: number; h: number; caption?: string };
 
 export interface BibleSection {
   title: string;
@@ -685,7 +687,7 @@ const BOOT_RANK: Partial<Record<DeviceType, number>> = {
 };
 
 /** Plain-English "what it does", by type. */
-const DOES: Partial<Record<DeviceType, string>> = {
+export const DEVICE_DOES: Partial<Record<DeviceType, string>> = {
   modem: 'Connects the house to the internet provider.',
   ont: "The fibre box: turns the provider's fibre into a normal network cable.",
   router: 'Shares the internet with everything in the house.',
@@ -706,7 +708,7 @@ const DOES: Partial<Record<DeviceType, string>> = {
 };
 
 /** Types that are infrastructure worth listing in "What each box does". */
-const INFRA: ReadonlySet<DeviceType> = new Set([
+export const INFRA_TYPES: ReadonlySet<DeviceType> = new Set([
   'modem',
   'ont',
   'router',
@@ -741,21 +743,14 @@ export function bootOrder(devices: BibleDevice[]): BibleDevice[][] {
 const speed = (c: BibleContact) =>
   c.downMbps || c.upMbps ? `${c.downMbps ?? '?'} down / ${c.upMbps ?? '?'} up Mbps` : '';
 
-/**
- * Assemble the Network Bible. It reads like a note left for a house-sitter: what to try first,
- * which order to restart things, who to call and what each box is for. Wi-Fi passwords are never
- * stored, so the guide leaves a line to write them in by hand.
- */
-export function buildBible(input: BibleInput): Bible {
-  const sections: BibleSection[] = [];
-  const active = input.devices.filter((d) => d.status === 'active');
-  const order = bootOrder(input.devices);
-  const contacts = [...input.contacts].sort(
-    (a, b) => (a.callOrder ?? 100) - (b.callOrder ?? 100) || a.name.localeCompare(b.name),
-  );
-  const isps = contacts.filter((c) => c.kind === 'isp');
+/** Contacts in call order, then by name. */
+export const sortContacts = (list: BibleContact[]): BibleContact[] =>
+  [...list].sort((a, b) => (a.callOrder ?? 100) - (b.callOrder ?? 100) || a.name.localeCompare(b.name));
 
-  sections.push({
+/** First aid for a dead connection, pointing at the first internet provider to call. */
+export function internetDownSection(contacts: BibleContact[]): BibleSection {
+  const isps = sortContacts(contacts).filter((c) => c.kind === 'isp');
+  return {
     title: 'If the internet stops working',
     blocks: [
       {
@@ -774,7 +769,44 @@ export function buildBible(input: BibleInput): Bible {
         text: 'Never press a "reset" pinhole: it erases the settings. A restart means unplug, wait 30 seconds, plug back in.',
       },
     ],
-  });
+  };
+}
+
+/** Everyone to call, in call order. */
+export function whoToCallSection(contacts: BibleContact[]): BibleSection {
+  const list = sortContacts(contacts);
+  return {
+    title: 'Who to call',
+    blocks: list.length
+      ? [
+          {
+            kind: 'table',
+            head: ['Who', 'For', 'Phone / web', 'Account / plan'],
+            widths: [0.25, 0.2, 0.3, 0.25],
+            rows: list.map((c) => [
+              c.name,
+              CONTACT_KIND_TEXT[c.kind] ?? c.kind,
+              [c.phone, c.email, c.url].filter(Boolean).join('\n'),
+              [c.accountRef ? `Acct ${c.accountRef}` : '', c.plan ?? '', speed(c)].filter(Boolean).join('\n'),
+            ]),
+          },
+        ]
+      : [{ kind: 'para', text: 'No contacts recorded. Add them under Docs → Contacts.' }],
+  };
+}
+
+/**
+ * Assemble the Network Bible. It reads like a note left for a house-sitter: what to try first,
+ * which order to restart things, who to call and what each box is for. Wi-Fi passwords are never
+ * stored, so the guide leaves a line to write them in by hand.
+ */
+export function buildBible(input: BibleInput): Bible {
+  const sections: BibleSection[] = [];
+  const active = input.devices.filter((d) => d.status === 'active');
+  const order = bootOrder(input.devices);
+  const contacts = sortContacts(input.contacts);
+
+  sections.push(internetDownSection(contacts));
 
   sections.push({
     title: 'Restart order',
@@ -797,7 +829,7 @@ export function buildBible(input: BibleInput): Bible {
   });
 
   const infra = active
-    .filter((d) => INFRA.has(d.type))
+    .filter((d) => INFRA_TYPES.has(d.type))
     .sort((a, b) => (BOOT_RANK[a.type] ?? 9) - (BOOT_RANK[b.type] ?? 9) || a.name.localeCompare(b.name));
   sections.push({
     title: 'What each box does',
@@ -809,7 +841,7 @@ export function buildBible(input: BibleInput): Bible {
             widths: [0.2, 0.45, 0.2, 0.15],
             rows: infra.map((d) => [
               d.name,
-              `${DOES[d.type] ?? DEVICE_TYPE_LABELS[d.type]}${d.onUps ? ' On battery backup.' : ''}`,
+              `${DEVICE_DOES[d.type] ?? DEVICE_TYPE_LABELS[d.type]}${d.onUps ? ' On battery backup.' : ''}`,
               where(d),
               d.ip ?? '',
             ]),
@@ -839,24 +871,7 @@ export function buildBible(input: BibleInput): Bible {
       : [{ kind: 'para', text: 'No Wi-Fi networks recorded.' }],
   });
 
-  sections.push({
-    title: 'Who to call',
-    blocks: contacts.length
-      ? [
-          {
-            kind: 'table',
-            head: ['Who', 'For', 'Phone / web', 'Account / plan'],
-            widths: [0.25, 0.2, 0.3, 0.25],
-            rows: contacts.map((c) => [
-              c.name,
-              CONTACT_KIND_TEXT[c.kind] ?? c.kind,
-              [c.phone, c.email, c.url].filter(Boolean).join('\n'),
-              [c.accountRef ? `Acct ${c.accountRef}` : '', c.plan ?? '', speed(c)].filter(Boolean).join('\n'),
-            ]),
-          },
-        ]
-      : [{ kind: 'para', text: 'No contacts recorded. Add them under Docs → Contacts.' }],
-  });
+  sections.push(whoToCallSection(contacts));
 
   if (input.runbooks.length)
     sections.push({

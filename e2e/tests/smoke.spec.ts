@@ -1003,6 +1003,25 @@ test('phase 11 docs: wiki links and backlinks, journal, contacts, standards, Bib
   const bible = await pdfFrom(() => page.getByTestId('bible-download').click());
   expect(bible.subarray(0, 5).toString()).toBe('%PDF-');
 
+  // Handover pack: built from the plan, with where the passwords are kept but never a password.
+  await page.goto('/docs/handover');
+  const pack = page.getByTestId('handover-preview');
+  await expect(pack).toContainText('Where the equipment is');
+  await expect(pack).toContainText('Online: solid white');
+  await expect(pack).toContainText('Vaultwarden family vault');
+  await page.locator('#ho-notes').fill('Spare fuses are in the blue box.');
+  await page.getByRole('button', { name: 'Save notes' }).click();
+  await expect(pack).toContainText('Spare fuses are in the blue box.');
+  await page.getByRole('button', { name: 'Lights of fw-01' }).click();
+  await page.getByRole('button', { name: 'Add a light' }).click();
+  await page.getByLabel('Light', { exact: true }).last().fill('WAN');
+  await page.getByLabel('Looks like').last().fill('solid green');
+  await page.getByLabel('Means', { exact: true }).last().fill('Connected to the internet');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(pack).toContainText('Connected to the internet');
+  const handover = await pdfFrom(() => page.getByTestId('handover-download').click());
+  expect(handover.subarray(0, 5).toString()).toBe('%PDF-');
+
   // Labels: asset QR sheet, then a guest Wi-Fi card with a password typed for this print only.
   await page.goto('/docs/labels');
   await expect(page.getByTestId('labels-summary')).toContainText(/\d+ labels on \d+ sheets?/);

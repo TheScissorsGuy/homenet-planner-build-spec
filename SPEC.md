@@ -44,7 +44,7 @@ Everything lives in **8 workspaces plus Settings** and a few global tools, so yo
 📦 Inventory     Devices · Services · Cabling · Power & UPS · Spares · Lifecycle
 🛡️ Security      Exposure · Access Paths · Hardening · Certificates & Firmware · Compliance
 📡 Operations    Live Monitor · WAN/ISP · Config Backups · Incidents & Maintenance · Power-Loss Playbook · Backups
-📚 Docs          Wiki/Runbooks · Journal · Network Bible · Labels & Cards · Contacts · Standards
+📚 Docs          Wiki/Runbooks · Journal · Network Bible · Handover pack · Labels & Cards · Contacts · Standards
 🔌 Connect       Integrations · Import/Export · Agents · Extensions · API & Webhooks · AI Assistant
 ⚙️ Settings      Sites · Users & Sharing · Audit Log · App Backup · Display/Kiosk
 ```
@@ -301,6 +301,7 @@ A modular rules engine that runs on save. Results appear on the Overview, inline
 - **Wiki/Runbooks:** markdown pages linked to devices, services and projects, with full-text search and templates (e.g. "How to restore the NAS")
 - **Journal:** a global view of all maintenance journal entries
 - **Network Bible PDF:** a generated, plain-English emergency guide for family or a house-sitter covering how to reboot things in order, ISP contacts, what each box does, Wi-Fi details (guest only, if you choose), and who to call. It regenerates whenever the plan changes.
+- **Handover pack ("If I'm not around"):** one printable PDF for a non-technical reader: what to do when the internet stops, the restart order with what each box's lights look like when it's ready, floor-plan snippets showing where the equipment is, what the lights mean, ISP and support contacts, and where the passwords are kept (a place, never a password). Built from the plan on every download; the owner adds a short note, the password locations and other notes, and per-device light meanings live on the device.
 - **Labels & Cards:** QR asset labels (each links to its device page), cable labels, patch panel labels and guest Wi-Fi QR cards, on printable sheets for common label sizes
 - **Contacts & Vendors:** ISP and vendor support info, account/contract references (no passwords), plan speeds, renewal dates with reminders
 - **Standards:** your diagram legend, color, icon and naming conventions. The app applies them, and the naming checks use them.

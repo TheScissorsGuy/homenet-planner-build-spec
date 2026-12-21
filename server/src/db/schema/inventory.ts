@@ -54,6 +54,8 @@ export const devices = sqliteTable(
     tags: tags(),
     photo: text(),
     credentialRef: text(),
+    /** Status lights and what they mean (handover pack). */
+    lights: json<Array<{ light: string; looks: string; means: string; ok: boolean }>>().notNull().default([]),
     notes: text(),
     ...timestamps,
   },

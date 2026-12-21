@@ -29,6 +29,16 @@ export type InterfaceInput = z.infer<typeof zInterfaceInput>;
 export const zInterfaceCreate = zInterfaceInput.extend({ deviceId: zId });
 export const zInterfaceUpdate = toPatch(zInterfaceInput);
 
+/** One status light and what it means, for the handover pack ("Internet · solid white · connected"). */
+export const zDeviceLight = z.object({
+  light: z.string().trim().min(1).max(40),
+  looks: z.string().trim().min(1).max(60),
+  means: z.string().trim().min(1).max(200),
+  /** This is how it looks when all is well (shown as "ready when" in the restart order). */
+  ok: z.boolean().default(false),
+});
+export type DeviceLight = z.infer<typeof zDeviceLight>;
+
 const deviceFields = {
   name: z.string().trim().min(1).max(80),
   type: z.enum(DEVICE_TYPES),
@@ -76,6 +86,8 @@ const deviceFields = {
   photo: zNullableStr(300),
   /** A pointer to where a credential lives, e.g. "Vaultwarden: Switch-Core". Never the secret. */
   credentialRef: zNullableStr(200),
+  /** What its lights mean, for whoever looks after the house. */
+  lights: z.array(zDeviceLight).max(12).default([]),
   notes: zNullableStr(20000),
 };
 

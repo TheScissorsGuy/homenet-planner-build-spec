@@ -1,6 +1,6 @@
 /** Docs (§12) API shapes and query hooks. Keys start with the collection name live.ts invalidates. */
 import { useQuery } from '@tanstack/react-query';
-import type { Bible, ContactKind, Standards, WikiLink, WikiRef } from '@homenet/shared';
+import type { Bible, ContactKind, HandoverSettings, Standards, WikiLink, WikiRef } from '@homenet/shared';
 import { api } from '@/lib/api';
 
 export interface WikiListItem {
@@ -106,5 +106,18 @@ export const useBible = (siteId: string, guest: boolean) =>
   useQuery({
     queryKey: ['bible', siteId, guest],
     queryFn: () => api.get<Bible>('/docs/bible', { siteId, guest }),
+    enabled: !!siteId,
+  });
+
+export const useHandover = (siteId: string) =>
+  useQuery({
+    queryKey: ['handover', siteId],
+    queryFn: () => api.get<Bible>('/docs/handover', { siteId }),
+    enabled: !!siteId,
+  });
+export const useHandoverSettings = (siteId: string) =>
+  useQuery({
+    queryKey: ['handover', 'settings', siteId],
+    queryFn: () => api.get<HandoverSettings>('/docs/handover/settings', { siteId }),
     enabled: !!siteId,
   });

@@ -28,6 +28,7 @@ import { openDb, type Db } from '../db/client.js';
 import * as s from '../db/schema/index.js';
 import { getSetting, putSetting, APP_VERSION } from '../modules/misc.js';
 import { unzip, zip } from './zip.js';
+import { ENCRYPTED_SUFFIX, decryptBackup, encryptBackup, isEncryptedBackup } from './backup-crypto.js';
 import { badRequest, conflict, notFound } from './errors.js';
 
 type Row = typeof s.appBackups.$inferSelect;
@@ -86,6 +87,8 @@ export class AppBackupService {
     const next = zAppBackupSettings.parse({ ...this.settings(), ...patch });
     if (next.dir && !path.isAbsolute(next.dir))
       throw badRequest('The backup folder must be an absolute path');
+    if (next.encrypt && !this.config.backupPassphrase)
+      throw badRequest('Set BACKUP_PASSPHRASE in the compose file and restart before turning encryption on');
     putSetting(this.db, 'global', 'app-backup', next);
     return next;
   }
@@ -136,6 +139,7 @@ export class AppBackupService {
       error: r.error,
       test: (r.test as RestoreTestResult | null) ?? null,
       present: !!r.file && fs.existsSync(r.file),
+      encrypted: !!r.file?.endsWith(ENCRYPTED_SUFFIX),
     };
   }
 
@@ -169,6 +173,11 @@ export class AppBackupService {
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'hn-backup-'));
     try {
       const dir = this.dir(st);
+      const passphrase = this.config.backupPassphrase;
+      if (st.encrypt && !passphrase)
+        throw new Error(
+          'Encryption is on but BACKUP_PASSPHRASE isn’t set; set it in the compose file and restart',
+        );
       fs.mkdirSync(dir, { recursive: true });
       fs.accessSync(dir, fs.constants.W_OK);
 
@@ -215,9 +224,11 @@ export class AppBackupService {
       if (size > MAX_ARCHIVE)
         throw new Error('The database and uploads are over 2 GB; back up the data volume instead');
 
-      const file = path.join(dir, `homenet-${stamp(started)}-${id.slice(-6)}.zip`);
+      const base = path.join(dir, `homenet-${stamp(started)}-${id.slice(-6)}.zip`);
+      const file = st.encrypt ? base + ENCRYPTED_SUFFIX : base;
       const tmp = `${file}.part`;
-      fs.writeFileSync(tmp, zip(files, started), { mode: 0o600 });
+      const archive = zip(files, started);
+      fs.writeFileSync(tmp, st.encrypt ? encryptBackup(archive, passphrase!) : archive, { mode: 0o600 });
       fs.renameSync(tmp, file);
       const bytes = fs.statSync(file).size;
       this.db
@@ -272,7 +283,13 @@ export class AppBackupService {
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'hn-restore-'));
     try {
       if (!fs.existsSync(r.file)) throw new Error(`The file is gone: ${r.file}`);
-      const entries = unzip(fs.readFileSync(r.file), {
+      let archive: Buffer = fs.readFileSync(r.file);
+      if (isEncryptedBackup(archive)) {
+        if (!this.config.backupPassphrase)
+          throw new Error('The backup is encrypted and BACKUP_PASSPHRASE isn’t set');
+        archive = decryptBackup(archive, this.config.backupPassphrase);
+      }
+      const entries = unzip(archive, {
         maxFiles: 1_000_000,
         maxFileBytes: MAX_ARCHIVE,
         maxTotalBytes: MAX_ARCHIVE,

@@ -23,6 +23,8 @@ export interface Config {
    */
   trustProxy: boolean | string[];
   logLevel: string;
+  /** Passphrase for encrypted app backups (BACKUP_PASSPHRASE). Never stored or shown. */
+  backupPassphrase: string | null;
   /** Extra non-LAN hosts the net guard allows (comma-separated). Empty by default. */
   allowOutboundHosts: string[];
   /** Where installed extensions are unpacked (DATA_DIR/extensions). */
@@ -75,6 +77,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     cookieSecure: bool(env.COOKIE_SECURE, false),
     trustProxy: parseTrustProxy(env.TRUST_PROXY),
     logLevel: env.LOG_LEVEL ?? 'info',
+    backupPassphrase: env.BACKUP_PASSPHRASE || null,
     allowOutboundHosts: (env.ALLOW_OUTBOUND_HOSTS ?? '')
       .split(',')
       .map((s) => s.trim().toLowerCase())

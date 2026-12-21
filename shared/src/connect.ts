@@ -496,6 +496,8 @@ export const zAppBackupSettings = z.object({
   includeUploads: z.boolean().default(true),
   /** Run a restore test after every scheduled backup. */
   testAfterBackup: z.boolean().default(true),
+  /** Encrypt backups with the BACKUP_PASSPHRASE env var (AES-256-GCM); the passphrase is never stored. */
+  encrypt: z.boolean().default(false),
 });
 export type AppBackupSettings = z.infer<typeof zAppBackupSettings>;
 
@@ -511,6 +513,8 @@ export interface AppBackupView {
   test: RestoreTestResult | null;
   /** The file is still on disk. */
   present: boolean;
+  /** The file is encrypted (it needs BACKUP_PASSPHRASE to test or restore). */
+  encrypted: boolean;
 }
 
 export interface RestoreTestResult {

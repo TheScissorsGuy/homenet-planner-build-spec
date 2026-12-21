@@ -16,6 +16,9 @@ services:
       # Behind a reverse proxy: its IP or CIDR (comma-separated), or "true" for any. Off by default.
       TRUST_PROXY: '${TRUST_PROXY:-false}'
       LOG_LEVEL: '${LOG_LEVEL:-info}'
+      # Passphrase for encrypted app backups (Settings › App Backup). Put it in a .env file next to this one
+      # (never commit it) or export it in the shell. Keep a copy off the server: without it, backups can't be restored.
+      BACKUP_PASSPHRASE: '${BACKUP_PASSPHRASE:-}'
     volumes:
       # Database (homenet.db) and uploads. A named volume works with the non-root user out of the box.
       # To use a host folder instead: create it, `chown 1000:1000 ./data`, then use `./data:/data`.

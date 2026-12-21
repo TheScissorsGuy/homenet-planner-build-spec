@@ -5,7 +5,16 @@
  */
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CheckCircle2, Download, FlaskConical, HardDriveDownload, Play, Trash2, XCircle } from 'lucide-react';
+import {
+  CheckCircle2,
+  Download,
+  FlaskConical,
+  HardDriveDownload,
+  Lock,
+  Play,
+  Trash2,
+  XCircle,
+} from 'lucide-react';
 import type { AppBackupSettings, AppBackupView } from '@homenet/shared';
 import { api } from '@/lib/api';
 import { useApp } from '@/lib/app-state';
@@ -16,7 +25,7 @@ import { Checkbox, Input, Select } from '@/components/ui/input';
 import { Badge, Card, CardHeader, Table, Td, Th } from '@/components/ui/misc';
 import { EmptyState, ErrorBox, Field, Mono, PageHeader } from '@/components/common/common';
 
-type SettingsView = AppBackupSettings & { effectiveDir: string };
+type SettingsView = AppBackupSettings & { effectiveDir: string; passphraseSet: boolean };
 
 const size = (n: number | null) =>
   n == null
@@ -105,10 +114,26 @@ function SettingsCard({ s }: { s: SettingsView }) {
             />
             Restore-test each scheduled backup
           </label>
+          <label
+            className="flex items-center gap-1.5"
+            title={
+              s.passphraseSet
+                ? 'AES-256-GCM with a key from BACKUP_PASSPHRASE. Without the passphrase a backup can’t be restored.'
+                : 'Set BACKUP_PASSPHRASE in the compose file and restart to turn this on.'
+            }
+          >
+            <Checkbox
+              checked={d.encrypt}
+              disabled={!s.passphraseSet && !d.encrypt}
+              onChange={(e) => setD({ ...d, encrypt: e.target.checked })}
+            />
+            Encrypt with <Mono>BACKUP_PASSPHRASE</Mono>
+            {s.passphraseSet ? null : <span className="text-muted">(not set)</span>}
+          </label>
           <Button
             disabled={save.isPending}
             onClick={() => {
-              const { effectiveDir: _e, ...body } = d;
+              const { effectiveDir: _e, passphraseSet: _p, ...body } = d;
               save.mutate(body, { onSuccess: () => toast('Backup settings saved') });
             }}
           >
@@ -207,6 +232,9 @@ export default function AppBackupPage() {
                         >
                           {b.present || b.status !== 'ok' ? b.status : 'pruned'}
                         </Badge>
+                        {b.encrypted ? (
+                          <Lock className="ml-1.5 inline size-3.5 text-muted" aria-label="Encrypted" />
+                        ) : null}
                       </Td>
                       <Td>{size(b.bytes)}</Td>
                       <Td>
@@ -271,6 +299,11 @@ export default function AppBackupPage() {
                 To restore: stop the container, unzip the backup, put <Mono>homenet.db</Mono> and{' '}
                 <Mono>uploads/</Mono> into the data volume (replacing what's there), then start it again.
                 Migrations run on start. See the README for the exact commands.
+              </p>
+              <p>
+                Encrypted backups (<Mono>.zip.enc</Mono>) download encrypted. Decrypt one with{' '}
+                <Mono>node server/dist/decrypt-backup.js</Mono> and the same <Mono>BACKUP_PASSPHRASE</Mono>{' '}
+                first; keep the passphrase somewhere other than the server, or the backups are lost with it.
               </p>
             </div>
           </Card>

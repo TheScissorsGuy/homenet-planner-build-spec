@@ -299,11 +299,16 @@ export async function connectRoutes(app: FastifyInstance) {
   r.get('/app-backups/settings', { config: ownerOnly, schema: { tags: ['App backup'] } }, async () => ({
     ...backups.settings(),
     effectiveDir: backups.dir(),
+    passphraseSet: !!app.config.backupPassphrase,
   }));
   r.put(
     '/app-backups/settings',
     { config: ownerOnly, schema: { tags: ['App backup'], body: toPatch(zAppBackupSettings) } },
-    async (req) => ({ ...backups.putSettings(req.body), effectiveDir: backups.dir() }),
+    async (req) => ({
+      ...backups.putSettings(req.body),
+      effectiveDir: backups.dir(),
+      passphraseSet: !!app.config.backupPassphrase,
+    }),
   );
   r.get('/app-backups', { config: ownerOnly, schema: { tags: ['App backup'] } }, async () => backups.list());
   r.post('/app-backups', { config: ownerOnly, schema: { tags: ['App backup'] } }, async (_req, reply) =>
@@ -322,7 +327,7 @@ export async function connectRoutes(app: FastifyInstance) {
       if (b.status !== 'ok' || !b.file || !fs.existsSync(b.file))
         throw notFound('backup file', req.params.id);
       return reply
-        .header('content-type', 'application/zip')
+        .header('content-type', b.file.endsWith('.enc') ? 'application/octet-stream' : 'application/zip')
         .header('content-disposition', `attachment; filename="${path.basename(b.file)}"`)
         .send(fs.createReadStream(b.file));
     },

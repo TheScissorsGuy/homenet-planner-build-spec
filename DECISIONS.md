@@ -1455,6 +1455,23 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
 - **Untested against live systems.** The formats come from the Z-Wave JS, Matter server and ot-br-posix sources and
   docs; the fixtures in `shared/src/integrations.test.ts` follow them. Pasting the responses (Integrations › paste)
   lets a mismatch be seen and reported without an agent.
-- **Seed:** ha-green is also the border router; the Nanoleaf bulb and the Eve plug are Thread routers, the Eve
+- **Seed (mesh):** ha-green is also the border router; the Nanoleaf bulb and the Eve plug are Thread routers, the Eve
   reaching the border router through the bulb (LQ 2/3). There's no Z-Wave device in the demo plan, so Z-Wave is
   covered by unit tests only.
+
+### Encrypted app backups
+
+- **Passphrase from `BACKUP_PASSPHRASE`, never stored.** A passphrase kept in the database would sit inside every
+  backup it protects. The setting is only an `encrypt` switch; it can't be turned on while the variable is empty, and a
+  scheduled backup with encryption on but no passphrase fails loudly rather than quietly writing plaintext. One fixed
+  variable name (not a configurable one, as the assistant's API key has) keeps the setting from pointing at other
+  secrets in the environment.
+- **AES-256-GCM, key from scrypt** (N=2^17, r=8, p=1: 128 MiB, a fraction of a second per backup). Node's built-in
+  crypto, so no new dependency. The salt, IV and scrypt parameters are in a 40-byte header that's authenticated as
+  additional data, and decrypting refuses parameters that would make scrypt eat the machine. The ZIP is encrypted
+  whole, so file names and the manifest's row counts are hidden too.
+- **Restore test** decrypts in memory with the same variable; downloads are the encrypted file as-is. A real restore
+  decrypts with `server/dist/decrypt-backup.js` (in the image), which writes to a file or to stdout so the host can
+  redirect it without volume permission trouble, then follows the plain ZIP steps. Encrypting the ZIP after building it
+  keeps the restore path identical for both kinds.
+- Existing plain backups stay as they are and still test and restore; turning encryption off again is allowed.

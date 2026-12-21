@@ -123,6 +123,7 @@ All config is environment variables, set in `docker-compose.yml` or a `.env` fil
 | `AUTH_DISABLED`          | `false`            | `true` skips login entirely; everyone is treated as Owner. Only for a trusted single-user LAN. |
 | `SEED_DEMO`              | `true`             | Seed the demo house when the database has no sites. `false` starts with one empty site.        |
 | `COOKIE_SECURE`          | `false`            | Set `true` when serving over HTTPS (e.g. behind a reverse proxy).                              |
+| `BACKUP_PASSPHRASE`      | (empty)            | Passphrase for encrypted app backups. Never stored; see _App backups_.                         |
 | `TRUST_PROXY`            | `false`            | Behind a reverse proxy, its IP or CIDR (comma-separated), or `true` for any. See _Privacy_.    |
 | `LOG_LEVEL`              | `info`             | `trace` … `fatal`, or `silent`.                                                                |
 | `PORT` / `HOST`          | `8080` / `0.0.0.0` | Listen address inside the container.                                                           |
@@ -270,6 +271,19 @@ docker compose run --rm --no-deps -v "$PWD/restore:/restore:ro" --entrypoint sh 
 docker compose start homenet
 ```
 
+**Encrypted backups.** Set `BACKUP_PASSPHRASE` (a `.env` file next to `docker-compose.yml` works; don't commit it),
+restart, and tick _Encrypt with BACKUP_PASSPHRASE_. Backups are then `homenet-….zip.enc`: AES-256-GCM with a key
+derived by scrypt (N=2^17, r=8), the parameters and salt in a 40-byte authenticated header. The passphrase is read from
+the environment and never written to the database, the backup or the logs. The restore test decrypts in memory, and
+downloads stay encrypted. **Keep the passphrase somewhere other than the server**: lose it and the backups are
+unreadable. To restore one, decrypt it to a plain ZIP first (from the folder holding the `.enc` file), then unzip and
+restore as above:
+
+```bash
+docker compose run --rm --no-deps -T -v "$PWD:/in:ro" --entrypoint node homenet \
+  server/dist/decrypt-backup.js /in/homenet-20260101-030000-abc123.zip.enc - > backup.zip
+```
+
 Migrations bring an older backup up to date on start. (Site-level JSON export/import lives on Import / Export.)
 
 ### Closet mode
@@ -393,7 +407,7 @@ difference. Accounts, settings, alerts, templates and the branch list itself alw
 - `core/access-tokens.ts`, `core/webhooks.ts`, `core/status.ts` (Phase 17): API tokens (hashed, scoped), the
   webhook queue with signing and retries, and the kiosk and family status. Share links are checked in `app.ts` against
   each view's read allowlist. Routes: `modules/connect.ts`. `core/appbackup.ts` is scheduled app backups, retention,
-  download and the restore test.
+  download and the restore test; `core/backup-crypto.ts` encrypts them and `decrypt-backup.ts` is the restore CLI.
 - `core/plantools.ts` (Phase 17): the plan tools shared by MCP and the assistant. `propose_changes` creates a branch
   and replays each change through the REST API on that branch with a one-time, branch-bound internal grant, so the
   usual validation, audit and lint apply; any refusal drops the branch. `core/assistant.ts` is the OpenAI-compatible

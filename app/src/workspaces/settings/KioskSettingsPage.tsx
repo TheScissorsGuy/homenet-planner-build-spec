@@ -9,13 +9,14 @@ import { ExternalLink, MonitorSmartphone } from 'lucide-react';
 import type { StatusPageSettings } from '@homenet/shared';
 import { api } from '@/lib/api';
 import { useApp } from '@/lib/app-state';
-import { useApiMutation } from '@/lib/queries';
+import { useApiMutation, usePublicOrigin } from '@/lib/queries';
 import { toast } from '@/lib/toast';
 import { Button } from '@/components/ui/button';
 import { Checkbox, Input, Select } from '@/components/ui/input';
 import { Card, CardHeader } from '@/components/ui/misc';
 import { EmptyState, ErrorBox, Field, Mono, PageHeader } from '@/components/common/common';
 import { ShareLinksPanel } from './ShareLinksPanel';
+import { withBase } from '@/lib/base';
 
 function FamilyCard({ s }: { s: StatusPageSettings }) {
   const app = useApp();
@@ -25,7 +26,7 @@ function FamilyCard({ s }: { s: StatusPageSettings }) {
     (b: StatusPageSettings) => api.put('/settings/status-page', b),
     [['status-page']],
   );
-  const url = `${window.location.origin}/status`;
+  const url = `${usePublicOrigin()}/status`;
   return (
     <Card className="mb-4">
       <CardHeader title="Family status page" />
@@ -86,7 +87,7 @@ function FamilyCard({ s }: { s: StatusPageSettings }) {
           {s.familyEnabled ? (
             <a
               className="inline-flex items-center gap-1 text-sm text-accent hover:underline"
-              href="/status"
+              href={withBase('/status')}
               target="_blank"
               rel="noreferrer"
             >
@@ -116,7 +117,7 @@ export default function KioskSettingsPage() {
         actions={
           <a
             className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-panel-2"
-            href="/kiosk"
+            href={withBase('/kiosk')}
             target="_blank"
             rel="noreferrer"
           >

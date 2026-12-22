@@ -1,0 +1,19 @@
+configuration:
+  seed_demo:
+    name: Demo house on first start
+    description: Fill an empty install with the demo two-floor house to explore. Turn off before the first start for an empty plan.
+  log_level:
+    name: Log level
+  ha_users_role:
+    name: Role for Home Assistant users
+    description: The HomeNet role a Home Assistant user gets the first time they open the sidebar panel. Owners can change it later on the Users page.
+  public_url:
+    name: Public URL
+    description: How phones, monitoring agents, kiosks and share links reach HomeNet directly, e.g. http://homeassistant.local:8080 or your HTTPS reverse proxy. Left empty, links use this host on port 8080.
+  backup_passphrase:
+    name: Backup passphrase
+    description: Encrypts HomeNet's own scheduled backups (Settings › App Backup). Keep a copy somewhere else; without it those backups can't be restored.
+  upload_max_mb:
+    name: Largest upload (MB)
+network:
+  8080/tcp: Direct access for phones, agents, kiosks and share links

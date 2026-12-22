@@ -3,6 +3,7 @@
  * kept for this tab only (sessionStorage) and sent as `x-homenet-share` on every API call; the
  * server lets it read only what the link covers, on main.
  */
+import { withBase } from './base';
 const KEY = 'hn.share';
 
 /** Pick up `?share=` from the address (and drop it from the visible URL). Call once at start-up. */
@@ -20,5 +21,5 @@ export const shareToken = (): string | null => sessionStorage.getItem(KEY);
 /** Leave the shared view and go back to the normal app (login if needed). */
 export function leaveShare(): void {
   sessionStorage.removeItem(KEY);
-  window.location.assign('/');
+  window.location.assign(withBase('/'));
 }

@@ -16,6 +16,7 @@ import { Badge, Card, CardHeader, Spinner, Table, Td, Th } from '@/components/ui
 import { EmptyState, ErrorBox, PageHeader } from '@/components/common/common';
 import { CatalogItemDialog, CompareDialog, ItemBadges, Stars, useCatalogMutation } from './CatalogDialogs';
 import { specSummary } from './specs';
+import { withBase } from '@/lib/base';
 
 const MAX_COMPARE = 4;
 
@@ -268,7 +269,7 @@ function PacksCard() {
               </div>
             </div>
             <Button variant="ghost" size="icon-sm" asChild aria-label={`Export ${p.name}`}>
-              <a href={`/api/v1/catalog/packs/${encodeURIComponent(p.id)}/export`} download>
+              <a href={withBase(`/api/v1/catalog/packs/${encodeURIComponent(p.id)}/export`)} download>
                 <Download />
               </a>
             </Button>
@@ -291,7 +292,7 @@ function PacksCard() {
             <div className="text-xs text-muted">{packs.data?.localItems ?? 0} items</div>
           </div>
           <Button variant="ghost" size="icon-sm" asChild aria-label="Export your own items">
-            <a href="/api/v1/catalog/packs/local/export" download>
+            <a href={withBase('/api/v1/catalog/packs/local/export')} download>
               <Download />
             </a>
           </Button>

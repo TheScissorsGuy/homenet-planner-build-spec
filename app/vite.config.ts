@@ -43,6 +43,8 @@ function serviceWorker(): Plugin {
 }
 
 export default defineConfig({
+  // Relative asset URLs follow the page's <base>, so the same build runs at / and under an ingress path.
+  base: './',
   plugins: [react(), tailwindcss(), serviceWorker()],
   // An offline copy saved by another build is dropped (src/lib/offline.ts).
   define: { __HOMENET_BUILD__: JSON.stringify(process.env.HOMENET_BUILD ?? String(Date.now())) },

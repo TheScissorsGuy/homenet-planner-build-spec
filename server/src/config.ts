@@ -41,6 +41,18 @@ export interface Config {
   agentDir: string;
   /** Run the monitor loop (alerts, retention); tests turn it off and tick by hand. */
   monitorIntervalMs: number;
+  /**
+   * The Home Assistant ingress proxy's address (INGRESS_PROXY; the add-on sets 172.30.32.2). Requests
+   * from it carrying X-Ingress-Path are served under that path and signed in as the HA user.
+   */
+  ingressProxy: string | null;
+  /** Role for a Home Assistant user the first time they open the sidebar panel (HA_USERS_ROLE). */
+  haUsersRole: 'owner' | 'editor' | 'viewer';
+  /**
+   * How phones, agents, kiosks and share links reach this server directly (PUBLIC_URL), for links
+   * made while the app is open in Home Assistant's sidebar. Empty: guessed from the page.
+   */
+  publicUrl: string | null;
 }
 
 const bool = (v: string | undefined, dflt: boolean): boolean =>
@@ -97,6 +109,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     extensionsEnabled: bool(env.EXTENSIONS_ENABLED, true),
     agentDir: env.AGENT_DIR ? path.resolve(env.AGENT_DIR) : path.resolve(here, '..', '..', 'agent'),
     monitorIntervalMs: 30_000,
+    ingressProxy: env.INGRESS_PROXY?.trim() || null,
+    haUsersRole: (['owner', 'editor', 'viewer'] as const).find((r) => r === env.HA_USERS_ROLE) ?? 'owner',
+    publicUrl: env.PUBLIC_URL?.trim().replace(/\/+$/, '') || null,
     ...overrides,
   };
 }

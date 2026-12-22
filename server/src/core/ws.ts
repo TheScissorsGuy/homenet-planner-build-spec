@@ -1,12 +1,11 @@
 /** WebSocket hub at /ws: pushes committed entity changes so clients can invalidate caches live. */
 import type { FastifyInstance } from 'fastify';
 import { bus } from './bus.js';
-import { SESSION_COOKIE, userForToken } from './auth.js';
 
 export async function wsRoutes(app: FastifyInstance): Promise<void> {
   app.get('/ws', { websocket: true, config: { role: 'public' } }, (socket, req) => {
-    const user = app.config.authDisabled ? true : userForToken(app.db, req.cookies[SESSION_COOKIE]);
-    if (!user) {
+    // The auth hook has already signed the request in (session cookie, or Home Assistant's ingress).
+    if (!app.config.authDisabled && !req.user) {
       socket.close(4401, 'unauthorized');
       return;
     }

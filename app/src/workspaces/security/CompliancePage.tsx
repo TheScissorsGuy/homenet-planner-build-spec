@@ -22,6 +22,7 @@ import { Badge, Card, CardHeader, Spinner } from '@/components/ui/misc';
 import { ErrorBox, Field, PageHeader } from '@/components/common/common';
 import { RefLink } from '@/workspaces/network/common';
 import { CONTROL_TONE } from './common';
+import { withBase } from '@/lib/base';
 
 export default function CompliancePage() {
   const siteId = useSiteId();
@@ -29,7 +30,7 @@ export default function CompliancePage() {
   const q = useCompliance(siteId);
   const [editing, setEditing] = useState<ControlResult | 'new' | null>(null);
   const exportUrl = (format: 'md' | 'csv') =>
-    `/api/v1/security/compliance/export?siteId=${encodeURIComponent(siteId)}&format=${format}`;
+    withBase(`/api/v1/security/compliance/export?siteId=${encodeURIComponent(siteId)}&format=${format}`);
   return (
     <div>
       <PageHeader

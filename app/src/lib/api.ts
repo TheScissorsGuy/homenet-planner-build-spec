@@ -3,6 +3,7 @@
  * by Vite in dev), so there is never a cross-origin or third-party request.
  */
 import { shareToken } from './share';
+import { withBase } from './base';
 
 export class ApiError extends Error {
   constructor(
@@ -15,13 +16,19 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Sent on every request. Through Home Assistant's ingress the browser's Origin is Home Assistant's,
+ * so the server checks this instead: another site can't send it without a CORS preflight.
+ */
+export const CLIENT_HEADER = { 'x-homenet-client': '1' } as const;
+
 type Query = Record<string, string | number | boolean | null | undefined>;
 
 function url(path: string, query?: Query): string {
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(query ?? {})) if (v != null && v !== '') qs.set(k, String(v));
   const s = qs.toString();
-  return `/api/v1${path}${s ? `?${s}` : ''}`;
+  return withBase(`/api/v1${path}${s ? `?${s}` : ''}`);
 }
 
 /**
@@ -36,8 +43,8 @@ export const planContext = () => plan;
 function planHeaders(): Record<string, string> {
   const share = shareToken();
   // A share link sees main only, so it never sends branch or timeline headers.
-  if (share) return { 'x-homenet-share': share };
-  const h: Record<string, string> = {};
+  if (share) return { ...CLIENT_HEADER, 'x-homenet-share': share };
+  const h: Record<string, string> = { ...CLIENT_HEADER };
   if (plan.asOf) h['x-homenet-asof'] = plan.asOf;
   else if (plan.branch) h['x-homenet-branch'] = plan.branch;
   return h;

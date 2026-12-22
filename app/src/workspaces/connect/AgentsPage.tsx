@@ -36,7 +36,7 @@ import {
   useAgents,
   usePairings,
 } from '@/lib/monitor';
-import { useApiMutation, useDevices } from '@/lib/queries';
+import { useApiMutation, usePublicOrigin, useDevices } from '@/lib/queries';
 import { useUrlState } from '@/lib/url-state';
 import { AgentActionsPane } from './AgentActions';
 import { relativeTime } from '@/lib/utils';
@@ -128,7 +128,8 @@ function PairDialog({ onClose }: { onClose: () => void }) {
       (devices.data ?? []).filter((d) => d.status !== 'retired').sort((a, b) => a.name.localeCompare(b.name)),
     [devices.data],
   );
-  const cmds = created ? installCommands(window.location.origin, created.code) : null;
+  const origin = usePublicOrigin();
+  const cmds = created ? installCommands(origin, created.code) : null;
   const insecure = window.location.protocol === 'https:';
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -200,9 +201,8 @@ function PairDialog({ onClose }: { onClose: () => void }) {
               </p>
             ) : null}
             <p className="text-xs text-muted">
-              Hosts must reach this server at <Mono>{window.location.origin}</Mono>. If you opened the app
-              through another name (a reverse proxy or <Mono>localhost</Mono>), use an address the host can
-              reach.
+              Hosts must reach this server at <Mono>{origin}</Mono>. If you opened the app through another
+              name (a reverse proxy or <Mono>localhost</Mono>), use an address the host can reach.
             </p>
           </div>
         )}

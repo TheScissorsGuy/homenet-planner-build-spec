@@ -1,0 +1,37 @@
+name: HomeNet Planner
+version: '0.1.0'
+slug: homenet_planner
+description: Plan, document and fix your home network. Local-first; nothing leaves your network.
+url: https://github.com/TheScissorsGuy/homenet-planner-build-spec
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+# The sidebar panel: Home Assistant proxies it and signs its users in (server/src/core/ingress.ts).
+ingress: true
+ingress_port: 8080
+panel_icon: mdi:lan
+panel_title: HomeNet
+# Only Home Assistant admins see the panel; they become HomeNet owners (option ha_users_role).
+panel_admin: true
+# Optional direct port for phones (installable app), monitoring agents, kiosks and share links.
+ports:
+  8080/tcp: 8080
+ports_description:
+  8080/tcp: Direct access for phones, agents, kiosks and share links (not needed for the sidebar)
+watchdog: http://[HOST]:[PORT:8080]/api/v1/health
+# SQLite: stop the add-on while Home Assistant copies /data, so a backup is never half-written.
+backup: cold
+options:
+  seed_demo: true
+  log_level: info
+  ha_users_role: owner
+  upload_max_mb: 25
+schema:
+  seed_demo: bool
+  log_level: list(trace|debug|info|warn|error|fatal)
+  ha_users_role: list(owner|editor|viewer)
+  public_url: url?
+  backup_passphrase: password?
+  upload_max_mb: int(1,500)

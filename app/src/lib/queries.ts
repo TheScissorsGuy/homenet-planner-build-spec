@@ -69,6 +69,7 @@ import type {
 } from '@homenet/shared';
 import { shareToken } from './share';
 import { api } from './api';
+import { inHomeAssistant } from './base';
 
 export const qk = {
   branches: (siteId: string) => ['branches', siteId] as const,
@@ -210,6 +211,15 @@ async function fetchMe(): Promise<AppMe> {
   };
 }
 export const useMe = () => useQuery({ queryKey: qk.me, queryFn: fetchMe, staleTime: 60_000, retry: false });
+/**
+ * How phones, agents, kiosks and share links reach this server directly. In Home Assistant's sidebar
+ * the page's origin is Home Assistant's, so it's PUBLIC_URL, else a guess at the add-on's own port.
+ */
+export function usePublicOrigin(): string {
+  const me = useMe();
+  if (me.data?.publicUrl) return me.data.publicUrl;
+  return inHomeAssistant ? `http://${location.hostname}:8080` : location.origin;
+}
 export const useDisplay = (enabled = true) =>
   useQuery({
     queryKey: qk.display,

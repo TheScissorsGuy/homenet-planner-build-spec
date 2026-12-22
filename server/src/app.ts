@@ -4,7 +4,12 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
+import Fastify, {
+  type FastifyError,
+  type FastifyInstance,
+  type FastifyReply,
+  type FastifyRequest,
+} from 'fastify';
 import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import swagger from '@fastify/swagger';
@@ -27,6 +32,7 @@ import {
 import type { Config } from './config.js';
 import type { Db } from './db/client.js';
 import { SESSION_COOKIE, userForToken } from './core/auth.js';
+import { haIdentity, haUser, ingressPath } from './core/ingress.js';
 import { authForApiToken, shareForToken } from './core/access-tokens.js';
 import { AppError, badRequest, forbidden, unauthorized } from './core/errors.js';
 import { SYSTEM_ACTOR, type Actor } from './core/mutate.js';
@@ -307,6 +313,8 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
       if (need !== 'public' && !hasRole('editor', need)) throw forbidden();
       return;
     }
+    // In Home Assistant's sidebar, Home Assistant has already signed the user in.
+    const ingress = ingressPath(req, config.ingressProxy);
     if (config.authDisabled) {
       req.user = {
         id: 'local',
@@ -317,7 +325,10 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
         createdAt: '',
       };
     } else {
-      req.user = userForToken(db, req.cookies[SESSION_COOKIE]);
+      const ha = ingress ? haIdentity(req) : null;
+      req.user = ha
+        ? await haUser(db, ha, config.haUsersRole)
+        : userForToken(db, req.cookies[SESSION_COOKIE]);
     }
     const u = req.user;
     req.actor = u
@@ -329,9 +340,15 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
     if (!hasRole(u.role, need)) throw forbidden(`This needs the ${need} role`);
     // CSRF defence in depth (cookies are SameSite=Lax): state-changing requests must be JSON
     // and, if the browser sends an Origin, it must match the Host.
-    if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers.origin) {
-      // req.host honours X-Forwarded-Host only from a trusted proxy (TRUST_PROXY).
-      if (new URL(req.headers.origin).host !== req.host) throw forbidden('Cross-origin request refused');
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      if (ingress) {
+        // Through ingress the Origin is Home Assistant's, not this server's. The app sends this
+        // header on every request; another site can't without a CORS preflight, which fails.
+        if (header(req.headers['x-homenet-client']) !== '1') throw forbidden('Cross-origin request refused');
+      } else if (req.headers.origin) {
+        // req.host honours X-Forwarded-Host only from a trusted proxy (TRUST_PROXY).
+        if (new URL(req.headers.origin).host !== req.host) throw forbidden('Cross-origin request refused');
+      }
     }
   });
 
@@ -443,13 +460,25 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
   // ---- SPA static files (production) ----
   if (config.staticDir && fs.existsSync(path.join(config.staticDir, 'index.html'))) {
     await app.register(fastifyStatic, { root: config.staticDir, wildcard: false, index: false });
+    // The page's <base> tells the app where it lives: `/`, or Home Assistant's ingress path.
+    const indexHtml = fs.readFileSync(path.join(config.staticDir, 'index.html'), 'utf8');
+    const page = (req: FastifyRequest, reply: FastifyReply) =>
+      reply
+        .type('text/html')
+        .header('cache-control', 'no-cache')
+        .send(
+          indexHtml.replace(
+            /<base href="\/"\s*\/?>/,
+            `<base href="${ingressPath(req, config.ingressProxy) ?? ''}/" />`,
+          ),
+        );
     app.setNotFoundHandler((req, reply) => {
       if (req.url.startsWith('/api/') || req.url.startsWith('/ws')) {
         return reply.code(404).send({ error: { code: 'not_found', message: 'Route not found' } });
       }
-      return reply.type('text/html').sendFile('index.html');
+      return page(req, reply);
     });
-    app.get('/', (_req, reply) => reply.type('text/html').sendFile('index.html'));
+    app.get('/', page);
   } else {
     app.setNotFoundHandler((_req, reply) =>
       reply.code(404).send({ error: { code: 'not_found', message: 'Route not found' } }),

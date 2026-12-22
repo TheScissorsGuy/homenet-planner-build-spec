@@ -1,0 +1,4 @@
+# Home Assistant add-on repository: add this repository's URL under Settings › Add-ons › Add-on Store › ⋮ › Repositories.
+name: HomeNet Planner
+url: https://github.com/TheScissorsGuy/homenet-planner-build-spec
+maintainer: TheScissorsGuy

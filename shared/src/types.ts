@@ -240,6 +240,10 @@ export interface MeResponse {
   user: User | null;
   authDisabled: boolean;
   needsSetup: boolean;
+  /** Signed in by Home Assistant (the add-on's sidebar panel): there is no HomeNet logout. */
+  homeAssistant?: boolean;
+  /** How phones, agents, kiosks and share links reach the server directly (PUBLIC_URL), if set. */
+  publicUrl?: string | null;
 }
 
 export interface AuditEvent {

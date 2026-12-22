@@ -55,6 +55,7 @@ import { SendToProjectDialog } from './projects/SendToProject';
 import { CompareBuildsDialog, FindingsPanel, SizingDialog, TotalsPanel, UpgradePanel } from './BuildPanels';
 import { SaveTemplateButton } from '@/components/common/SaveTemplateButton';
 import { specSummary } from './specs';
+import { withBase } from '@/lib/base';
 
 export default function PartPickerPage() {
   const siteId = useSiteId();
@@ -233,12 +234,12 @@ function BuildEditor({ buildId }: { buildId: string }) {
                 </>
               ) : null}
               <MenuItem asChild>
-                <a href={`/api/v1/builds/${b.id}/export?format=md`} download>
+                <a href={withBase(`/api/v1/builds/${b.id}/export?format=md`)} download>
                   <FileDown /> Export Markdown
                 </a>
               </MenuItem>
               <MenuItem asChild>
-                <a href={`/api/v1/builds/${b.id}/export?format=csv`} download>
+                <a href={withBase(`/api/v1/builds/${b.id}/export?format=csv`)} download>
                   <FileDown /> Export CSV
                 </a>
               </MenuItem>

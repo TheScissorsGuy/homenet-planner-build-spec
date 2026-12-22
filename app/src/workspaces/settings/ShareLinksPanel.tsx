@@ -8,7 +8,7 @@ import { Copy, Link2, Trash2 } from 'lucide-react';
 import { SHARE_VIEWS, type ShareLinkView, type ShareScope, type ShareView } from '@homenet/shared';
 import { api } from '@/lib/api';
 import { useApp } from '@/lib/app-state';
-import { useApiMutation } from '@/lib/queries';
+import { useApiMutation, usePublicOrigin } from '@/lib/queries';
 import { toast } from '@/lib/toast';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
@@ -41,6 +41,7 @@ export function ShareLinksPanel({
   });
   const [f, setF] = useState({ name: '', scope: scopes[0]!, view: VIEWS[0]!, days: 7 });
   const [made, setMade] = useState<string | null>(null);
+  const origin = usePublicOrigin();
   const create = useApiMutation(
     () =>
       api.post<{ url: string }>('/share-links', {
@@ -133,7 +134,7 @@ export function ShareLinksPanel({
             onClick={() =>
               create.mutate(undefined, {
                 onSuccess: (r) => {
-                  setMade(`${window.location.origin}${r.url}`);
+                  setMade(`${origin}${r.url}`);
                   setF({ ...f, name: '' });
                 },
               })

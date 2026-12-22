@@ -1662,3 +1662,33 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
   it isn't on HTTPS. Over HTTP the copy is still kept and used once the page has loaded.
 - **Icons** are the favicon's house on a full-bleed square, rendered to PNG (192, 512, a maskable 512 with the mark in
   the safe zone, and a 180 Apple touch icon) and committed, so the build needs no image tooling.
+
+### Home Assistant add-on
+
+- **One image, two starts.** The add-on is the normal image with a different command (`node server/dist/addon.js`),
+  built from the published multi-arch image (`build.yaml`), so there's one thing to test. The entry reads
+  `/data/options.json`, maps the options to the usual environment variables, chowns `/data` to the node user and drops
+  root before starting the server: the Supervisor starts add-ons as root and owns the folder.
+- **Who's trusted.** The ingress path and `X-Remote-User-*` headers are believed only from the Supervisor's proxy
+  address (`INGRESS_PROXY`, set by the entry to 172.30.32.2) and only with a path in the Supervisor's format. The same
+  headers from anyone else (including through port 8080) are ignored, so they can't be used to sign in.
+- **Home Assistant users become HomeNet users** (`ha:<id>`, display name kept in step, a random password nobody knows)
+  so the audit log, roles and disabling work as for anyone else. The default role is owner because the panel is
+  admin-only (`panel_admin: true`); the `ha_users_role` option lowers it. A disabled `ha:` user is refused.
+- **Cross-site check under ingress.** The page's origin is Home Assistant's, so the usual Origin check would refuse
+  every change. Through ingress, writes instead need the app's own `X-HomeNet-Client: 1` header, which a page on another
+  site can't add to a cross-origin request without a CORS preflight HomeNet never grants.
+- **First-run setup is refused on the direct port** in the add-on, so whoever reaches port 8080 first can't make
+  themselves the owner. HomeNet accounts for the direct port are made by an owner on the Users page.
+- **The base path comes from the server.** The app is built with relative asset URLs, and the server writes the
+  ingress path into the page's `<base>` tag (sent `no-cache`). The router, API client, websocket and hand-built links
+  read it from there (`lib/base.ts`), so one build serves both `/` and `/api/hassio_ingress/<token>/`. The live
+  websocket now uses the user the auth hook found, instead of looking up the session cookie again.
+- **What doesn't work in the sidebar.** Extensions' frames are sandboxed with an opaque origin, so they can't carry
+  Home Assistant's ingress cookie: they're for the direct port. The service worker is off under ingress (Home
+  Assistant's frontend owns that scope). Links that leave the browser (agents, kiosks, share links) use `public_url`, or
+  this host on port 8080.
+- **Backups are cold.** Home Assistant stops the add-on while it copies `/data`, so SQLite is never copied mid-write.
+- **Publishing is the owner's step.** The store install needs the repository and the GHCR package to be public; this
+  repository is private, so that's left as a documented step (README) rather than done here. `pnpm addon:local` covers
+  a private fork: a local add-on that Home Assistant builds on the device.

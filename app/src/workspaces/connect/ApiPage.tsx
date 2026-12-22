@@ -16,12 +16,13 @@ import {
 } from '@homenet/shared';
 import { api } from '@/lib/api';
 import { useApp } from '@/lib/app-state';
-import { useApiMutation } from '@/lib/queries';
+import { useApiMutation, usePublicOrigin } from '@/lib/queries';
 import { toast } from '@/lib/toast';
 import { Button } from '@/components/ui/button';
 import { Checkbox, Input, Select } from '@/components/ui/input';
 import { Badge, Card, CardHeader, Table, Td, Th } from '@/components/ui/misc';
 import { EmptyState, ErrorBox, Field, Mono, PageHeader } from '@/components/common/common';
+import { withBase } from '@/lib/base';
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '—');
 
@@ -414,7 +415,7 @@ function WebhooksCard() {
 // ------------------------------------------------------------------------------------- MCP
 
 function McpCard() {
-  const origin = window.location.origin;
+  const origin = usePublicOrigin();
   const config = JSON.stringify(
     {
       mcpServers: {
@@ -453,7 +454,7 @@ export default function ApiPage() {
         <EmptyState title="Tokens need login">
           The server runs with <Mono>AUTH_DISABLED=true</Mono>, so the API is open to anyone who can reach it
           and tokens are not used. Turn login on to issue tokens. Interactive docs are at{' '}
-          <a className="underline" href="/api/docs">
+          <a className="underline" href={withBase('/api/docs')}>
             /api/docs
           </a>
           .
@@ -471,7 +472,7 @@ export default function ApiPage() {
           <>
             Tokens for scripts and integrations, webhooks for events, and the MCP server. Interactive API docs
             are at{' '}
-            <a className="underline" href="/api/docs">
+            <a className="underline" href={withBase('/api/docs')}>
               /api/docs
             </a>
             .

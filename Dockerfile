@@ -10,7 +10,8 @@ ARG GO_IMAGE=golang:1.24-bookworm
 
 # Cross-build the monitoring agent (static binaries for Linux/Windows, amd64/arm64). The server
 # serves them at /dl/agent/* so hosts on the LAN install from this server, never from the internet.
-FROM ${GO_IMAGE} AS agent
+# Go cross-compiles every target itself, so this stage runs natively even in a multi-arch build.
+FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS agent
 ARG AGENT_VERSION=0.1.0
 WORKDIR /agent
 COPY agent/go.mod agent/go.sum ./

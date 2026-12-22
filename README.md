@@ -115,6 +115,8 @@ docker compose up --build
 Open <http://localhost:8080>. On first start it seeds a demo two-floor house and asks you to create the owner account.
 Data (`homenet.db` and uploads) lives in the `homenet-data` volume. Updates run migrations automatically on boot.
 
+Already run Home Assistant? Install the [Home Assistant add-on](#home-assistant-add-on) instead: no Compose needed.
+
 ### Configuration
 
 All config is environment variables, set in `docker-compose.yml` or a `.env` file next to it.
@@ -136,6 +138,9 @@ All config is environment variables, set in `docker-compose.yml` or a `.env` fil
 | `EXTENSIONS_DEV_DIR`     | _(empty)_          | A folder of extensions under development: offered on Connect › Extensions and hot-reloaded.    |
 | `EXTENSIONS_BUNDLED_DIR` | `<app>/extensions` | The examples offered (not installed) on Connect › Extensions. Empty offers none.               |
 | `AGENT_DIR`              | `<app>/agent`      | Where the agent binaries (`dist/`) and install scripts (`scripts/`) are served from.           |
+| `PUBLIC_URL`             | _(empty)_          | The address agents, kiosks and share links use, if not the one in the browser's address bar.   |
+| `INGRESS_PROXY`          | _(empty)_          | Home Assistant add-on only (set for you): the ingress proxy's IP, trusted to sign users in.    |
+| `HA_USERS_ROLE`          | `owner`            | Home Assistant add-on only: the role a Home Assistant user gets on their first visit.          |
 
 The AI assistant's API key, if its endpoint needs one, is also an environment variable: you type the variable's
 **name** on Connect › AI Assistant, never the key. App backups go to `DATA_DIR/backups` unless you set a folder.
@@ -308,6 +313,30 @@ Browsers only install a site, and open it with no connection, over **HTTPS** (or
 reverse proxy with a certificate (Caddy, Traefik, Nginx Proxy Manager) and set `COOKIE_SECURE=true`. Over plain HTTP the
 copy is still kept, but the app needs a connection to start.
 
+### Home Assistant add-on
+
+HomeNet installs from Home Assistant's add-on store and opens in its sidebar:
+
+1. Settings › Add-ons › Add-on Store › ⋮ › **Repositories**, add this repository's URL.
+2. Install **HomeNet Planner**, start it, and turn on **Show in sidebar**.
+
+Home Assistant signs you in: each Home Assistant user who opens the panel gets a HomeNet user (`ha:<id>`) with the
+add-on's **Role for Home Assistant users** (owner by default; the panel is admin-only). Data lives in the add-on's own
+folder and goes into Home Assistant backups (the add-on stops for a moment while one is taken). The add-on's options
+cover the demo house, that role, a public URL, the backup passphrase, the upload limit and the log level;
+[the add-on's docs](homeassistant/homenet_planner/DOCS.md) explain each.
+
+Port 8080 stays open for the things that can't go through Home Assistant: monitoring agents, kiosk and family pages,
+share links and the phone app. There, people sign in with HomeNet accounts. Inside the sidebar, extensions' panels
+don't show and the API docs are best opened on the port.
+
+**Publishing it.** The store installs the image `ghcr.io/<owner>/homenet-planner:<version>`. The **Image** workflow
+(`.github/workflows/image.yml`) builds it for amd64 and arm64 and pushes it when you push a `v*` tag. For people to
+install it, the repository and that package must be public (GitHub › Packages › homenet-planner › Package settings ›
+Change visibility). Bump `version` in `homeassistant/homenet_planner/config.yaml` and `build.yaml` with each release
+tag. Without a published image, `pnpm addon:local` writes a local add-on to `dist/ha-addon/` that Home Assistant builds
+on the device: copy it into the `/addons` share and it appears under **Local add-ons**.
+
 ## Develop
 
 Requirements: Node 22+, pnpm 10 (`corepack enable`), and a C/C++ toolchain with python3 for better-sqlite3.
@@ -434,6 +463,9 @@ difference. Accounts, settings, alerts, templates and the branch list itself alw
   chat loop with tool calls, the packed-context fallback and citations; `modules/ai.ts` serves `/mcp` (JSON-RPC) and
   `/api/v1/assistant/*`.
 - `core/ws.ts`: the authenticated WebSocket hub.
+- `core/ingress.ts`: Home Assistant ingress: believes the ingress path and user headers only from the proxy's address,
+  and makes (or updates) the `ha:<id>` user. `addon.ts` is the add-on's entry: options to environment, hand `/data`
+  to the node user, drop root, start the server.
 - `core/snapshot.ts`: loads one site into indexed in-memory maps (devices, ports, links, VLANs, subnets, IPs, …).
   Lint rules, access analysis and faceplates read this instead of issuing their own queries.
 - `core/topology.ts`: cable tracing. It follows a port's cable through patch panels and wall plates (front ↔ rear) to
@@ -526,6 +558,8 @@ difference. Accounts, settings, alerts, templates and the branch list itself alw
 - `lib/monitor.ts` and `components/common/TimeChart.tsx`: agent/monitor queries and the ECharts time-series chart.
 - `lib/ops.ts`: operations queries (config backups, discovery, incidents, maintenance, backups, playbook).
 - `lib/app-state.tsx`: the current user and role, site, units, closet mode and theme.
+- `lib/base.ts`: where the app is served (`/` or Home Assistant's ingress path, from the page's `<base>`), and
+  `withBase()` for every URL the app builds by hand.
 - `lib/offline.ts` and `sw.js`: the offline copy (kept queries in IndexedDB, restored on start, a full sync of the
   open site) and the service worker that keeps the app itself; `vite.config.ts` fills in the service worker's file list.
 - `components/shell/`: sidebar, top bar (site, branch and timeline switchers, units, closet mode, alerts), Ctrl+K palette.

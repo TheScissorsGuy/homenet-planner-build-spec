@@ -1,4 +1,5 @@
-// Bundle the server into dist/index.js, and the backup decrypt tool into dist/decrypt-backup.js.
+// Bundle the server into dist/index.js, the backup decrypt tool into dist/decrypt-backup.js, and the
+// Home Assistant add-on entry (options, then the server as the node user) into dist/addon.js.
 // Workspace packages (@homenet/*) are inlined;
 // npm dependencies stay external and are installed with `pnpm install --prod` in the image.
 import { build } from 'esbuild';
@@ -8,7 +9,7 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 const external = Object.keys(pkg.dependencies ?? {}).filter((d) => !d.startsWith('@homenet/'));
 
 await build({
-  entryPoints: { index: 'src/index.ts', 'decrypt-backup': 'src/decrypt-backup.ts' },
+  entryPoints: { index: 'src/index.ts', 'decrypt-backup': 'src/decrypt-backup.ts', addon: 'src/addon.ts' },
   bundle: true,
   platform: 'node',
   target: 'node22',

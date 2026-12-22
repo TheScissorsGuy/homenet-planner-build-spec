@@ -28,6 +28,7 @@ import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Checkbox, Input, Select, Textarea } from '@/components/ui/input';
 import { Badge, Card, CardHeader, Spinner, Table, Td, Th } from '@/components/ui/misc';
 import { EmptyState, ErrorBox, Field, Mono, PageHeader } from '@/components/common/common';
+import { withBase } from '@/lib/base';
 
 // ------------------------------------------------------------------------------------ diff view
 
@@ -508,14 +509,16 @@ function TargetDetail({ t }: { t: ConfigTargetView }) {
                   </Button>
                   <Button size="sm" variant="ghost" asChild>
                     <a
-                      href={`/api/v1/ops/config-versions/${to}/diff?format=unified${fromId ? `&from=${fromId}` : ''}`}
+                      href={withBase(
+                        `/api/v1/ops/config-versions/${to}/diff?format=unified${fromId ? `&from=${fromId}` : ''}`,
+                      )}
                       download
                     >
                       <Download /> .diff
                     </a>
                   </Button>
                   <Button size="sm" variant="ghost" asChild>
-                    <a href={`/api/v1/ops/config-versions/${to}/raw`} download>
+                    <a href={withBase(`/api/v1/ops/config-versions/${to}/raw`)} download>
                       <Download /> Config
                     </a>
                   </Button>

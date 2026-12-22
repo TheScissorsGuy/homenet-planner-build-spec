@@ -24,6 +24,7 @@ import { onPlanChange } from './live';
 import { registries, type MapOverlayProps } from './registry';
 import { toast } from './toast';
 import { Button } from '@/components/ui/button';
+import { withBase } from '@/lib/base';
 
 export const useExtensions = (enabled = true) =>
   useQuery({ queryKey: ['extensions'], queryFn: () => api.get<ExtensionInfo[]>('/extensions'), enabled });
@@ -120,7 +121,7 @@ export function ExtensionFrame({
       data-testid={`ext-frame-${ext.id}-${contributionId}`}
       // allow-scripts only: no same-origin, so the frame can't read the app's cookies or storage.
       sandbox="allow-scripts"
-      src={`/ext/${encodeURIComponent(ext.id)}/${entry}?v=${ext.revision}`}
+      src={withBase(`/ext/${encodeURIComponent(ext.id)}/${entry}?v=${ext.revision}`)}
       referrerPolicy="no-referrer"
       className="w-full rounded-lg border border-border bg-panel"
       style={{ height: h }}

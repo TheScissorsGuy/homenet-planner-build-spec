@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useApp } from '@/lib/app-state';
 import { clearOffline, useOffline } from '@/lib/offline';
-import { useAlerts, useApiMutation, type AlertRow } from '@/lib/queries';
+import { useAlerts, useApiMutation, useMe, type AlertRow } from '@/lib/queries';
 import { Button } from '@/components/ui/button';
 import { Badge, Kbd } from '@/components/ui/misc';
 import { Select } from '@/components/ui/input';
@@ -34,6 +34,7 @@ export function TopBar({
   const navigate = useNavigate();
   const openAlerts = alerts.data?.filter((a) => a.status === 'open').length ?? 0;
   const offline = useOffline();
+  const me = useMe();
 
   const logout = async () => {
     await api.post('/auth/logout');
@@ -169,7 +170,9 @@ export function TopBar({
           </MenuLabel>
           <MenuSeparator />
           <MenuItem onSelect={() => void navigate({ to: '/settings/display' })}>Display settings</MenuItem>
-          {!app.authDisabled ? (
+          {me.data?.homeAssistant ? (
+            <MenuItem disabled>Signed in by Home Assistant</MenuItem>
+          ) : !app.authDisabled ? (
             <MenuItem onSelect={() => void logout()}>
               <LogOut /> Sign out
             </MenuItem>

@@ -13,7 +13,7 @@ import {
   type ExtensionStaged,
   type SettingsValues,
 } from '@homenet/shared';
-import { ApiError, api, errorMessage } from '@/lib/api';
+import { ApiError, CLIENT_HEADER, api, errorMessage } from '@/lib/api';
 import { useApp } from '@/lib/app-state';
 import { useExtensions } from '@/lib/extensions';
 import { useApiMutation } from '@/lib/queries';
@@ -23,6 +23,7 @@ import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Checkbox, Input, Select, Textarea } from '@/components/ui/input';
 import { Badge, Card, Spinner } from '@/components/ui/misc';
 import { EmptyState, ErrorBox, Field, Mono, PageHeader } from '@/components/common/common';
+import { withBase } from '@/lib/base';
 
 const KEYS = [['extensions'], ['lint']];
 
@@ -444,10 +445,10 @@ export default function ExtensionsPage() {
     if (!f) return;
     stage(
       f.arrayBuffer().then((buf) =>
-        fetch('/api/v1/extensions/inspect', {
+        fetch(withBase('/api/v1/extensions/inspect'), {
           method: 'POST',
           credentials: 'same-origin',
-          headers: { 'content-type': 'application/zip' },
+          headers: { ...CLIENT_HEADER, 'content-type': 'application/zip' },
           body: buf,
         }).then(async (r) => {
           const data = await r.json();

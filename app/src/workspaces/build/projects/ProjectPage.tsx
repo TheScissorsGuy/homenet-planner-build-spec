@@ -21,6 +21,7 @@ import { BomTab } from './BomTab';
 import { BudgetTab, PlacesTab, TimelineTab } from './PlanTabs';
 import { TasksTab } from './TasksTab';
 import { NotesTab } from './NotesTab';
+import { withBase } from '@/lib/base';
 
 const TABS = [
   ['bom', 'BOM'],
@@ -198,7 +199,7 @@ function Header({ d }: { d: ProjectDetail }) {
           </MenuTrigger>
           <MenuContent>
             <MenuItem asChild>
-              <a href={`/api/v1/projects/${p.id}/bom.csv`} download>
+              <a href={withBase(`/api/v1/projects/${p.id}/bom.csv`)} download>
                 <FileDown /> Export BOM (CSV)
               </a>
             </MenuItem>

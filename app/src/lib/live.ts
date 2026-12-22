@@ -6,6 +6,7 @@
 import { onlineManager, type QueryClient } from '@tanstack/react-query';
 import { MAIN_BRANCH, type LiveEvent } from '@homenet/shared';
 import { planContext } from './api';
+import { BASE_PATH } from './base';
 
 // Core Services reads devices, services, subnets, addresses, policy and power (UPS outlets).
 const CORE = 'core-services';
@@ -143,7 +144,7 @@ export function connectLive(qc: QueryClient, onStatus?: (up: boolean) => void): 
       return;
     }
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    ws = new WebSocket(`${proto}://${location.host}/ws`);
+    ws = new WebSocket(`${proto}://${location.host}${BASE_PATH}/ws`);
     ws.onopen = () => {
       retry = 0;
       onStatus?.(true);

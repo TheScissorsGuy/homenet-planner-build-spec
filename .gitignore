@@ -9,3 +9,4 @@ test-results/
 playwright-report/
 agent/bin/
 e2e/.data
+e2e/.data-ha

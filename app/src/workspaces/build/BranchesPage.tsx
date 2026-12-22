@@ -26,6 +26,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { EmptyState, ErrorBox, Field, Mono, PageHeader } from '@/components/common/common';
 import { NewBranchDialog } from '@/components/shell/PlanControls';
 import { cn } from '@/lib/utils';
+import { withBase } from '@/lib/base';
 
 /**
  * After a merge or abandon: the list and the projects that point at the branch, but not the
@@ -454,7 +455,7 @@ function MigrationTab({ branch }: { branch: BranchView }) {
         title="Migration plan"
         action={
           <Button variant="secondary" asChild>
-            <a href={`/api/v1/branches/${branch.id}/migration.md`} download>
+            <a href={withBase(`/api/v1/branches/${branch.id}/migration.md`)} download>
               <Download /> Markdown
             </a>
           </Button>

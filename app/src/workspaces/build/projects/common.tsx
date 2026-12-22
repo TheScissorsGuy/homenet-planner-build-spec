@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/misc';
 import { ErrorBox } from '@/components/common/common';
+import { withBase } from '@/lib/base';
 
 export const useProjectMutation = <TVars, TResult = unknown>(fn: (vars: TVars) => Promise<TResult>) =>
   useApiMutation(fn, PROJECT_KEYS);
@@ -75,7 +76,7 @@ export function MoneyInput({
   );
 }
 
-export const fileUrl = (a: Pick<Attachment, 'id'>) => `/api/v1/attachments/${a.id}/file`;
+export const fileUrl = (a: Pick<Attachment, 'id'>) => withBase(`/api/v1/attachments/${a.id}/file`);
 export const isImage = (a: Pick<Attachment, 'mime'>) => /^image\/(png|jpeg|gif|webp|avif)$/.test(a.mime);
 const size = (b: number) =>
   b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`;

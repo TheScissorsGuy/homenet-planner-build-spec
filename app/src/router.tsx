@@ -19,6 +19,7 @@ import { Spinner } from '@/components/ui/misc';
 import DeviceDetailPage from '@/workspaces/inventory/DeviceDetailPage';
 import { LoginPage, SetupPage } from '@/workspaces/auth/AuthPages';
 import { FamilyView, KioskView } from '@/workspaces/status/StatusPages';
+import { BASE_PATH } from '@/lib/base';
 
 function RegisteredPage() {
   const { workspace, page } = useParams({ strict: false }) as { workspace: string; page?: string };
@@ -70,7 +71,7 @@ const routeTree = rootRoute.addChildren([
   shellRoute.addChildren([indexRoute, deviceRoute, workspaceRoute, pageRoute]),
 ]);
 
-export const router = createRouter({ routeTree, defaultPreload: 'intent' });
+export const router = createRouter({ routeTree, defaultPreload: 'intent', basepath: BASE_PATH || '/' });
 
 // Deliberately not registering `router` globally for strict path typing: workspace pages are
 // registry-driven, so their paths exist only at runtime (see DECISIONS.md).

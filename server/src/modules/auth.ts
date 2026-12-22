@@ -26,6 +26,7 @@ import {
   userCount,
   verifyPassword,
 } from '../core/auth.js';
+import { ingressPath } from '../core/ingress.js';
 import { AppError, conflict, unauthorized } from '../core/errors.js';
 import { mutate } from '../core/mutate.js';
 
@@ -44,11 +45,16 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   r.get(
     '/auth/me',
     { config: { role: 'public' }, schema: { tags: ['Auth'] } },
-    async (req): Promise<MeResponse> => ({
-      user: req.user,
-      authDisabled: app.config.authDisabled,
-      needsSetup: !app.config.authDisabled && userCount(app.db) === 0,
-    }),
+    async (req): Promise<MeResponse> => {
+      const ingress = !!ingressPath(req, app.config.ingressProxy);
+      return {
+        user: req.user,
+        authDisabled: app.config.authDisabled,
+        needsSetup: !app.config.authDisabled && userCount(app.db) === 0,
+        homeAssistant: ingress && !!req.user && req.user.username.startsWith('ha:'),
+        publicUrl: app.config.publicUrl,
+      };
+    },
   );
 
   r.post(
@@ -56,6 +62,12 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     { config: { role: 'public' }, schema: { tags: ['Auth'], body: zSetupOwner } },
     async (req, reply) => {
       if (userCount(app.db) > 0) throw conflict('Setup has already been completed');
+      // As a Home Assistant add-on, the first HA user to open the sidebar panel becomes the owner;
+      // nobody on the LAN can claim the server through its own port first.
+      if (app.config.ingressProxy && !ingressPath(req, app.config.ingressProxy))
+        throw conflict(
+          "Open HomeNet from Home Assistant's sidebar first; your Home Assistant user becomes its owner.",
+        );
       const row = await createUserRow(app.db, { ...req.body, role: 'owner' });
       mutate(app.db, { actor: { id: row.id, name: row.username, role: 'owner' } }, (m) =>
         m.create('user', row),

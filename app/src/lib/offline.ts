@@ -23,6 +23,7 @@ import type { Device, Rack } from '@homenet/shared';
 import { planContext, setNetworkFailureHandler } from './api';
 import { shareToken } from './share';
 import { deviceQuery, elevationQuery, patchMapQuery, qk, siteQuery } from './queries';
+import { inHomeAssistant, withBase } from './base';
 
 declare const __HOMENET_BUILD__: string;
 /** A copy saved by another build may not match this build's pages, so it's dropped. */
@@ -134,7 +135,7 @@ function networkFailed() {
   onlineManager.setOnline(false);
   probe = setInterval(() => {
     if (!navigator.onLine) return;
-    void fetch('/api/v1/health', { cache: 'no-store' })
+    void fetch(withBase('/api/v1/health'), { cache: 'no-store' })
       .then((r) => {
         if (!r.ok) return;
         clearInterval(probe);
@@ -324,8 +325,11 @@ export async function installApp(): Promise<void> {
   set({ canInstall: false, installed: outcome === 'accepted' || state.installed });
 }
 
-/** Register the service worker (production builds only; it needs HTTPS or localhost). */
+/**
+ * Register the service worker (production builds only; it needs HTTPS or localhost). Not inside
+ * Home Assistant's sidebar: the Home Assistant app is what's installed there.
+ */
 export function registerServiceWorker(): void {
-  if (!import.meta.env.PROD || !('serviceWorker' in navigator) || !state.secure) return;
+  if (!import.meta.env.PROD || !('serviceWorker' in navigator) || !state.secure || inHomeAssistant) return;
   addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => {}));
 }

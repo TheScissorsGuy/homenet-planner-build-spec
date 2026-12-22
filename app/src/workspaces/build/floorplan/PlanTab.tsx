@@ -60,6 +60,7 @@ import {
   type ToolId,
 } from './model';
 import { ToolIcon } from './icons';
+import { withBase } from '@/lib/base';
 
 const LAYER_KEY = 'hn.plan.layers';
 const initialLayers = (): Set<LayerId> => {
@@ -122,7 +123,7 @@ export function PlanTab({ plan, siteId }: { plan: FloorPlan; siteId: string }) {
   );
 
   // ---- trace image
-  const imgHref = v.floor.planImage ? `/api/v1/attachments/${v.floor.planImage}/file` : null;
+  const imgHref = v.floor.planImage ? withBase(`/api/v1/attachments/${v.floor.planImage}/file`) : null;
   const imgSize = useImageSize(imgHref);
   const image =
     imgHref && imgSize

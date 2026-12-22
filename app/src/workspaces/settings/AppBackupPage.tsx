@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox, Input, Select } from '@/components/ui/input';
 import { Badge, Card, CardHeader, Table, Td, Th } from '@/components/ui/misc';
 import { EmptyState, ErrorBox, Field, Mono, PageHeader } from '@/components/common/common';
+import { withBase } from '@/lib/base';
 
 type SettingsView = AppBackupSettings & { effectiveDir: string; passphraseSet: boolean };
 
@@ -261,7 +262,7 @@ export default function AppBackupPage() {
                             </Button>
                             <a
                               className="ml-1 inline-flex h-8 items-center rounded-md px-2 hover:bg-panel-2"
-                              href={`/api/v1/app-backups/${b.id}/download`}
+                              href={withBase(`/api/v1/app-backups/${b.id}/download`)}
                               aria-label="Download"
                             >
                               <Download className="size-4" />

@@ -6,13 +6,14 @@ import { qk, useMe } from '@/lib/queries';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ErrorBox, Field } from '@/components/common/common';
+import { withBase } from '@/lib/base';
 
 function Frame({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   return (
     <div className="flex min-h-full items-center justify-center p-4">
       <div className="w-full max-w-sm rounded-xl border border-border bg-panel p-6 shadow-xl">
         <div className="mb-5 flex items-center gap-2">
-          <img src="/favicon.svg" alt="" className="size-7" />
+          <img src={withBase('/favicon.svg')} alt="" className="size-7" />
           <span className="font-semibold">HomeNet Planner</span>
         </div>
         <h1 className="text-lg font-semibold">{title}</h1>
@@ -89,7 +90,7 @@ export function SetupPage() {
   if (me.data && !me.data.needsSetup) {
     return (
       <Frame title="Already set up" subtitle="An owner account exists.">
-        <a className="text-accent" href="/login">
+        <a className="text-accent" href={withBase('/login')}>
           Go to sign in
         </a>
       </Frame>

@@ -12,6 +12,7 @@ import { TopBar } from './TopBar';
 import { PlanBanner } from './PlanControls';
 import { ExtensionsHost } from '@/lib/extensions';
 import { Toaster } from '@/lib/toast';
+import { withBase } from '@/lib/base';
 import { shareToken } from '@/lib/share';
 import { ShareExpired, ShareShell } from './ShareShell';
 
@@ -59,7 +60,7 @@ export function AppShell() {
         )}
       >
         <div className="flex h-12 items-center gap-2 border-b border-border px-4">
-          <img src="/favicon.svg" alt="" className="size-6" />
+          <img src={withBase('/favicon.svg')} alt="" className="size-6" />
           <span className="font-semibold tracking-tight">HomeNet Planner</span>
         </div>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">

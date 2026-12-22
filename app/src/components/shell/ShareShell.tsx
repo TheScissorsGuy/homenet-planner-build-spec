@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/misc';
 import { cn } from '@/lib/utils';
 import { Toaster } from '@/lib/toast';
+import { withBase } from '@/lib/base';
 
 const VIEW_KEYS = Object.keys(SHARE_VIEWS) as ShareView[];
 
@@ -31,7 +32,7 @@ export function ShareShell({ share }: { share: ShareMe }) {
   return (
     <div className="flex h-full flex-col">
       <header className="flex flex-wrap items-center gap-3 border-b border-border bg-panel px-4 py-2 print:hidden">
-        <img src="/favicon.svg" alt="" className="size-6" />
+        <img src={withBase('/favicon.svg')} alt="" className="size-6" />
         <span className="font-semibold">{share.siteName}</span>
         <Badge tone="info">
           <Eye className="mr-1 inline size-3" />

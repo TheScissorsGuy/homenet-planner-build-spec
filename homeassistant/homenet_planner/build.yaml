@@ -1,0 +1,5 @@
+# The add-on is the published HomeNet image plus the add-on entry (see Dockerfile). The image is
+# multi-arch; .github/workflows/image.yml publishes it for each version tag.
+build_from:
+  amd64: ghcr.io/thescissorsguy/homenet-planner:0.1.0
+  aarch64: ghcr.io/thescissorsguy/homenet-planner:0.1.0

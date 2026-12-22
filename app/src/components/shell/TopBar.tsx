@@ -1,9 +1,10 @@
-import { useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { Popover } from 'radix-ui';
-import { Bell, LogOut, Menu as MenuIcon, Ruler, Search, Smartphone, User } from 'lucide-react';
+import { Bell, CloudOff, LogOut, Menu as MenuIcon, Ruler, Search, Smartphone, User } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useApp } from '@/lib/app-state';
+import { clearOffline, useOffline } from '@/lib/offline';
 import { useAlerts, useApiMutation, type AlertRow } from '@/lib/queries';
 import { Button } from '@/components/ui/button';
 import { Badge, Kbd } from '@/components/ui/misc';
@@ -32,9 +33,11 @@ export function TopBar({
   const qc = useQueryClient();
   const navigate = useNavigate();
   const openAlerts = alerts.data?.filter((a) => a.status === 'open').length ?? 0;
+  const offline = useOffline();
 
   const logout = async () => {
     await api.post('/auth/logout');
+    await clearOffline();
     qc.clear();
     void navigate({ to: '/login' });
   };
@@ -80,6 +83,24 @@ export function TopBar({
         <span className="flex-1 text-left">Search or run a command…</span>
         <Kbd>Ctrl K</Kbd>
       </button>
+
+      {!offline.online ? (
+        <Tip
+          content={
+            offline.copy
+              ? `No connection to the server. Showing this device's copy from ${new Date(offline.copy.savedAt).toLocaleString()}; editing is off.`
+              : 'No connection to the server, and this device has no offline copy. Editing is off.'
+          }
+        >
+          <Link
+            to="/settings/offline"
+            data-testid="offline-chip"
+            className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-warn/50 bg-warn/10 px-2 text-xs font-medium text-warn"
+          >
+            <CloudOff className="size-3.5" /> Offline
+          </Link>
+        </Tip>
+      ) : null}
 
       <Tip content={app.live ? 'Live updates connected' : 'Live updates disconnected; retrying'}>
         <span

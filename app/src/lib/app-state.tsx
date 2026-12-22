@@ -25,6 +25,7 @@ import {
   type User,
 } from '@homenet/shared';
 import { setPlanContext } from './api';
+import { syncIfStale, useOffline } from './offline';
 import { useBranches, useDisplay, useMe, useSites } from './queries';
 
 interface AppState {
@@ -160,13 +161,21 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     root.classList.toggle('closet', closet);
   }, [theme, closet]);
 
+  // Keep this device's offline copy current: on start, on reconnect and on switching site.
+  const offline = useOffline();
+  const syncSite =
+    authed && !share && !branchId && !asOf && offline.enabled && offline.online ? site?.id : null;
+  useEffect(() => {
+    if (syncSite) syncIfStale(syncSite);
+  }, [syncSite]);
+
   const role = me.data?.user?.role;
   const value: AppState = {
     user: me.data?.user ?? null,
     authDisabled: me.data?.authDisabled ?? false,
     share,
-    // The past is read-only for everyone, and so is a share link.
-    can: (r) => hasRole(role, r) && ((!asOf && !share) || r === 'viewer'),
+    // The past is read-only for everyone, and so is a share link and an offline copy.
+    can: (r) => hasRole(role, r) && ((!asOf && !share && offline.online) || r === 'viewer'),
     sites: list,
     site,
     setSiteId: (id) => setSiteId(id),

@@ -295,6 +295,19 @@ for the asset labels printed from Docs (uses the browser's `BarcodeDetector`; on
 name), quick status changes and notes, and a port lookup (pick the device, type a port name or number → what's on that port and where the
 cable goes).
 
+### Phone app and offline copy
+
+Settings › Offline & Install puts HomeNet on a phone's home screen (the browser's install button, or Share › Add to Home
+Screen on iPhone) and keeps a copy of every device with its ports, IPs and connections, every rack and patch panel,
+and the rooms they're in, on that phone. With no connection (a basement with no signal, or the network you're fixing
+being the one that's down) those pages still open, read-only, with an **Offline** chip in the top bar. The copy updates
+while you use the app, and in full when it starts or reconnects (if the copy is over ten minutes old); it's on by default in the installed app and off in a
+normal browser tab until you tick it. Logging out or turning it off deletes it. It's only ever of main, never a branch.
+
+Browsers only install a site, and open it with no connection, over **HTTPS** (or on `localhost`). Put HomeNet behind a
+reverse proxy with a certificate (Caddy, Traefik, Nginx Proxy Manager) and set `COOKIE_SECURE=true`. Over plain HTTP the
+copy is still kept, but the app needs a connection to start.
+
 ## Develop
 
 Requirements: Node 22+, pnpm 10 (`corepack enable`), and a C/C++ toolchain with python3 for better-sqlite3.
@@ -513,6 +526,8 @@ difference. Accounts, settings, alerts, templates and the branch list itself alw
 - `lib/monitor.ts` and `components/common/TimeChart.tsx`: agent/monitor queries and the ECharts time-series chart.
 - `lib/ops.ts`: operations queries (config backups, discovery, incidents, maintenance, backups, playbook).
 - `lib/app-state.tsx`: the current user and role, site, units, closet mode and theme.
+- `lib/offline.ts` and `sw.js`: the offline copy (kept queries in IndexedDB, restored on start, a full sync of the
+  open site) and the service worker that keeps the app itself; `vite.config.ts` fills in the service worker's file list.
 - `components/shell/`: sidebar, top bar (site, branch and timeline switchers, units, closet mode, alerts), Ctrl+K palette.
 - `workspaces/<name>/`: the pages. `workspaces/network/` holds the IP Plan, VLANs & Policy, the faceplate, the IP and
   exception dialogs and the device Access tab; `workspaces/overview/IssuesPage.tsx` is the lint report.

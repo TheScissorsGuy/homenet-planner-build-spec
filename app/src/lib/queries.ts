@@ -220,7 +220,7 @@ export const useDisplay = (enabled = true) =>
 export const useSites = (enabled = true) =>
   useQuery({ queryKey: qk.sites, queryFn: () => api.get<Site[]>('/sites'), enabled });
 
-const siteQuery = <T>(key: QueryKey, path: string, siteId: string | undefined) =>
+export const siteQuery = <T>(key: QueryKey, path: string, siteId: string | undefined) =>
   ({ queryKey: key, queryFn: () => api.get<T>(path, { siteId }), enabled: !!siteId }) as const;
 
 export const useFloors = (siteId?: string) =>
@@ -402,17 +402,25 @@ export const useTakeoff = (q: { siteId?: string; floorId?: string; includeInstal
   });
 export const useCablingSettings = () =>
   useQuery({ queryKey: qk.cabling, queryFn: () => api.get<CablingSettings>('/settings/cabling') });
+export const elevationQuery = (rackId: string) =>
+  ({
+    queryKey: qk.elevation(rackId),
+    queryFn: () => api.get<RackElevation>(`/racks/${rackId}/elevation`),
+  }) as const;
+export const patchMapQuery = (deviceId: string) =>
+  ({
+    queryKey: qk.patchMap(deviceId),
+    queryFn: () => api.get<PatchMap>(`/patch-panels/${deviceId}/map`),
+  }) as const;
 export const useRackElevation = (rackId?: string) =>
   useQuery({
-    queryKey: qk.elevation(rackId ?? ''),
-    queryFn: () => api.get<RackElevation>(`/racks/${rackId}/elevation`),
+    ...elevationQuery(rackId ?? ''),
     enabled: !!rackId,
     placeholderData: (prev) => (prev?.rack.id === rackId ? prev : undefined),
   });
 export const usePatchMap = (deviceId?: string) =>
   useQuery({
-    queryKey: qk.patchMap(deviceId ?? ''),
-    queryFn: () => api.get<PatchMap>(`/patch-panels/${deviceId}/map`),
+    ...patchMapQuery(deviceId ?? ''),
     enabled: !!deviceId,
   });
 export const useCableTable = (siteId?: string) =>
@@ -435,12 +443,13 @@ export const useUserDirectory = () =>
     staleTime: 60_000,
   });
 
-export const useDevice = (id: string) =>
-  useQuery({
+export const deviceQuery = (id: string) =>
+  ({
     queryKey: qk.device(id),
     queryFn: () => api.get<DeviceDetail>(`/devices/${id}`),
     enabled: !!id,
-  });
+  }) as const;
+export const useDevice = (id: string) => useQuery(deviceQuery(id));
 
 export const useAudit = (q: { siteId?: string; entityType?: string; entityId?: string; limit?: number }) =>
   useQuery({ queryKey: qk.audit(q), queryFn: () => api.get<AuditEvent[]>('/audit', q) });

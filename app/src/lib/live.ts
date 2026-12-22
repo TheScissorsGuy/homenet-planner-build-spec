@@ -3,7 +3,7 @@
  * {entityType, entityId, op}; we invalidate the matching query keys so views refresh in place.
  * The lint engine re-runs after each change and sends a `lint` event when its report is ready.
  */
-import type { QueryClient } from '@tanstack/react-query';
+import { onlineManager, type QueryClient } from '@tanstack/react-query';
 import { MAIN_BRANCH, type LiveEvent } from '@homenet/shared';
 import { planContext } from './api';
 
@@ -129,8 +129,19 @@ export function connectLive(qc: QueryClient, onStatus?: (up: boolean) => void): 
   let retry = 0;
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let waiting: (() => void) | undefined;
 
   const open = () => {
+    // With no connection, wait for one rather than failing (and logging) every retry.
+    if (!onlineManager.isOnline()) {
+      waiting = onlineManager.subscribe((online) => {
+        if (!online || stopped) return;
+        waiting?.();
+        waiting = undefined;
+        open();
+      });
+      return;
+    }
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     ws = new WebSocket(`${proto}://${location.host}/ws`);
     ws.onopen = () => {
@@ -174,6 +185,7 @@ export function connectLive(qc: QueryClient, onStatus?: (up: boolean) => void): 
   return () => {
     stopped = true;
     clearTimeout(timer);
+    waiting?.();
     ws?.close();
   };
 }

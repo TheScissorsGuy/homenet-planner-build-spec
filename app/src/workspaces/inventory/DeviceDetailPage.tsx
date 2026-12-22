@@ -18,6 +18,8 @@ export default function DeviceDetailPage() {
   const tab = String(url.tab ?? 'overview');
 
   if (q.isLoading) return <Spinner />;
+  if (!q.data && q.fetchStatus === 'paused')
+    return <ErrorBox error="You're offline, and this device isn't in the offline copy saved here." />;
   if (q.error || !q.data) return <ErrorBox error={q.error ?? 'Device not found'} />;
   const { device } = q.data;
   const tabs = allTabs.filter((t) => !t.deviceTypes || t.deviceTypes.includes(device.type));

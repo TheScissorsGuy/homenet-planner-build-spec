@@ -1876,6 +1876,85 @@ test('wi-fi survey: imported readings on the plan and calibrated wall losses', a
   expect(consoleErrors, 'console errors').toEqual([]);
 });
 
+test('offline: installable, and device, rack and patch-panel pages readable with no connection', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.setTimeout(90_000);
+  const origin = new URL(baseURL!).origin;
+  const foreign = trackForeignRequests(page, origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  // Installable: a manifest with icons, and a service worker that keeps the app.
+  const manifest = (await (await page.request.get('/manifest.webmanifest')).json()) as {
+    display: string;
+    icons: Array<{ src: string }>;
+  };
+  expect(manifest.display).toBe('standalone');
+  for (const icon of manifest.icons) expect((await page.request.get(icon.src)).ok()).toBe(true);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+
+  // Keeping a copy is off in a plain browser tab until asked for; turning it on fetches the site.
+  await page.goto('/settings/offline');
+  const copy = page.getByTestId('offline-copy');
+  await copy.getByLabel('Keep a copy on this device').check();
+  await expect(copy).toContainText(/\d+ devices, \d+ racks, [1-9]\d* patch panels/);
+  await expect(copy.getByRole('button', { name: 'Update copy now' })).toBeEnabled();
+
+  const site = await siteIdOf(page);
+  const devices = (await (await page.request.get(`/api/v1/devices?siteId=${site}`)).json()) as Array<{
+    id: string;
+    name: string;
+    type: string;
+  }>;
+  const fw = devices.find((d) => d.name === 'fw-01')!;
+  const panel = devices.find((d) => d.name === 'pp-01')!;
+  const detail = (await (await page.request.get(`/api/v1/devices/${fw.id}`)).json()) as {
+    interfaces: Array<{ name: string }>;
+  };
+  const racks = (await (await page.request.get(`/api/v1/racks?siteId=${site}`)).json()) as Array<{
+    id: string;
+    name: string;
+  }>;
+
+  // No connection: the app opens from the service worker and the pages from the copy, read-only.
+  await context.setOffline(true);
+  await page.goto(`/inventory/devices/${fw.id}?tab=ports`);
+  await expect(page.getByTestId('offline-chip')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /fw-01/ })).toBeVisible();
+  await expect(page.getByRole('main')).toContainText(detail.interfaces[0]!.name);
+  await expect(page.getByRole('button', { name: 'Edit' })).toHaveCount(0);
+
+  await page.goto(`/build/racks?rack=${racks[0]!.id}`);
+  await expect(page.getByRole('main')).toContainText(racks[0]!.name);
+  await expect(page.getByTestId('offline-chip')).toBeVisible();
+
+  await page.goto(`/inventory/cabling?tab=panels&panel=${panel.id}`);
+  await expect(page.getByRole('main')).toContainText('pp-01');
+
+  // Back online: the chip goes and editing comes back.
+  await context.setOffline(false);
+  await page.goto(`/inventory/devices/${fw.id}`);
+  await expect(page.getByTestId('offline-chip')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Edit' })).toBeVisible();
+
+  // Turning it off deletes the copy.
+  await page.goto('/settings/offline');
+  await copy.getByLabel('Keep a copy on this device').uncheck();
+  await expect(copy).not.toContainText('Holds');
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});
+
 async function siteIdOf(page: Page): Promise<string> {
   const sites = (await (await page.request.get('/api/v1/sites')).json()) as Array<{ id: string }>;
   return sites[0]!.id;

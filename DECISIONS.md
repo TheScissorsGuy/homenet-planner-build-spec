@@ -1626,3 +1626,39 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
 - **Seed:** an 18-reading "Walkthrough 2026-12-14", generated from the demo plan with drywall 40 % and concrete
   30 % lossier than the table and 5 GHz 3 dB weaker, plus small deterministic noise, so the fit has something real to
   find.
+
+### Phone app and offline copy
+
+- **Two halves.** A service worker keeps the app (HTML, scripts, styles, fonts, icons) so it opens with no
+  connection; the data comes from TanStack Query's own cache, saved to IndexedDB with `dehydrate` and restored with
+  `hydrate` before the first render. Pages read their data the way they always do, so no page has an offline
+  version to keep in step. No new dependency: the service worker is a hand-written script and a 30-line Vite plugin
+  fills in the build's file list and a content hash as its version (Workbox would be most of a megabyte of tooling
+  for the same thing).
+- **What's kept:** the answers behind the device page (detail with ports, IPs, connections), the device list, racks
+  and their elevations, patch-panel maps, rooms, floors, links, the site list, display settings and who you are.
+  Not the audit log, security, monitoring, backups or anything else: the ask was the pages needed at the rack. A
+  sync fetches all of it for the open site (four requests at a time), so pages never opened still work; after that,
+  kept answers are saved as they arrive (live updates refresh them), and a full sync runs on start, reconnect and site
+  switch when the copy is over ten minutes old.
+- **Per browser, opt-in, on when installed.** Plan data in a browser's storage shouldn't appear on a shared desktop
+  because someone once opened the app there, so a normal tab keeps nothing until asked. The installed app (display
+  mode standalone) is on by default, because that's the phone this is for. Share links and the kiosk and family
+  pages never keep anything. Logging out, the session ending (any 401) and turning it off delete the copy. There
+  are no secrets to leak: the plan has none (credential references only).
+- **Main only.** A branch's answers share query keys with main's, so the copy is only saved on main in the present,
+  and isn't restored when the browser last had a branch open for that site.
+- **Offline means read-only.** `can('editor')` is false while offline, so the edit controls go; mutations fail at once
+  (`networkMode: 'always'`) rather than being queued and sent later, because an edit replayed hours afterwards over
+  someone else's changes is worse than one that never happened.
+- **"Offline" includes a server that doesn't answer.** The phone may have Wi-Fi with no route to the server (the
+  network being fixed). A request that never reaches the server marks the app offline and a health check every ten
+  seconds brings it back. Page loads wait three seconds for the server before opening the saved app. The live socket
+  waits for the connection instead of retrying (and logging an error) every few seconds.
+- **A new build drops the copy** (its version is in the copy), since a page may expect a different answer shape; the
+  next sync refills it.
+- **HTTPS is required for install and offline start** (browsers only run service workers on secure origins, and
+  `localhost`). The app doesn't terminate TLS itself; the README points to a reverse proxy, and the page says so when
+  it isn't on HTTPS. Over HTTP the copy is still kept and used once the page has loaded.
+- **Icons** are the favicon's house on a full-bleed square, rendered to PNG (192, 512, a maskable 512 with the mark in
+  the safe zone, and a 180 Apple touch icon) and committed, so the build needs no image tooling.

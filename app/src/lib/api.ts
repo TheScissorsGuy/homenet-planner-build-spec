@@ -48,13 +48,25 @@ export const setUnauthorizedHandler = (fn: () => void) => {
   onUnauthorized = fn;
 };
 
+/** Called when a request never reached the server (no network, or the server is down). */
+let onNetworkFailure: () => void = () => {};
+export const setNetworkFailureHandler = (fn: () => void) => {
+  onNetworkFailure = fn;
+};
+
 async function request<T>(method: string, path: string, body?: unknown, query?: Query): Promise<T> {
-  const res = await fetch(url(path, query), {
-    method,
-    credentials: 'same-origin',
-    headers: { ...planHeaders(), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  let res: Response;
+  try {
+    res = await fetch(url(path, query), {
+      method,
+      credentials: 'same-origin',
+      headers: { ...planHeaders(), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch (e) {
+    onNetworkFailure();
+    throw e;
+  }
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {

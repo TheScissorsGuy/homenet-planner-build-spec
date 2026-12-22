@@ -55,6 +55,7 @@ import {
   Webhook,
   KeyRound,
   HandHeart,
+  CloudOff,
 } from 'lucide-react';
 import { registries, type PageDef } from '@/lib/registry';
 
@@ -86,6 +87,7 @@ const AssistantPage = lazy(() => import('./connect/AssistantPage'));
 const ClosetPage = lazy(() => import('./inventory/ClosetPage'));
 const AuditLogPage = lazy(() => import('./settings/AuditLogPage'));
 const DisplayPage = lazy(() => import('./settings/DisplayPage'));
+const OfflinePage = lazy(() => import('./settings/OfflinePage'));
 const IssuesPage = lazy(() => import('./overview/IssuesPage'));
 const IpPlanPage = lazy(() => import('./network/IpPlanPage'));
 const VlansPage = lazy(() => import('./network/VlansPage'));
@@ -809,6 +811,18 @@ export function registerBuiltins(): void {
     'Display',
     { component: DisplayPage, icon: Gauge, keywords: ['units', 'theme', 'currency'] },
     40,
+  );
+  page(
+    'settings',
+    'offline',
+    'Offline & Install',
+    {
+      component: OfflinePage,
+      icon: CloudOff,
+      description: 'Install on a phone and keep device, rack and port pages readable with no connection.',
+      keywords: ['offline', 'pwa', 'install', 'phone', 'home screen', 'no signal'],
+    },
+    42,
   );
   page(
     'settings',

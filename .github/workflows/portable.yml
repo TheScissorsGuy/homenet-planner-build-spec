@@ -118,6 +118,29 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The desktop smoke test failed' }
           $uninstall = Get-ChildItem $exe.DirectoryName -Filter 'Uninstall*.exe' | Select-Object -First 1
           Start-Process $uninstall.FullName -ArgumentList '/S' -Wait
+      - name: What went wrong (only when the check failed)
+        if: failure()
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'HomeNet Planner.exe' | Select-Object -First 1
+          if ($exe) {
+            "--- Starting it on its own, with Chromium's log"
+            $env:ELECTRON_ENABLE_LOGGING = '1'
+            $p = Start-Process $exe.FullName -ArgumentList '--enable-logging=stderr' -PassThru `
+              -RedirectStandardOutput C:\desk-out.txt -RedirectStandardError C:\desk-err.txt
+            Start-Sleep 25
+            "Still running: $(-not $p.HasExited) (exit code $($p.ExitCode))"
+            try { "Health: $(Invoke-RestMethod http://127.0.0.1:8080/api/v1/health | ConvertTo-Json -Compress)" } catch { "Health: no answer" }
+            Get-Content C:\desk-out.txt, C:\desk-err.txt -Tail 80 -ErrorAction SilentlyContinue
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            Get-Process node -ErrorAction SilentlyContinue | Stop-Process -Force
+          }
+          "--- Server logs"
+          Get-ChildItem "$env:APPDATA" -Recurse -Filter server.log -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName; Get-Content $_.FullName -Tail 40 }
+          "--- Windows crash records"
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-20) } -ErrorAction SilentlyContinue |
+            Where-Object { $_.ProviderName -in 'Application Error', 'Windows Error Reporting' } |
+            Select-Object -First 6 | Format-List TimeCreated, ProviderName, Message
       - uses: actions/upload-artifact@v4
         with:
           name: desktop

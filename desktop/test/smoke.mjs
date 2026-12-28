@@ -32,6 +32,8 @@ const env = {
   XDG_DATA_HOME: path.join(tmp, '.local', 'share'),
   SEED_DEMO: 'false',
 };
+for (const d of [env.APPDATA, env.LOCALAPPDATA, env.XDG_CONFIG_HOME, env.XDG_DATA_HOME])
+  fs.mkdirSync(d, { recursive: true });
 delete env.PORT;
 delete env.DATA_DIR;
 const dataDir =

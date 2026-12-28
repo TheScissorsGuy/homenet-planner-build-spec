@@ -60,7 +60,8 @@ const config = {
   // The main process is one bundled file; the app has no runtime packages of its own.
   files: ['dist/**/*', '!dist/**/*.map', 'package.json'],
   extraResources: [{ from: bundle, to: 'homenet', filter: ['node/**/*', 'app/**/*'] }],
-  extraMetadata: { version },
+  // The packaged app's name: its install folder (%LOCALAPPDATA%\Programs\homenet-planner) and settings folder.
+  extraMetadata: { name: 'homenet-planner', version },
   npmRebuild: false,
   nodeGypRebuild: false,
   asar: true,

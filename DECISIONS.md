@@ -1719,6 +1719,41 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
 - **Tested on real Windows in CI.** This repo's dev box is Linux, so the Portable workflow unzips the Windows build on a
   Windows runner, starts it, and checks health, the data folder, the app page, first-run setup and the second-start
   path. The Linux build is checked here with the full browser test suite.
-- **Next: a desktop app (Electron).** Its own window, a tray icon (open, stop, start with Windows) and an installer. It
-  will reuse `portable.ts`'s helpers (data folder, settings, port, single copy) so both behave the same, and is the
-  place for code signing and auto-update.
+- **Then a desktop app (Electron)**, below.
+
+### Desktop app
+
+- **Electron shows HomeNet; plain Node.js runs it.** The installer carries the portable build, and the app starts its
+  `node.exe` on `portable.js` as a child process, as `HomeNet.cmd` does. The server keeps the same tested native
+  binaries (better-sqlite3 has no Electron prebuilds in its package, so running it inside Electron would mean
+  rebuilding it per Electron version), a server crash can't take the window down, and the data folder, settings, port
+  and "already running" logic are the portable app's, so the two share data and never both run. Cost: about 80 MB for
+  a second runtime in a 515 MB install.
+- **IPC, not signals or log scraping.** Windows can't send a child process SIGTERM, so the desktop app asks the
+  launcher to shut down over Node's IPC channel (it closes the database cleanly), and kills it only after 10 s. The
+  launcher also stops when the channel closes, so a crashed desktop app can't leave a server holding the port. The
+  launcher reports `ready`, `already-running` or `error` the same way, so the window shows the real reason a start
+  failed.
+- **Closing the window hides it to the tray.** HomeNet is a server for phones, agents and kiosks as well as a window,
+  so the window closing shouldn't stop it. The first time, a notification says it's still running. Quit is in the tray
+  and the menu (Ctrl+Q). Without a tray (some Linux desktops), closing quits.
+- **Local-first inside the window too.** The window may only load from the HomeNet server it started (HTTP and its
+  websocket); every other request is cancelled. Links to other sites open in the default browser, and same-site pop-ups
+  open as app windows. Permissions are limited to what the app uses (clipboard, camera for QR scanning, full screen,
+  notifications) and only for HomeNet's pages. Spellcheck stays on only where it uses the system's dictionaries (Linux
+  Electron would download them). No auto-update, which would call out to a server, and no crash reporting. The window
+  runs sandboxed with context isolation and no Node.js access, and needs no preload script: the start-up page's
+  buttons are `homenet-desktop://` links that the main process handles.
+- **127.0.0.1, not localhost, in the window**, because `localhost` can resolve to IPv6 first on Windows while the
+  server listens on IPv4.
+- **Per-user one-click NSIS installer.** No admin rights, installs to the user's own Programs folder, and uninstalling
+  leaves `%LOCALAPPDATA%\HomeNet` alone. Squirrel (electron-winstaller) isn't used, so its install script is turned off.
+- **Built and tested on Windows in CI.** electron-builder needs Windows tools to stamp the icon and version into the
+  .exe, so the installer is built on a Windows runner from the Linux-built portable zip. The job installs it silently,
+  drives the installed app with Playwright (`desktop/test/smoke.mjs`: first-run page, health, data folder, a request to
+  the internet refused, second start hands over, quit stops the server) and uninstalls it. Here, the Linux build passes
+  the same smoke test under Xvfb, plus the crash page, Try again, and joining a running portable copy.
+- **Unsigned for now.** Code signing needs a certificate, which is the owner's to buy; until then SmartScreen warns on
+  first install, as it does for the portable zip. macOS (which needs signing and notarisation) is deferred.
+- **The Electron package's download is skipped on install.** electron-builder downloads the Electron build it packages,
+  so `pnpm install` doesn't fetch a second copy, and the Docker image's install leaves the desktop package out.

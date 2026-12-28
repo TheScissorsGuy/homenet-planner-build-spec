@@ -4,6 +4,11 @@ packages:
   - shared
   - sdk
   - e2e
+  - desktop
 onlyBuiltDependencies:
   - better-sqlite3
   - esbuild
+# Not needed: electron-builder fetches Electron itself, and the installer is NSIS, not Squirrel.
+ignoredBuiltDependencies:
+  - electron
+  - electron-winstaller

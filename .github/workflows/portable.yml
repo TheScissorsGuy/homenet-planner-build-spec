@@ -1,6 +1,7 @@
-# Builds the portable app (HomeNet with Node.js next to it, no install) on Linux, then unzips and
-# starts the Windows zip on a real Windows machine to check it works. For a v* tag it attaches the
-# zips to that release. Run it by hand from Actions › Portable to try a change.
+# Builds the PC apps: the portable zips (HomeNet with Node.js next to it, no install) on Linux, and
+# the desktop installer (Electron) on Windows around the Windows zip. Both are started on a real
+# Windows machine to check they work. For a v* tag they're attached to that release. Run it by
+# hand from Actions › Portable to try a change.
 name: Portable
 
 on:
@@ -77,17 +78,63 @@ jobs:
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
           Get-Process node -ErrorAction SilentlyContinue | Stop-Process -Force
 
+  desktop:
+    name: Build and test the desktop installer
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @homenet/desktop
+      - uses: actions/download-artifact@v4
+        with:
+          name: portable
+          path: portable-artifact
+      - name: Unpack the Windows portable build
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem portable-artifact\HomeNet-Planner-*-win-x64.zip | Select-Object -First 1
+          Expand-Archive $zip.FullName -DestinationPath dist\portable
+          $dir = (Get-ChildItem dist\portable -Directory | Select-Object -First 1).FullName
+          "BUNDLE=$dir" >> $env:GITHUB_ENV
+      - name: Build the installer
+        shell: pwsh
+        run: pnpm --filter @homenet/desktop dist --target win-x64 --bundle "$env:BUNDLE"
+      - name: Install it, start it, check it, uninstall it
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist\desktop\HomeNet-Planner-Setup-*.exe | Select-Object -First 1
+          "Installer: $($setup.Name), $([math]::Round($setup.Length / 1MB)) MB"
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'HomeNet Planner.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'The installer did not install HomeNet Planner.exe' }
+          "Installed: $($exe.FullName)"
+          node desktop/test/smoke.mjs $exe.FullName
+          if ($LASTEXITCODE -ne 0) { throw 'The desktop smoke test failed' }
+          $uninstall = Get-ChildItem $exe.DirectoryName -Filter 'Uninstall*.exe' | Select-Object -First 1
+          Start-Process $uninstall.FullName -ArgumentList '/S' -Wait
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop
+          path: dist/desktop/HomeNet-Planner-Setup-*.exe
+          if-no-files-found: error
+
   release:
     name: Attach to the release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, windows]
+    needs: [build, windows, desktop]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: portable
+          merge-multiple: true
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |

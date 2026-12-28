@@ -12,6 +12,7 @@ export default defineConfig({
           testTimeout: 20_000,
         },
       },
+      { test: { name: 'desktop', include: ['desktop/test/**/*.test.ts'], environment: 'node' } },
     ],
   },
 });

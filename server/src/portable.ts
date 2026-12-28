@@ -2,7 +2,11 @@
  * The portable app's entry (`HomeNet.cmd` on Windows, `homenet.sh` on Linux): HomeNet as a program
  * on a PC, with Node.js shipped next to it. It picks the data folder, reads optional settings from
  * `homenet.env` there, starts the server (or finds the copy already running) and opens the browser.
- * Closing the console window stops it. The helpers are exported for tests and the later desktop app.
+ * Closing the console window stops it. The helpers are exported for tests.
+ *
+ * The desktop app starts this file as a child process with an IPC channel. Then it also reports
+ * what happened as a {@link LauncherMessage}, stops on a `{ type: 'shutdown' }` message, and stops
+ * when the desktop app goes away (so a crash can't leave a server holding the port).
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -17,6 +21,29 @@ export const DEFAULT_PORT = 8080;
 export const FALLBACK_PORTS = Array.from({ length: 19 }, (_, i) => DEFAULT_PORT + 1 + i);
 
 export const ENV_FILE = 'homenet.env';
+
+/** What the launcher tells a parent process (the desktop app) over IPC. */
+export type LauncherMessage =
+  | { type: 'ready'; url: string; lanUrls: string[]; dataDir: string; envFile: string }
+  | { type: 'already-running'; url: string }
+  | { type: 'error'; message: string };
+
+function report(msg: LauncherMessage): void {
+  process.send?.(msg);
+}
+
+/** With a parent on IPC: stop when it asks, or when it's gone. Before the server is up, just exit. */
+function stopWithParent(): void {
+  if (!process.send) return;
+  const stop = () => {
+    if (process.listenerCount('SIGTERM') > 0) process.emit('SIGTERM', 'SIGTERM');
+    else process.exit(0);
+  };
+  process.on('message', (m: unknown) => {
+    if (typeof m === 'object' && m !== null && (m as { type?: unknown }).type === 'shutdown') stop();
+  });
+  process.on('disconnect', stop);
+}
 const ENV_TEMPLATE = `# HomeNet Planner settings: one KEY=value per line; remove the # to use one.
 # Every setting is in the README's Configuration table. Restart HomeNet after changing this file.
 
@@ -166,6 +193,7 @@ async function main(): Promise<void> {
   const noBrowser = env.HOMENET_NO_BROWSER === '1' || process.argv.includes('--no-browser');
   if (state === 'homenet') {
     console.log(`HomeNet Planner is already running: ${url()}`);
+    report({ type: 'already-running', url: url() });
     if (!noBrowser) openBrowser(url());
     return;
   }
@@ -191,6 +219,13 @@ async function main(): Promise<void> {
   await import(new URL('./index.js', import.meta.url).href);
 
   const lan = env.HOST === '127.0.0.1' || env.HOST === 'localhost' ? [] : lanAddresses();
+  report({
+    type: 'ready',
+    url: url(),
+    lanUrls: lan.map((a) => `http://${a}:${port}/`),
+    dataDir: data.dir,
+    envFile: envPath,
+  });
   console.log(
     [
       '',
@@ -207,8 +242,11 @@ async function main(): Promise<void> {
 }
 
 if (path.basename(process.argv[1] ?? '') === 'portable.js') {
+  stopWithParent();
   main().catch((err: unknown) => {
-    console.error(`\nHomeNet Planner could not start: ${err instanceof Error ? err.message : String(err)}\n`);
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`\nHomeNet Planner could not start: ${message}\n`);
+    report({ type: 'error', message });
     process.exit(1);
   });
 }

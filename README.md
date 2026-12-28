@@ -116,7 +116,8 @@ Open <http://localhost:8080>. On first start it seeds a demo two-floor house and
 Data (`homenet.db` and uploads) lives in the `homenet-data` volume. Updates run migrations automatically on boot.
 
 Already run Home Assistant? Install the [Home Assistant add-on](#home-assistant-add-on) instead: no Compose needed.
-No Docker at all? Use the [portable app](#portable-app-for-windows): unzip and double-click.
+No Docker at all? Install the [desktop app](#desktop-app-for-windows), or use the [portable app](#portable-app-for-windows):
+unzip and double-click.
 
 ### Configuration
 
@@ -366,7 +367,27 @@ close it to stop. Starting it again while it's running just opens the browser.
 
 Build it with `pnpm portable` (Windows x64; add `--target linux-x64` for Linux) into `dist/portable/`. The **Portable**
 workflow builds both, starts the Windows one on a Windows machine to check it, and attaches both to each `v*` release.
-A desktop app (Electron, its own window and tray icon) is planned next; see DECISIONS.
+
+### Desktop app (for Windows)
+
+The same HomeNet as the portable app, as an installed program with its own window and a tray icon. Run
+`HomeNet-Planner-Setup-<version>-x64.exe` from a release: it installs for your Windows user only (no admin prompt) and adds
+Start menu and desktop shortcuts.
+
+- **Closing the window keeps HomeNet running** in the tray, so phones, agents and kiosks can still reach it. The tray
+  icon opens it again, copies the address phones use, opens the data folder, turns **Start with Windows** on or off, and
+  quits. Quitting stops the server cleanly.
+- **Data and settings** are the portable app's: `%LOCALAPPDATA%\HomeNet` and `homenet.env` there, so you can switch
+  between the two. Only one runs at a time: if the portable app is already running, the desktop app shows it (and
+  leaves it running when you quit). Uninstalling never removes your data.
+- **The window only talks to HomeNet.** Links to other sites open in your browser, and any other request from the window
+  is refused. There's no auto-update or crash reporting; get new versions from the releases page.
+- **First install:** the installer isn't signed yet, so SmartScreen asks (More info › Run anyway). The firewall
+  question about Node.js is the same as the portable app's.
+
+Build it with `pnpm desktop` (on Windows for the installer; on Linux it makes an unpacked app for testing) into
+`dist/desktop/`. The **Portable** workflow builds the installer on Windows, installs it, runs
+`desktop/test/smoke.mjs` against it, uninstalls it, and attaches it to each `v*` release.
 
 ## Develop
 
@@ -499,7 +520,13 @@ difference. Accounts, settings, alerts, templates and the branch list itself alw
   to the node user, drop root, start the server.
 - `portable.ts`: the portable app's entry: picks the data folder, reads `homenet.env`, finds a free port (or the copy
   already running), starts the server and opens the browser. `portable/build.mjs` assembles the zip: Node.js from
-  nodejs.org (SHA-256 checked), the server with flat dependencies and only the target's native binaries.
+  nodejs.org (SHA-256 checked), the server with flat dependencies and only the target's native binaries. Started by the
+  desktop app with an IPC channel, it reports `ready` (with the address and data folder) and stops when asked or when
+  the desktop app goes away.
+- `desktop/`: the Electron app. `server.ts` runs the bundled Node.js on `portable.js` as a child process; `main.ts`
+  owns the window, menus, tray, single-instance lock and quit; `urls.ts` decides which links stay in the window and
+  which requests are allowed (only the HomeNet server). `scripts/dist.mjs` packages it around a portable build with
+  electron-builder (NSIS installer on Windows).
 - `core/snapshot.ts`: loads one site into indexed in-memory maps (devices, ports, links, VLANs, subnets, IPs, …).
   Lint rules, access analysis and faceplates read this instead of issuing their own queries.
 - `core/topology.ts`: cable tracing. It follows a port's cable through patch panels and wall plates (front ↔ rear) to

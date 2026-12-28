@@ -23,7 +23,8 @@
     "pack-extension": "node sdk/bin/pack-extension.mjs",
     "addon:local": "node homeassistant/scripts/local-addon.mjs",
     "addon:sync": "node homeassistant/scripts/sync-addon-repo.mjs",
-    "portable": "node portable/build.mjs"
+    "portable": "node portable/build.mjs",
+    "desktop": "pnpm --filter @homenet/desktop dist"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

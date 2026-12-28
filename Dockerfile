@@ -28,7 +28,8 @@ COPY server/package.json server/
 COPY shared/package.json shared/
 COPY sdk/package.json sdk/
 COPY e2e/package.json e2e/
-RUN pnpm install --frozen-lockfile --filter '!@homenet/e2e'
+COPY desktop/package.json desktop/
+RUN pnpm install --frozen-lockfile --filter '!@homenet/e2e' --filter '!@homenet/desktop'
 COPY . .
 RUN pnpm build \
  && pnpm --filter @homenet/server deploy --prod --legacy /out

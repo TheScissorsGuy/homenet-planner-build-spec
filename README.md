@@ -382,6 +382,7 @@ Start menu and desktop shortcuts.
   leaves it running when you quit). Uninstalling never removes your data.
 - **The window only talks to HomeNet.** Links to other sites open in your browser, and any other request from the window
   is refused. There's no auto-update or crash reporting; get new versions from the releases page.
+- **`"HomeNet Planner.exe" --quit`** stops the running app and its server cleanly, for scripts.
 - **First install:** the installer isn't signed yet, so SmartScreen asks (More info › Run anyway). The firewall
   question about Node.js is the same as the portable app's.
 

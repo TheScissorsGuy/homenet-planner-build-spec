@@ -1750,8 +1750,10 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
   leaves `%LOCALAPPDATA%\HomeNet` alone. Squirrel (electron-winstaller) isn't used, so its install script is turned off.
 - **Built and tested on Windows in CI.** electron-builder needs Windows tools to stamp the icon and version into the
   .exe, so the installer is built on a Windows runner from the Linux-built portable zip. The job installs it silently,
-  drives the installed app with Playwright (`desktop/test/smoke.mjs`: first-run page, health, data folder, a request to
-  the internet refused, second start hands over, quit stops the server) and uninstalls it. Here, the Linux build passes
+  drives the installed app through Chromium's remote-debugging port with Playwright (its Electron launcher attaches
+  Node's debugger to the main process, which crashes Electron on Windows; started normally the app is fine) (`desktop/test/smoke.mjs`: first-run page, health, data folder, a request to
+  the internet refused, second start hands over, `--quit` stops it and the server) and uninstalls it. `--quit` goes to the
+  running copy over Electron's single-instance channel, and is also there for scripts and future updates. Here, the Linux build passes
   the same smoke test under Xvfb, plus the crash page, Try again, and joining a running portable copy.
 - **Unsigned for now.** Code signing needs a certificate, which is the owner's to buy; until then SmartScreen warns on
   first install, as it does for the portable zip. macOS (which needs signing and notarisation) is deferred.

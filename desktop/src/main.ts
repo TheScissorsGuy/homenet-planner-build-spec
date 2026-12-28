@@ -28,6 +28,8 @@ import { allowRequest, classifyNavigation, restoreBounds, windowUrl, type Bounds
 
 const PRODUCT = 'HomeNet Planner';
 const startHidden = process.argv.includes('--hidden');
+/** `HomeNet Planner.exe --quit` stops the running copy cleanly (for scripts and updates), then exits. */
+const quitOnly = process.argv.includes('--quit');
 const canStartAtLogin = process.platform === 'win32' || process.platform === 'darwin';
 
 /** Small things the app remembers between runs (not HomeNet's data, which the server keeps). */
@@ -369,12 +371,16 @@ function lockDownSession(): void {
   );
 }
 
-if (!app.requestSingleInstanceLock()) {
-  // Another copy is running: it shows its window (second-instance below) and this one leaves.
+if (!app.requestSingleInstanceLock({ quit: quitOnly }) || quitOnly) {
+  // Another copy is running: it shows its window, or quits for --quit (second-instance below), and
+  // this one leaves. With --quit and nothing running, there's nothing to do.
   app.quit();
 } else {
   app.setAppUserModelId('net.homenet.planner');
-  app.on('second-instance', showWindow);
+  app.on('second-instance', (_event, argv, data) => {
+    if ((data as { quit?: boolean } | null)?.quit || argv.includes('--quit')) app.quit();
+    else showWindow();
+  });
 
   app.on('before-quit', (event) => {
     quitting = true;

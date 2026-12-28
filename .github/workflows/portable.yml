@@ -51,8 +51,9 @@ jobs:
         shell: pwsh
         run: |
           $zip = Get-ChildItem HomeNet-Planner-*-win-x64.zip | Select-Object -First 1
-          Expand-Archive $zip.FullName -DestinationPath C:\hn
-          $dir = (Get-ChildItem C:\hn -Directory | Select-Object -First 1).FullName
+          # A folder with a space, like most Windows user folders.
+          Expand-Archive $zip.FullName -DestinationPath 'C:\hn\My Downloads'
+          $dir = (Get-ChildItem 'C:\hn\My Downloads' -Directory | Select-Object -First 1).FullName
           $p = Start-Process -FilePath "$dir\HomeNet.cmd" -ArgumentList '--no-browser' -PassThru `
             -RedirectStandardOutput C:\hn\out.log -RedirectStandardError C:\hn\err.log
           $ok = $false

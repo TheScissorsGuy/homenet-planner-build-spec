@@ -116,6 +116,7 @@ Open <http://localhost:8080>. On first start it seeds a demo two-floor house and
 Data (`homenet.db` and uploads) lives in the `homenet-data` volume. Updates run migrations automatically on boot.
 
 Already run Home Assistant? Install the [Home Assistant add-on](#home-assistant-add-on) instead: no Compose needed.
+No Docker at all? Use the [portable app](#portable-app-for-windows): unzip and double-click.
 
 ### Configuration
 
@@ -347,6 +348,26 @@ homenet-planner › Package settings › Change visibility). For a release:
 Without a published image, `pnpm addon:local` writes a local add-on to `dist/ha-addon/` that Home Assistant builds on
 the device: copy it into the `/addons` share and it appears under **Local add-ons**.
 
+### Portable app (for Windows)
+
+HomeNet as a program on a PC, without Docker: a zip with Node.js inside. Unzip it anywhere, double-click
+**HomeNet.cmd**, and your browser opens HomeNet (a Linux build, with `homenet.sh`, is made the same way). The console
+window shows the address, including the one phones and monitoring agents use; leave it open while you use HomeNet and
+close it to stop. Starting it again while it's running just opens the browser.
+
+- **Data** lives in `%LOCALAPPDATA%\HomeNet` (Linux: `~/.local/share/homenet`), so replacing the program folder for an
+  update keeps it. Make a folder named `data` next to `HomeNet.cmd` to keep the data with the program instead (a USB
+  stick).
+- **Settings** go in `homenet.env` in the data folder, created on first start with the common ones explained; any
+  variable from [Configuration](#configuration) works there.
+- **Port**: 8080, or the next free one up to 8099 if another program has it (it says so).
+- **First start on Windows**: the zip isn't signed, so SmartScreen asks (More info › Run anyway), and the firewall asks
+  about Node.js: allow private networks for phones and agents, or cancel to keep HomeNet to this PC.
+
+Build it with `pnpm portable` (Windows x64; add `--target linux-x64` for Linux) into `dist/portable/`. The **Portable**
+workflow builds both, starts the Windows one on a Windows machine to check it, and attaches both to each `v*` release.
+A desktop app (Electron, its own window and tray icon) is planned next; see DECISIONS.
+
 ## Develop
 
 Requirements: Node 22+, pnpm 10 (`corepack enable`), and a C/C++ toolchain with python3 for better-sqlite3.
@@ -476,6 +497,9 @@ difference. Accounts, settings, alerts, templates and the branch list itself alw
 - `core/ingress.ts`: Home Assistant ingress: believes the ingress path and user headers only from the proxy's address,
   and makes (or updates) the `ha:<id>` user. `addon.ts` is the add-on's entry: options to environment, hand `/data`
   to the node user, drop root, start the server.
+- `portable.ts`: the portable app's entry: picks the data folder, reads `homenet.env`, finds a free port (or the copy
+  already running), starts the server and opens the browser. `portable/build.mjs` assembles the zip: Node.js from
+  nodejs.org (SHA-256 checked), the server with flat dependencies and only the target's native binaries.
 - `core/snapshot.ts`: loads one site into indexed in-memory maps (devices, ports, links, VLANs, subnets, IPs, …).
   Lint rules, access analysis and faceplates read this instead of issuing their own queries.
 - `core/topology.ts`: cable tracing. It follows a port's cable through patch panels and wall plates (front ↔ rear) to

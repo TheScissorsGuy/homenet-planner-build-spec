@@ -1,0 +1,2 @@
+portable/*.cmd text eol=crlf
+portable/README.txt text eol=crlf

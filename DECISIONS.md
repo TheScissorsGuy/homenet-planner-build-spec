@@ -1695,3 +1695,30 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
   what Home Assistant reads, generated from `homeassistant/` by `pnpm addon:sync` (one source of truth, no hand edits
   there). The image is public; it contains the built app, not this repository. `pnpm addon:local` covers anyone with
   the source but no published image: a local add-on that Home Assistant builds on the device.
+
+### Portable app
+
+- **A zip with Node.js inside, not an installer.** Unzip, double-click `HomeNet.cmd`: no admin rights, nothing
+  registered, removed by deleting the folder. It ships the official Node.js 22 binary (downloaded from nodejs.org and
+  checked against its SHA-256 list) and the same server, app and agent files as the Docker image, in the same layout.
+- **Built on Linux for Windows.** better-sqlite3 13 ships every platform's binary in its package, and argon2 has one
+  package per platform, so the build keeps only the target's and fetches the target's argon2 package. It deletes
+  better-sqlite3's `build/` folder, which holds a binary compiled for the build machine and would be loaded first. It
+  fails if any native binary but the target's two is left. Dependencies are deployed hoisted, because zips extracted on
+  Windows lose symlinks.
+- **Data in the user's app-data folder** (`%LOCALAPPDATA%\HomeNet`), so an update is "replace the folder" and can't
+  lose the plan. A `data` folder next to the launcher switches to keeping it there, for a USB stick.
+- **One copy at a time.** Starting it again finds the running copy (by its health check) and opens the browser. If
+  another program has port 8080, it takes the next free port up to 8099 and says so; a port set in `homenet.env` is
+  never changed silently.
+- **Listens on the network** (as in Docker) so phones, agents and kiosks work. Windows asks once through its firewall
+  prompt, and `HOST=127.0.0.1` in `homenet.env` keeps HomeNet to the PC. First-run setup happens in the browser the
+  launcher opens, so the person at the PC creates the owner.
+- **Unsigned.** SmartScreen warns the first time; the readme says how to get past it. Signing needs a code-signing
+  certificate, which is the owner's to buy; it belongs with the desktop app.
+- **Tested on real Windows in CI.** This repo's dev box is Linux, so the Portable workflow unzips the Windows build on a
+  Windows runner, starts it, and checks health, the data folder, the app page, first-run setup and the second-start
+  path. The Linux build is checked here with the full browser test suite.
+- **Next: a desktop app (Electron).** Its own window, a tray icon (open, stop, start with Windows) and an installer. It
+  will reuse `portable.ts`'s helpers (data folder, settings, port, single copy) so both behave the same, and is the
+  place for code signing and auto-update.

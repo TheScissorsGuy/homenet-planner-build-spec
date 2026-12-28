@@ -22,7 +22,8 @@
     "create-extension": "node sdk/bin/create-extension.mjs",
     "pack-extension": "node sdk/bin/pack-extension.mjs",
     "addon:local": "node homeassistant/scripts/local-addon.mjs",
-    "addon:sync": "node homeassistant/scripts/sync-addon-repo.mjs"
+    "addon:sync": "node homeassistant/scripts/sync-addon-repo.mjs",
+    "portable": "node portable/build.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

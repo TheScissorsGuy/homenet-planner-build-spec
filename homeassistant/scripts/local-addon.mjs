@@ -3,7 +3,7 @@
  * Builds a self-contained *local* Home Assistant add-on from this checkout, for when the published
  * image isn't available (a private fork, no registry, or trying unreleased changes). Home Assistant
  * then builds the whole image on the device, which needs internet access for packages and takes a
- * while (several minutes on a PC, much longer on a Raspberry Pi).
+ * several minutes.
  *
  *   pnpm addon:local [out-dir]          (default: dist/ha-addon/homenet_planner_local)
  *

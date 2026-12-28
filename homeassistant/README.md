@@ -12,8 +12,8 @@ Click the button above, or in Home Assistant go to Settings › Add-ons › Add-
 `https://github.com/TheScissorsGuy/homenet-addons`. Then open **HomeNet Planner**, click **Install**, **Start**, and
 turn on **Show in sidebar**.
 
-Works on 64-bit Home Assistant OS and Supervised installs (amd64 and aarch64, such as a Raspberry Pi 4 or 5 or a
-mini PC). The add-on's [documentation](homenet_planner/DOCS.md) covers its options, your data, and direct access for
+Works on Home Assistant OS and Supervised installs on 64-bit PCs (amd64), such as a mini PC, NUC or virtual
+machine. The add-on's [documentation](homenet_planner/DOCS.md) covers its options, your data, and direct access for
 phones and monitoring agents.
 
 ## Add-ons

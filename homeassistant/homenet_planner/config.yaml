@@ -5,7 +5,6 @@ description: Plan, document and fix your home network. Local-first; nothing leav
 url: https://github.com/TheScissorsGuy/homenet-addons
 arch:
   - amd64
-  - aarch64
 startup: application
 boot: auto
 # The sidebar panel: Home Assistant proxies it and signs its users in (server/src/core/ingress.ts).

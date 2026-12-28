@@ -1666,7 +1666,8 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
 ### Home Assistant add-on
 
 - **One image, two starts.** The add-on is the normal image with a different command (`node server/dist/addon.js`),
-  built from the published multi-arch image (`build.yaml`), so there's one thing to test. The entry reads
+  built from the published image (`build.yaml`), so there's one thing to test. It's amd64 only: the owner's Home
+  Assistant runs on a PC, and an emulated arm64 build would make each release take far longer. The entry reads
   `/data/options.json`, maps the options to the usual environment variables, chowns `/data` to the node user and drops
   root before starting the server: the Supervisor starts add-ons as root and owns the folder.
 - **Who's trusted.** The ingress path and `X-Remote-User-*` headers are believed only from the Supervisor's proxy

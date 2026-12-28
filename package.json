@@ -21,7 +21,8 @@
     "seed": "pnpm --filter @homenet/server seed",
     "create-extension": "node sdk/bin/create-extension.mjs",
     "pack-extension": "node sdk/bin/pack-extension.mjs",
-    "addon:local": "node homeassistant/scripts/local-addon.mjs"
+    "addon:local": "node homeassistant/scripts/local-addon.mjs",
+    "addon:sync": "node homeassistant/scripts/sync-addon-repo.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

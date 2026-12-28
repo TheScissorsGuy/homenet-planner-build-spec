@@ -317,7 +317,7 @@ copy is still kept, but the app needs a connection to start.
 
 HomeNet installs from Home Assistant's add-on store and opens in its sidebar:
 
-1. Settings › Add-ons › Add-on Store › ⋮ › **Repositories**, add this repository's URL.
+1. Settings › Add-ons › Add-on Store › ⋮ › **Repositories**, add `https://github.com/TheScissorsGuy/homenet-addons`.
 2. Install **HomeNet Planner**, start it, and turn on **Show in sidebar**.
 
 Home Assistant signs you in: each Home Assistant user who opens the panel gets a HomeNet user (`ha:<id>`) with the
@@ -330,12 +330,20 @@ Port 8080 stays open for the things that can't go through Home Assistant: monito
 share links and the phone app. There, people sign in with HomeNet accounts. Inside the sidebar, extensions' panels
 don't show and the API docs are best opened on the port.
 
-**Publishing it.** The store installs the image `ghcr.io/<owner>/homenet-planner:<version>`. The **Image** workflow
-(`.github/workflows/image.yml`) builds it for amd64 and arm64 and pushes it when you push a `v*` tag. For people to
-install it, the repository and that package must be public (GitHub › Packages › homenet-planner › Package settings ›
-Change visibility). Bump `version` in `homeassistant/homenet_planner/config.yaml` and `build.yaml` with each release
-tag. Without a published image, `pnpm addon:local` writes a local add-on to `dist/ha-addon/` that Home Assistant builds
-on the device: copy it into the `/addons` share and it appears under **Local add-ons**.
+**Publishing it.** This source repository stays private. The public add-on repository,
+[TheScissorsGuy/homenet-addons](https://github.com/TheScissorsGuy/homenet-addons), holds only what Home Assistant reads
+(`repository.yaml`, its README and the `homenet_planner/` add-on), all generated from `homeassistant/` here. The add-on
+installs the image `ghcr.io/thescissorsguy/homenet-planner:<version>`, which must be public too (GitHub › Packages ›
+homenet-planner › Package settings › Change visibility). For a release:
+
+1. Bump `version` in `homeassistant/homenet_planner/config.yaml` and the tags in `build.yaml`, and add a line to its
+   `CHANGELOG.md`.
+2. Commit and push a `v<version>` tag here. The **Image** workflow (`.github/workflows/image.yml`) builds the image for
+   amd64 and arm64 and pushes it. Wait for it to finish, so Home Assistant never offers a version it can't download.
+3. `pnpm addon:sync ../homenet-addons` (a checkout of the add-on repository), then commit and push there.
+
+Without a published image, `pnpm addon:local` writes a local add-on to `dist/ha-addon/` that Home Assistant builds on
+the device: copy it into the `/addons` share and it appears under **Local add-ons**.
 
 ## Develop
 

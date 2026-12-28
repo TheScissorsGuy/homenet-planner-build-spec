@@ -2,7 +2,7 @@ name: HomeNet Planner
 version: '0.1.0'
 slug: homenet_planner
 description: Plan, document and fix your home network. Local-first; nothing leaves your network.
-url: https://github.com/TheScissorsGuy/homenet-planner-build-spec
+url: https://github.com/TheScissorsGuy/homenet-addons
 arch:
   - amd64
   - aarch64

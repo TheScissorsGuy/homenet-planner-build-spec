@@ -1689,6 +1689,8 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
   Assistant's frontend owns that scope). Links that leave the browser (agents, kiosks, share links) use `public_url`, or
   this host on port 8080.
 - **Backups are cold.** Home Assistant stops the add-on while it copies `/data`, so SQLite is never copied mid-write.
-- **Publishing is the owner's step.** The store install needs the repository and the GHCR package to be public; this
-  repository is private, so that's left as a documented step (README) rather than done here. `pnpm addon:local` covers
-  a private fork: a local add-on that Home Assistant builds on the device.
+- **A separate public add-on repository.** The store install needs a public repository and a public image, and this
+  source repository stays private. So [homenet-addons](https://github.com/TheScissorsGuy/homenet-addons) holds only
+  what Home Assistant reads, generated from `homeassistant/` by `pnpm addon:sync` (one source of truth, no hand edits
+  there). The image is public; it contains the built app, not this repository. `pnpm addon:local` covers anyone with
+  the source but no published image: a local add-on that Home Assistant builds on the device.

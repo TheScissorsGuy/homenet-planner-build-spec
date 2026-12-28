@@ -1,0 +1,5 @@
+# Home Assistant add-on repository (published to the public homenet-addons repo by `pnpm addon:sync`):
+# add its URL under Settings › Add-ons › Add-on Store › ⋮ › Repositories.
+name: HomeNet Planner
+url: https://github.com/TheScissorsGuy/homenet-addons
+maintainer: TheScissorsGuy

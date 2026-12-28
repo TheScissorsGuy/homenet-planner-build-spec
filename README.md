@@ -338,8 +338,10 @@ homenet-planner › Package settings › Change visibility). For a release:
 
 1. Bump `version` in `homeassistant/homenet_planner/config.yaml` and the tags in `build.yaml`, and add a line to its
    `CHANGELOG.md`.
-2. Commit and push a `v<version>` tag here. The **Image** workflow (`.github/workflows/image.yml`) builds the image for
-   amd64 and pushes it. Wait for it to finish, so Home Assistant never offers a version it can't download.
+2. Commit, then push a `v<version>` tag here (or publish a GitHub release with that tag, or run Actions › Image › Run
+   workflow, which takes the version from `config.yaml`). The **Image** workflow (`.github/workflows/image.yml`)
+   builds the image for amd64 and pushes it. Wait for it to finish, so Home Assistant never offers a version it can't
+   download.
 3. `pnpm addon:sync ../homenet-addons` (a checkout of the add-on repository), then commit and push there.
 
 Without a published image, `pnpm addon:local` writes a local add-on to `dist/ha-addon/` that Home Assistant builds on

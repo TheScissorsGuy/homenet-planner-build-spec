@@ -6,7 +6,17 @@
  */
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { BatteryCharging, Check, Play, Power, SkipForward, Square, TriangleAlert, X } from 'lucide-react';
+import {
+  BatteryCharging,
+  Check,
+  Globe,
+  Play,
+  Power,
+  SkipForward,
+  Square,
+  TriangleAlert,
+  X,
+} from 'lucide-react';
 import { PLAYBOOK_TIERS, type PlaybookSettings, type PlaybookStage, type RunStep } from '@homenet/shared';
 import { api } from '@/lib/api';
 import { useApp, useSiteId } from '@/lib/app-state';
@@ -370,6 +380,28 @@ export default function PlaybookPage() {
                   <TriangleAlert className="mt-0.5 size-4 shrink-0" /> {w}
                 </div>
               ))}
+            </div>
+          ) : null}
+          {v.internet ? (
+            <div
+              data-testid="playbook-internet"
+              className={
+                v.internet.status === 'offline'
+                  ? 'flex items-start gap-2 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-sm'
+                  : 'flex items-start gap-2 rounded-md border border-border bg-panel-2 px-3 py-2 text-sm'
+              }
+            >
+              <Globe className="mt-0.5 size-4 shrink-0 text-muted" />
+              <div>
+                <span className="font-medium">Internet during a power cut: </span>
+                {v.internet.summary}
+                {v.internet.limitedBy ? (
+                  <span className="text-muted"> Limited by {v.internet.limitedBy}.</span>
+                ) : null}{' '}
+                <Link to="/network/backup-internet" className="underline">
+                  Backup internet
+                </Link>
+              </div>
             </div>
           ) : null}
           <Card>

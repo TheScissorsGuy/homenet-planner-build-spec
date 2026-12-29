@@ -1849,3 +1849,28 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
 - **AP capacity is one number** (600 Mbps by default): what a Wi-Fi 5/6 AP realistically delivers to all its clients
   together, up and down sharing the airtime. Radio standard, channel width and signal strength aren't modelled.
 - **Unknown port speeds count as 1 Gbps** and say so. Thresholds: 70% warns, 100% is over.
+
+## Backup internet planner
+
+- **Connections are their own table (`wan_links`)**, not more fields on the ISP contact: a backup often has no
+  contact (a prepaid 5G plan, a phone hotspot), and one contact can sell two lines. Each points at the device it comes
+  in on (modem, ONT, router), which is how its UPS is found. With no rows yet, the main connection is read from the
+  first ISP contact and the modem/ONT so the page is useful at once; editing it saves it.
+- **Three scenarios, four outcomes.** ISP down, power out, both; each is online, slower (the backup covers less than
+  the busy-evening demand from the bandwidth planner), needs someone to switch (manual failover), or offline. "Slower"
+  is a share of demand, not a judgement of the speed.
+- **Battery runtime is the weakest link.** In a power cut the internet lasts as long as the shortest idle runtime of the
+  UPSes behind the connection's device, the router, the active switches and the APs. One of them on no UPS means
+  offline at once; an unknown runtime (a UPS without capacity data) leaves the time unknown rather than guessed.
+  If the main modem has no UPS but the backup's device does, the power scenario falls back to the backup.
+- **DNS counts as the internet.** If a device that answers DNS (from Core Services) has no UPS, the power scenario is
+  offline even with the line up: to the household, names that don't resolve look like no internet. The demo's Pi-hole
+  is on a surge-only outlet, so the demo shows this.
+- **Data allowance from the month's use.** Days on a capped backup = cap ÷ (monthly use ÷ 30). The use is the main
+  connection's "data used" field (the ISP's app shows it); when it's empty, a typical US household's 600 GB a month.
+  Busy-time Mbps would overstate a day's use many times over, so it isn't used for this.
+- **Area outages are notes, not maths.** Fiber and cable usually survive a local power cut if the ONT/modem has power;
+  cell towers usually have batteries. These are shown as notes per connection type; nothing is fetched to check.
+- **Demo:** FiberNet on the ISP modem (on the UPS, 450 GB a month) and a planned 5G router as a manual backup with a
+  100 GB allowance and no UPS, which brings up three recommendations: automatic failover, the UPS for the 5G router
+  and the UPS for the Pi-hole.

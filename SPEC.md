@@ -217,6 +217,13 @@ Each project is a full page:
 - **Demand from the plan:** a busy-evening profile per device type (peak down/up and share of the evening busy, editable), camera streams to their recorder from the camera planner, and the household's Wi-Fi devices that aren't in the inventory (counts of phones, laptops, tablets, TVs)
 - *(Added after Phase 17. See DECISIONS.md.)*
 
+### 7.8 Backup internet
+- **Internet connections** per site: main and backup (fiber, cable, DSL, fixed wireless, satellite, 5G, 4G), with speeds, data allowance, monthly use, cost, the modem/ONT/router each comes in on, the ISP contact, and whether the router switches over by itself or someone has to
+- **Three outages:** the ISP goes down, the power goes out, both. For each: online, slower, needs someone to switch, or offline; how much of a busy evening the connection covers, how long it lasts on battery (the weakest UPS on the modem → router → switches → APs path), how long a backup's allowance lasts, and what stops working (cloud-only devices, important devices without a UPS)
+- **DNS counts:** a DNS server without a UPS makes a power cut look like no internet. Recommendations follow from the findings, and the power-cut outlook shows on the Power-Loss Playbook
+- With no connection on record, the main one is read from the ISP contact and the modem/ONT
+- *(Added after Phase 17. See DECISIONS.md.)*
+
 ---
 
 ## 8. 📦 Inventory: what you own

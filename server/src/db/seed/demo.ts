@@ -25,6 +25,7 @@ import { seedDemoVpn } from './vpn.js';
 import { seedDemoWifi } from './wifi.js';
 import { seedDemoSecurity } from './security.js';
 import { seedDemoDocs } from './docs.js';
+import { seedDemoBackupNet } from './backupnet.js';
 import { seedDemoHistory } from './history.js';
 import { seedDemoAgents } from './agents.js';
 import { seedDemoOps } from './ops.js';
@@ -889,6 +890,7 @@ export function seedDemo(db: Db): void {
     seedDemoSecurity(m, { siteId });
     seedDemoVpn(m, { siteId, vlans: V, fwId: fw.device.id });
     seedDemoDocs(m, { siteId });
+    seedDemoBackupNet(m, { siteId, closetId: R.closet });
 
     const builds = seedDemoBuilds(m, { siteId, rackId: rack.id, coreId: core.device.id, vlans: V });
     if (builds) seedDemoProjects(m, { siteId, garageBuildId: builds.garageId, g: builds.g, rooms: R });

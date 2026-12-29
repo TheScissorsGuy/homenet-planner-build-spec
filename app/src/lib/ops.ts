@@ -168,6 +168,13 @@ export interface PlaybookView {
   ups: UpsReadingView[];
   wolAgents: string[];
   runs: PlaybookRun[];
+  /** The internet during a power cut, from the backup internet planner. */
+  internet: {
+    status: 'online' | 'slow' | 'manual' | 'offline';
+    summary: string;
+    lastsMin: number | null;
+    limitedBy: string | null;
+  } | null;
 }
 
 // ------------------------------------------------------------------------------------ hooks

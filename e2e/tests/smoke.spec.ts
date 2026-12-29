@@ -2035,6 +2035,50 @@ test('bandwidth: internet, cables, access points, and a slow TV port after a pro
   expect(consoleErrors, 'console errors').toEqual([]);
 });
 
+test('backup internet: scenarios, switching the 5G backup to automatic, and the playbook card', async ({
+  page,
+  baseURL,
+}) => {
+  const foreign = trackForeignRequests(page, new URL(baseURL!).origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  await page.goto('/network/backup-internet');
+  await expect(page.locator('[data-wan="FiberNet"]')).toContainText('ISP modem');
+  await expect(page.locator('[data-wan="5G backup"]')).toContainText('switched by hand');
+  const isp = page.locator('[data-scenario="isp"]');
+  await expect(isp).toContainText('Needs someone to switch');
+  await expect(page.locator('[data-scenario="power"]')).toContainText('DNS on pihole (no UPS)');
+  await expect(page.getByTestId('backup-recommendations')).toContainText('fail over to 5G backup by itself');
+
+  // The router fails over by itself: an ISP outage no longer needs anyone home.
+  await page.getByRole('button', { name: 'Edit 5G backup' }).click();
+  await page.locator('#wl-failover').selectOption('automatic');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(isp).toContainText('Online');
+  await expect(page.locator('[data-wan="5G backup"]')).toContainText('switches over by itself');
+  await expect(page.getByTestId('backup-recommendations')).not.toContainText('by itself, so nobody');
+
+  // Back as it was.
+  await page.getByRole('button', { name: 'Edit 5G backup' }).click();
+  await page.locator('#wl-failover').selectOption('manual');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(isp).toContainText('Needs someone to switch');
+
+  await page.goto('/operations/power-playbook');
+  await expect(page.getByTestId('playbook-internet')).toContainText('Internet during a power cut');
+  await expect(page.getByTestId('playbook-internet')).toContainText('pihole');
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});
+
 test('offline: installable, and device, rack and patch-panel pages readable with no connection', async ({
   page,
   context,

@@ -87,3 +87,32 @@ export const contacts = sqliteTable('contacts', {
   notes: text(),
   ...timestamps,
 });
+
+/**
+ * Internet connections (backup internet planner): the main one and any backups, what each comes in
+ * on, its speed, data allowance and cost, and whether the router fails over to it by itself.
+ */
+export const wanLinks = sqliteTable(
+  'wan_links',
+  {
+    id: pk(),
+    siteId: text()
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    role: text().notNull().default('primary'),
+    kind: text().notNull().default('other'),
+    contactId: text().references(() => contacts.id, { onDelete: 'set null' }),
+    deviceId: text().references(() => devices.id, { onDelete: 'set null' }),
+    downMbps: real(),
+    upMbps: real(),
+    dataCapGb: real(),
+    /** Data used in a month (from the ISP's app), for how long a backup's allowance lasts. */
+    usageGb: real(),
+    monthlyCostCents: integer(),
+    failover: text().notNull().default('automatic'),
+    notes: text(),
+    ...timestamps,
+  },
+  (t) => [index('wan_links_site_idx').on(t.siteId)],
+);

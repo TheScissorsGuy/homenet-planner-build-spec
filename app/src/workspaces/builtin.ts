@@ -59,6 +59,7 @@ import {
   FileText,
   Wand2,
   Cctv,
+  CloudLightning,
 } from 'lucide-react';
 import { registries, type PageDef } from '@/lib/registry';
 
@@ -80,6 +81,7 @@ const HardeningPage = lazy(() => import('./security/HardeningPage'));
 const CertificatesPage = lazy(() => import('./security/CertificatesPage'));
 const CamerasPage = lazy(() => import('./security/CamerasPage'));
 const BandwidthPage = lazy(() => import('./network/BandwidthPage'));
+const BackupInternetPage = lazy(() => import('./network/BackupInternetPage'));
 const CompliancePage = lazy(() => import('./security/CompliancePage'));
 const DevicesPage = lazy(() => import('./inventory/DevicesPage'));
 const ServicesPage = lazy(() => import('./inventory/ServicesPage'));
@@ -383,6 +385,18 @@ export function registerBuiltins(): void {
       keywords: ['speed', 'throughput', 'bottleneck', 'mbps', 'gigabit', 'uplink', 'congestion', 'isp'],
     },
     47,
+  );
+  page(
+    'network',
+    'backup-internet',
+    'Backup Internet',
+    {
+      component: BackupInternetPage,
+      icon: CloudLightning,
+      description: 'Second connection or 5G failover; what stays up in an ISP outage or a power cut.',
+      keywords: ['failover', '5g', 'lte', 'wan', 'outage', 'ups', 'storm', 'hotspot', 'starlink'],
+    },
+    48,
   );
   page(
     'network',

@@ -70,6 +70,7 @@ import { getSetting, putSetting } from '../modules/misc.js';
 import { recordSightings } from '../modules/security.js';
 import { createDevice } from '../modules/devices/service.js';
 import { addIp, planIndex } from '../modules/io.js';
+import { backupNetPlan } from '../modules/backupnet.js';
 import { sha256Hex } from './keys.js';
 import { agentConfigOf, type AgentRow, type AgentService, type JobRow } from './service.js';
 import type { IntegrationService } from './integrations.js';
@@ -853,7 +854,12 @@ export class OpsService {
       .orderBy(desc(s.playbookRuns.startedAt))
       .limit(20)
       .all();
-    return { plan, settings, ups, wolAgents: input.wolAgents, runs };
+    // What the household sees in a power cut: is the internet still up, and for how long.
+    const power = backupNetPlan(this.db, siteId).scenarios.find((x) => x.key === 'power');
+    const internet = power
+      ? { status: power.status, summary: power.summary, lastsMin: power.lastsMin, limitedBy: power.limitedBy }
+      : null;
+    return { plan, settings, ups, wolAgents: input.wolAgents, runs, internet };
   }
 
   /** Live UPS readings (agents and NUT integrations), for the kiosk board. */

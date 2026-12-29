@@ -106,6 +106,12 @@ export const ENTITIES = {
     label: (r) => `IoT ${str(r.protocol)}`,
     siteOf: (r, tx) => deviceSite(tx, r.deviceId),
   },
+  wan_link: {
+    table: s.wanLinks,
+    label: (r) => str(r.name),
+    search: (r) => ({ title: str(r.name), body: join('internet connection', r.role, r.kind, r.notes) }),
+    url: (r) => `/network/backup-internet?link=${str(r.id)}`,
+  },
   camera_view: {
     table: s.cameraViews,
     idKey: 'deviceId',

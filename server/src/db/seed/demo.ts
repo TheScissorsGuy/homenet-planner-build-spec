@@ -18,6 +18,7 @@ import { desc, eq } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { mutate, type Mutator } from '../../core/mutate.js';
 import { putSetting } from '../../modules/misc.js';
+import { BANDWIDTH_SETTINGS_KEY, DEFAULT_BANDWIDTH_SETTINGS } from '../../modules/bandwidth.js';
 import { seedDemoPlan } from './plan.js';
 import { seedDemoPower } from './power.js';
 import { seedDemoVpn } from './vpn.js';
@@ -898,6 +899,11 @@ export function seedDemo(db: Db): void {
   seedDemoOps(db);
   seedDemoIntegrations(db);
   seedDemoConnect(db);
+  // The household's phones, laptops and tablets aren't in the inventory; the bandwidth planner counts them.
+  putSetting(db, db.select({ id: s.sites.id }).from(s.sites).get()!.id, BANDWIDTH_SETTINGS_KEY, {
+    ...DEFAULT_BANDWIDTH_SETTINGS,
+    extras: { phone: 4, laptop: 3, tablet: 1 },
+  });
   // The owner's notes for the handover pack (places, never passwords).
   putSetting(db, db.select({ id: s.sites.id }).from(s.sites).get()!.id, 'handover', {
     intro:

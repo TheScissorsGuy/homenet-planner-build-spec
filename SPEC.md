@@ -212,6 +212,11 @@ Each project is a full page:
 - **Configs:** wg-quick files for the server and each peer, with placeholders where private keys go (§1: keys are never stored; a credential reference says where each is kept)
 - *(Added after Phase 17. See DECISIONS.md.)*
 
+### 7.7 Bandwidth
+- **Busy-time load** on the internet connection (against the ISP plan's down/up speeds), on every cable between active ports (against the slower port's speed) and on each access point's shared airtime, with the bottlenecks called out (70% warns, 100% is over)
+- **Demand from the plan:** a busy-evening profile per device type (peak down/up and share of the evening busy, editable), camera streams to their recorder from the camera planner, and the household's Wi-Fi devices that aren't in the inventory (counts of phones, laptops, tablets, TVs)
+- *(Added after Phase 17. See DECISIONS.md.)*
+
 ---
 
 ## 8. 📦 Inventory: what you own

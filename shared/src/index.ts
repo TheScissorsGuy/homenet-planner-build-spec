@@ -53,3 +53,4 @@ export * from './wifi-survey.js';
 export * from './netsheet.js';
 export * from './firstplan.js';
 export * from './cameras.js';
+export * from './bandwidth.js';

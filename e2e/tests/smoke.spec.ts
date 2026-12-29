@@ -1998,6 +1998,43 @@ test('cameras: storage per recorder, coverage, edit a view, floor plan layer', a
   expect(consoleErrors, 'console errors').toEqual([]);
 });
 
+test('bandwidth: internet, cables, access points, and a slow TV port after a profile change', async ({
+  page,
+  baseURL,
+}) => {
+  const foreign = trackForeignRequests(page, new URL(baseURL!).origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  await page.goto('/network/bandwidth');
+  await expect(page.getByTestId('bandwidth-wan')).toContainText('FiberNet');
+  const links = page.getByTestId('bandwidth-links');
+  await expect(links.locator('tr[data-link="sw-core"]')).toContainText('fw-01');
+  await expect(links.locator('tr[data-link="cam-driveway"]')).toContainText('↑ 8 Mbps');
+  await expect(page.getByTestId('bandwidth-aps')).toContainText('ap-living');
+  await expect(page.getByLabel('Phones not in the inventory')).toHaveValue('4');
+
+  // A TV that pulls 90 Mbps fills its 100 Mbps port.
+  await page.getByLabel('TV / Media peak down').fill('90');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(links.locator('tr[data-link="living-tv"]')).toContainText('90%');
+  await expect(page.getByTestId('bandwidth-warnings')).toContainText('living-tv at 90% of 100 Mbps');
+
+  // Back to the defaults.
+  await page.getByRole('button', { name: 'Defaults' }).click();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(links.locator('tr[data-link="living-tv"]')).toContainText('25%');
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});
+
 test('offline: installable, and device, rack and patch-panel pages readable with no connection', async ({
   page,
   context,

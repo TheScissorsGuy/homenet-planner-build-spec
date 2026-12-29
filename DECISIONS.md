@@ -1829,3 +1829,23 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
   camera's cable through patch panels and wall plates to the first active port and reads that port's PoE flag.
 - **Floor Planner layer** is a toggle (`?cameras=1`) next to the Wi-Fi heatmap, read-only; the numbers are on
   Security › Cameras. Saving needs Editor.
+
+## Bandwidth planner
+
+- **A tree from the router.** Cable traces between active ports (through patch panels and wall plates) are walked
+  breadth first from the router that faces the modem/ONT; a second path between the same switches is treated as a
+  spare (as spanning tree would). The modem/ONT cable is the internet connection, measured against the ISP contact's
+  plan speeds, not a LAN link.
+- **Wi-Fi without data.** Nothing records which AP a device joins, so a device with no cable whose type can be wireless
+  is put on the nearest AP on its floor (else the first AP). Zigbee, Z-Wave and Thread devices go through their hub and
+  aren't counted. Phones and laptops are rarely in a home inventory, so the page takes counts of them per type, shared
+  evenly round the APs; the demo has 4 phones, 3 laptops and a tablet.
+- **Busy-time load = Σ peak × share busy, but at least the biggest single device**, capped at everything at full peak.
+  The expected value alone would average one 4K stream down to 15 Mbps; the floor keeps it at 25 where the TV's port
+  is concerned. Camera streams to the recorder are always on and go only as far as the paths from camera and recorder
+  meet.
+- **Profiles are busy-evening guesses** (4K stream 25 Mbps, desktop 100 Mbps because downloads take what they get,
+  video calls a few Mbps each way), editable per site and stored in settings; "Defaults" puts them back.
+- **AP capacity is one number** (600 Mbps by default): what a Wi-Fi 5/6 AP realistically delivers to all its clients
+  together, up and down sharing the airtime. Radio standard, channel width and signal strength aren't modelled.
+- **Unknown port speeds count as 1 Gbps** and say so. Thresholds: 70% warns, 100% is over.

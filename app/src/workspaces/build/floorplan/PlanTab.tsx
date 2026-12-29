@@ -4,7 +4,7 @@
  * tabs refresh over the live socket), so the canvas always shows what the server computed.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Image as ImageIcon, MousePointer2, Printer, Settings2, Wifi } from 'lucide-react';
+import { Download, Image as ImageIcon, MousePointer2, Printer, Settings2, Wifi, Cctv } from 'lucide-react';
 import {
   dist,
   displayToMm,
@@ -41,6 +41,7 @@ import { PAPER_SIZES, download, printSvg, svgToPng, type PaperSize } from '../..
 import { PlanCanvas, type CableDraft, type CanvasAction } from './PlanCanvas';
 import { Inspector } from './Inspector';
 import { HeatmapPanel, MoveArrows, ReadingMarkers, useHeatmap } from './WifiHeatmap';
+import { CameraOverlay, useCameraLayer } from './CameraLayer';
 import { Palette as PlacePalette } from './Palette';
 import { PlanDialogs, type PlanDialog } from './Dialogs';
 import { CablingSettingsDialog } from './CablingSettings';
@@ -107,6 +108,9 @@ export function PlanTab({ plan, siteId }: { plan: FloorPlan; siteId: string }) {
     : null;
   const wifi = useWifi(band ? siteId : undefined);
   const heat = useHeatmap(wifi.data, floorId, band);
+  // ---- camera views and blind spots (?cameras=1)
+  const showCams = url.cameras === '1' || url.cameras === 1;
+  const camPlan = useCameraLayer(siteId, showCams).data;
   const effectiveTool: ToolId = editable ? tool : 'select';
 
   // ---- writes
@@ -456,6 +460,17 @@ export function PlanTab({ plan, siteId }: { plan: FloorPlan; siteId: string }) {
           >
             <Wifi className="size-3" /> Wi-Fi heatmap
           </button>
+          <button
+            type="button"
+            aria-pressed={showCams}
+            className={cn(
+              'flex items-center gap-1 rounded border px-2 py-0.5',
+              showCams ? 'border-accent/50 bg-accent/10 text-fg' : 'border-border text-muted',
+            )}
+            onClick={() => setUrl({ cameras: showCams ? undefined : 1 })}
+          >
+            <Cctv className="size-3" /> Camera views
+          </button>
         </div>
       </div>
 
@@ -494,11 +509,14 @@ export function PlanTab({ plan, siteId }: { plan: FloorPlan; siteId: string }) {
             svgRef={svgRef}
             heat={heat?.image}
             overlay={
-              heat?.moves.length || heat?.readings.length
+              heat?.moves.length || heat?.readings.length || (showCams && camPlan && floorId)
                 ? (k) => (
                     <>
-                      <MoveArrows moves={heat.moves} k={k} p={palette} />
-                      <ReadingMarkers readings={heat.readings} k={k} p={palette} />
+                      {showCams && camPlan && floorId ? (
+                        <CameraOverlay plan={camPlan} floorId={floorId} k={k} p={palette} />
+                      ) : null}
+                      {heat ? <MoveArrows moves={heat.moves} k={k} p={palette} /> : null}
+                      {heat ? <ReadingMarkers readings={heat.readings} k={k} p={palette} /> : null}
                     </>
                   )
                 : undefined

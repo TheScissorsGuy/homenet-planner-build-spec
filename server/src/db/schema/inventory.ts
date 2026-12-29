@@ -218,6 +218,34 @@ export const iotDetails = sqliteTable('iot_details', {
   ...timestamps,
 });
 
+/**
+ * How a camera is aimed and recorded (camera planner): where it looks on the floor plan, what it
+ * streams and how long the recordings are kept. One row per camera device.
+ */
+export const cameraViews = sqliteTable('camera_views', {
+  deviceId: text()
+    .primaryKey()
+    .references(() => devices.id, { onDelete: 'cascade' }),
+  /** Compass heading on the plan: 0 = up, 90 = right. */
+  headingDeg: real().notNull().default(0),
+  /** Horizontal field of view. */
+  fovDeg: real().notNull().default(100),
+  /** How far it usefully sees (faces recognisable), in mm. */
+  rangeMm: integer().notNull().default(12000),
+  resolutionMp: real().notNull().default(4),
+  codec: text().notNull().default('h265'),
+  fps: integer().notNull().default(15),
+  /** Main-stream bitrate; null = estimated from resolution, codec and frame rate. */
+  bitrateKbps: integer(),
+  recordMode: text().notNull().default('continuous'),
+  /** Share of the day spent recording when recording on motion only. */
+  motionPct: integer().notNull().default(20),
+  retentionDays: integer().notNull().default(30),
+  /** The NVR, NAS or server that records it. */
+  recorderDeviceId: text().references(() => devices.id, { onDelete: 'set null' }),
+  ...timestamps,
+});
+
 export const spares = sqliteTable('spares', {
   id: pk(),
   siteId: text()

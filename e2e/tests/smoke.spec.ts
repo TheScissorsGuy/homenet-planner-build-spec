@@ -1957,6 +1957,47 @@ test('guided first plan: answers, live plan, budget, create VLANs and a build', 
   expect(consoleErrors, 'console errors').toEqual([]);
 });
 
+test('cameras: storage per recorder, coverage, edit a view, floor plan layer', async ({ page, baseURL }) => {
+  const foreign = trackForeignRequests(page, new URL(baseURL!).origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  await page.goto('/security/cameras');
+  const recorders = page.getByTestId('recorders');
+  await expect(recorders).toContainText('nas-01');
+  await expect(recorders).toContainText('2 cameras');
+  await expect(page.getByTestId('camera-coverage')).toContainText('Garage');
+  const porch = page.locator('tr[data-camera="cam-porch"]');
+  await expect(porch).toContainText('Motion');
+  await expect(porch).toContainText('VLAN 50');
+
+  // Keep the porch recordings for 7 days, all the time: 8 Mbps × 7 days ≈ 605 GB.
+  await porch.getByRole('button', { name: 'Edit cam-porch' }).click();
+  await page.locator('#cv-mode').selectOption('continuous');
+  await page.locator('#cv-days').fill('7');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(porch).toContainText('All the time · 7 days');
+  await expect(porch).toContainText('605 GB');
+
+  // The views and blind spots on the floor plan.
+  await page.getByRole('link', { name: 'Show on the floor plan' }).click();
+  await expect(page).toHaveURL(/cameras=1/);
+  const layer = page.getByTestId('camera-layer');
+  await expect(layer.locator('polygon[data-camera="cam-driveway"]')).toHaveCount(1);
+  await expect(layer.locator('polygon[data-camera="cam-porch"]')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Camera views' }).click();
+  await expect(page.getByTestId('camera-layer')).toHaveCount(0);
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});
+
 test('offline: installable, and device, rack and patch-panel pages readable with no connection', async ({
   page,
   context,

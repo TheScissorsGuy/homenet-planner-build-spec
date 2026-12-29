@@ -58,6 +58,7 @@ import {
   CloudOff,
   FileText,
   Wand2,
+  Cctv,
 } from 'lucide-react';
 import { registries, type PageDef } from '@/lib/registry';
 
@@ -77,6 +78,7 @@ const ExposurePage = lazy(() => import('./security/ExposurePage'));
 const AccessPathsPage = lazy(() => import('./security/AccessPathsPage'));
 const HardeningPage = lazy(() => import('./security/HardeningPage'));
 const CertificatesPage = lazy(() => import('./security/CertificatesPage'));
+const CamerasPage = lazy(() => import('./security/CamerasPage'));
 const CompliancePage = lazy(() => import('./security/CompliancePage'));
 const DevicesPage = lazy(() => import('./inventory/DevicesPage'));
 const ServicesPage = lazy(() => import('./inventory/ServicesPage'));
@@ -523,6 +525,18 @@ export function registerBuiltins(): void {
       keywords: ['tls', 'ssl', 'expiry', 'firmware', 'update', 'version'],
     },
     40,
+  );
+  page(
+    'security',
+    'cameras',
+    'Cameras',
+    {
+      component: CamerasPage,
+      icon: Cctv,
+      description: 'Camera views, blind spots, recorder storage, VLAN and PoE checks.',
+      keywords: ['nvr', 'cctv', 'storage', 'retention', 'blind spot', 'field of view', 'frigate'],
+    },
+    45,
   );
   page(
     'security',

@@ -252,6 +252,7 @@ Each project is a full page:
 - **MAC allowlist mode:** any MAC seen by agents or integrations that isn't in the inventory raises an alert
 - **Certificates:** an internal TLS certificate tracker (manual entry, or agent/integration discovery), with expiry warnings
 - **Firmware/versions:** current vs latest for each device. Latest versions can be entered by hand; optional opt-in checks are off by default.
+- **Cameras:** each camera's aim (heading, field of view, range) on the floor plan, drawn as a view cone stopped by walls and seen through doors and windows, with blind spots per room on a Floor Planner layer; storage and bandwidth per recorder (NVR, NAS or server) from resolution, codec, frame rate, continuous or motion recording, and days kept; and checks that each camera is on the Cameras VLAN, can't reach the internet, is cabled to a PoE port and has a recorder
 - **Compliance:** a CIS-style home baseline checklist. Controls map to evidence in the app (policy matrix, backups, hardening checks), and it can export a report. Lets you add your own frameworks/controls.
 
 *(Phase 9 ships all of §9. MACs come from a pasted DHCP lease or ARP table until agents (Phase 14) and integrations (Phase 16) post them; certificates are entered by hand or from a pasted public PEM. Firmware "latest" is entered by hand and there are no online checks. Backup evidence arrives with Config Backups (Phase 15). Alerts from lint reminders and unknown MACs show in the top bar. See DECISIONS.md.)*

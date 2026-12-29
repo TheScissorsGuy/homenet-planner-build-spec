@@ -1806,3 +1806,26 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
 - **Creating is additive.** VLANs that exist (by VID) and policy cells that are set are left alone; the build is new
   each time. Previewing needs no rights; creating needs Editor. The answers are kept per site so the page reopens
   where it was left.
+
+## Camera & NVR planner
+
+- **One row per camera.** `camera_views` is keyed by the camera's device id (like `iot_details`) and goes when the
+  camera does. A camera without a row still shows, with a default view facing up the plan and its catalog resolution,
+  flagged "aim not set".
+- **Heading is a compass on the plan.** 0° is up the drawing, 90° to the right, so it matches what you see rather than
+  real north.
+- **Sight lines are 2-D.** One ray per degree across the field of view, each stopped by the first wall; doors, windows
+  and openings are gaps in the wall, so a camera sees through them. Hits within 150 mm are ignored so a camera mounted on
+  a wall isn't blocked by it. Mounting height, tilt, light and glare aren't modelled, and the page says so.
+- **Range means "faces still clear"**, default 12 m, not the furthest the camera picks up anything.
+- **Coverage on a 500 mm grid** inside each drawn room. Blind spots are the unseen cells in rooms a camera partly sees,
+  and in outdoor areas (where people come and go); a room no camera points at isn't covered in crosses.
+- **Bitrate estimate.** About 1 Mbps per megapixel at 15 fps in H.265, 1.7× that in H.264, and frame rate counting
+  as (fps/15)^0.8. A typed bitrate wins. Motion recording uses the share of the day it records, default 20%.
+  Storage is in drive-sized GB (10⁹ bytes) and drives are counted at 8 TB, with "more for a mirror".
+- **Recorders** are NVRs, NASes, servers, hypervisors, mini PCs and SBCs (a Pi can run Frigate) on the same site. Channel
+  and bay limits come from the catalog specs when the device is linked to a catalog item.
+- **VLAN and PoE from the plan.** The VLAN is the one of the camera's first address's subnet; the feed follows the
+  camera's cable through patch panels and wall plates to the first active port and reads that port's PoE flag.
+- **Floor Planner layer** is a toggle (`?cameras=1`) next to the Wi-Fi heatmap, read-only; the numbers are on
+  Security › Cameras. Saving needs Editor.

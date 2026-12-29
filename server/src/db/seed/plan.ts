@@ -114,6 +114,29 @@ export function seedDemoPlan(
   at('thermostat', 5650, 4500);
   at('wp-bedroom2', 10850, 6500);
   at('bedroom-lamp', 10500, 600);
+  // ---- camera views: both record to the NAS; the porch one only on motion.
+  const nasId = deviceId('nas-01');
+  const view = (name: string, v: Record<string, unknown>) => {
+    const id = deviceId(name);
+    if (id)
+      m.create('camera_view', {
+        deviceId: id,
+        fovDeg: 100,
+        rangeMm: 12_000,
+        resolutionMp: 8,
+        codec: 'h265',
+        fps: 15,
+        bitrateKbps: null,
+        recordMode: 'continuous',
+        motionPct: 20,
+        retentionDays: 30,
+        recorderDeviceId: nasId ?? null,
+        ...v,
+      });
+  };
+  view('cam-driveway', { headingDeg: 20 });
+  view('cam-porch', { headingDeg: 255, recordMode: 'motion', motionPct: 30, rangeMm: 9000 });
+
   for (const [label, x, y] of [
     ['Closet wall', 5600, 300],
     ['Living room TV wall', 7150, 7900],

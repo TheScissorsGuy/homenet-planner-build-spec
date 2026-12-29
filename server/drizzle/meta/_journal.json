@@ -169,6 +169,13 @@
       "when": 1797881343628,
       "tag": "0023_wifi_survey",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1798563912234,
+      "tag": "0024_camera_views",
+      "breakpoints": true
     }
   ]
 }

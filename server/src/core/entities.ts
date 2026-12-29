@@ -106,6 +106,13 @@ export const ENTITIES = {
     label: (r) => `IoT ${str(r.protocol)}`,
     siteOf: (r, tx) => deviceSite(tx, r.deviceId),
   },
+  camera_view: {
+    table: s.cameraViews,
+    idKey: 'deviceId',
+    label: () => 'Camera view',
+    siteOf: (r, tx) => deviceSite(tx, r.deviceId),
+    url: (r) => `/security/cameras?camera=${str(r.deviceId)}`,
+  },
   vlan: {
     table: s.vlans,
     label: (r) => `${str(r.vid)} ${str(r.name)}`,

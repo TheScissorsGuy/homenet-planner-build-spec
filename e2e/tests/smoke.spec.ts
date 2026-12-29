@@ -1917,6 +1917,46 @@ test('network sheet: VLAN cards, panels, options, PNG and PDF', async ({ page, b
   expect(consoleErrors, 'console errors').toEqual([]);
 });
 
+test('guided first plan: answers, live plan, budget, create VLANs and a build', async ({ page, baseURL }) => {
+  const foreign = trackForeignRequests(page, new URL(baseURL!).origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  await page.goto('/build/first-plan');
+  const plan = page.getByTestId('first-plan');
+  await expect(plan).toContainText('Networks (VLANs)');
+  await expect(plan).not.toContainText('Cameras');
+  await page.getByLabel('Cameras').fill('3');
+  await expect(plan).toContainText('PoE camera, 8 MP');
+  await expect(plan).toContainText('8-channel recorder (NVR)');
+  await expect(plan.getByRole('row', { name: /50 Cameras/ })).toContainText('exists');
+
+  await page.getByLabel('Floors').fill('2');
+  await expect(plan).toContainText('Upstairs: 2 APs');
+  await page.getByLabel('Budget (USD)').fill('500');
+  await expect(page.getByTestId('first-plan-budget')).toContainText('over your budget');
+  await expect(page.getByTestId('first-plan-budget')).toContainText('Leave out');
+
+  await page.getByRole('button', { name: 'Create this plan' }).click();
+  await expect(page.getByRole('status')).toContainText('Added 0 VLANs');
+  await page.getByRole('link', { name: 'Open the build' }).click();
+  await expect(page).toHaveURL(/\/build\/part-picker\?build=/);
+  await expect(page.getByText('PoE bullet camera, 8 MP').first()).toBeVisible();
+
+  // The answers are kept for next time.
+  await page.goto('/build/first-plan');
+  await expect(page.getByLabel('Cameras')).toHaveValue('3');
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});
+
 test('offline: installable, and device, rack and patch-panel pages readable with no connection', async ({
   page,
   context,

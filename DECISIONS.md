@@ -1780,3 +1780,29 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
   account number; VPN tunnel and peer count but not keys. A test checks the response carries none of those fields.
 - **Always drawn light.** It's meant for paper, so the page shows the printable version rather than following the app
   theme.
+
+## Guided First Plan
+
+- **Built from what's already there.** VLANs come from the §7.3 starter template, the switch, PoE, AP and UPS numbers
+  from the Part Picker's sizing assistant, parts and typical prices from the built-in generic catalog, and the
+  firewall rules from the starter policy. The plan is a starting point to edit, not a separate model.
+- **Every choice says why.** Each VLAN and part line carries its reason, and the reasoning list shows the arithmetic, so
+  someone new to networking learns what each piece is for.
+- **VLANs by need.** Management and Trusted always; Servers with self-hosting; IoT with any smart devices; IoT-NoInternet
+  when some must stay offline or there are lots; Cameras with cameras or a doorbell; Guest when asked. Each gets
+  `10.0.<vid>.0/24`, gateway `.1` and a DHCP pool `.100–.250`, the same scheme as the demo.
+- **Switching for homes.** One 8-port PoE switch while the PoE fits, plus an unmanaged 8-port desk switch when the
+  wired devices need more ports (up to 16 in all); past that a 24-port PoE switch. A 24-port switch for seven devices
+  would add about $300 for room most homes never use. Cameras record to an NVR unless there's a NAS to record to.
+- **Cabling estimate.** One run per AP and camera and for three in four wired devices (the rest sit by the switch),
+  ~15 m each plus 4 m per extra floor, plus 10% waste. A patch panel past six runs.
+- **AP spots.** With rooms drawn on a floor, the APs are spread along its longer side and named after the room each
+  lands in (a spot between rooms moves to the nearest one). It's a first guess; the heatmap is where to check it.
+  Without a floor plan, the page gives the per-floor count and mounting advice.
+- **Budget cuts.** Over budget, optional lines (own modem, UPS, NAS, cabinet, tools) are suggested for leaving out,
+  biggest first, until it fits; then "balanced" instead of "performance"; then splitting it into projects.
+- **Prices are estimates.** They're the catalog's typical prices, not live quotes (no outbound calls), and the page
+  says so. US dollars, matching the owner's market.
+- **Creating is additive.** VLANs that exist (by VID) and policy cells that are set are left alone; the build is new
+  each time. Previewing needs no rights; creating needs Editor. The answers are kept per site so the page reopens
+  where it was left.

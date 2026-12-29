@@ -57,6 +57,7 @@ import {
   HandHeart,
   CloudOff,
   FileText,
+  Wand2,
 } from 'lucide-react';
 import { registries, type PageDef } from '@/lib/registry';
 
@@ -95,6 +96,7 @@ const VlansPage = lazy(() => import('./network/VlansPage'));
 const MapPage = lazy(() => import('./network/map/MapPage'));
 const SheetPage = lazy(() => import('./network/SheetPage'));
 const PartPickerPage = lazy(() => import('./build/PartPickerPage'));
+const FirstPlanPage = lazy(() => import('./build/FirstPlanPage'));
 const CatalogPage = lazy(() => import('./build/CatalogPage'));
 const BranchesPage = lazy(() => import('./build/BranchesPage'));
 const TemplatesPage = lazy(() => import('./settings/TemplatesPage'));
@@ -209,6 +211,18 @@ export function registerBuiltins(): void {
     20,
   );
 
+  page(
+    'build',
+    'first-plan',
+    'Guided First Plan',
+    {
+      component: FirstPlanPage,
+      icon: Wand2,
+      description: 'Answer a few questions and get starter VLANs, access points, a parts list and a budget.',
+      keywords: ['wizard', 'start', 'beginner', 'questionnaire', 'budget', 'new network', 'getting started'],
+    },
+    5,
+  );
   page(
     'build',
     'part-picker',

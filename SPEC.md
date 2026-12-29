@@ -105,6 +105,9 @@ Each stage feeds the next automatically. Nothing gets typed twice.
 - Manual price entries with **price history per item**. An **optional, opt-in price lookup extension** (off by default) can fetch prices from URLs you add.
 - Compare items side by side, spec by spec
 
+### 6.1a Guided First Plan
+- A short questionnaire (floors and area, walls, internet connection and speed, people, wired devices, smart home, cameras and doorbell, self-hosting, guest Wi-Fi, UPS, quality tier, budget) that produces a starter network: which VLANs to make (from the §7.3 template, each with a reason, a /24, gateway and DHCP pool), how many access points per floor and, where the floor has rooms drawn, which rooms they go in, a parts list from the generic catalog with typical prices, and how it compares with the budget, with what to leave out first. "Create this plan" adds the missing VLANs, subnets, pools and starter policy, and puts the parts in a Part Picker build. Answers are kept per site *(added after Phase 17; see DECISIONS.md)*
+
 ### 6.2 Part Picker / Build editor
 - A PCPartPicker-style build list: category slots, add items with quantities, assign each to a room or rack, and add notes
 - **Live totals:** cost (estimated and actual), power (idle/max), PoE draw vs budget, port counts used vs available by speed/media, rack U, weight, heat (BTU/hr), monthly energy cost (from your $/kWh), cable totals from the floor planner

@@ -54,6 +54,7 @@ import { portRoutes } from './modules/network/ports.js';
 import { vlanRoutes } from './modules/network/vlans.js';
 import { lintRoutes } from './modules/lint.js';
 import { mapRoutes } from './modules/network/map.js';
+import { sheetRoutes } from './modules/network/sheet.js';
 import { catalogRoutes } from './modules/catalog.js';
 import { buildRoutes } from './modules/builds.js';
 import { projectRoutes } from './modules/projects.js';
@@ -428,6 +429,7 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
       await api.register(portRoutes);
       await api.register(lintRoutes);
       await api.register(mapRoutes);
+      await api.register(sheetRoutes);
       await api.register(catalogRoutes);
       await api.register(buildRoutes);
       await api.register(projectRoutes);

@@ -1876,6 +1876,47 @@ test('wi-fi survey: imported readings on the plan and calibrated wall losses', a
   expect(consoleErrors, 'console errors').toEqual([]);
 });
 
+test('network sheet: VLAN cards, panels, options, PNG and PDF', async ({ page, baseURL }) => {
+  const foreign = trackForeignRequests(page, new URL(baseURL!).origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  await page.goto('/network/sheet');
+  const sheet = page.getByTestId('network-sheet');
+  await expect(sheet).toContainText('VLAN 30 · Servers');
+  await expect(sheet).toContainText('10.0.30.53');
+  await expect(sheet).toContainText('Core services');
+  await expect(sheet).toContainText('Pi-hole');
+  await expect(sheet).toContainText('ap-garage (planned)');
+  await page.getByLabel('Planned devices').uncheck();
+  await expect(sheet).not.toContainText('ap-garage');
+
+  const png = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export' }).click();
+  await page.getByRole('menuitem', { name: 'PNG' }).click();
+  expect((await png).suggestedFilename()).toMatch(/network-sheet\.png$/);
+
+  const pdf = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Print' }).click();
+  await page.getByTestId('print-go').click();
+  const fs = await import('node:fs');
+  expect(
+    fs
+      .readFileSync((await (await pdf).path())!)
+      .subarray(0, 5)
+      .toString(),
+  ).toBe('%PDF-');
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});
+
 test('offline: installable, and device, rack and patch-panel pages readable with no connection', async ({
   page,
   context,

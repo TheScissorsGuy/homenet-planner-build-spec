@@ -175,6 +175,7 @@ Each project is a full page:
 - **Physical**, **Logical L2/L3** and **IoT mesh** (Zigbee/Thread/Z-Wave) views
 - **Overlays:** live status (green/red), link utilization coloring, **traceroute path** between two devices, **LAN throughput results** (from agent iperf3 tests), and **blast radius** (§8.2) *(Phase 3 ships Issues and a planned cable-path overlay; Phase 14 adds live status, utilization, traceroute and throughput from agents; blast radius comes with power data; see DECISIONS.md)*
 - Auto-layout with ELK, manual positions that are saved, filters (VLAN/type/location/tag), click-through to devices, export to SVG/PNG/draw.io/Mermaid
+- **Network Sheet:** the whole network on one printable page. A card per VLAN (CIDR, gateway, DHCP range, internet access, its Wi-Fi) listing each device with its address, model and the services it runs, plus panels for the internet connection, core services (gateway, DNS, DHCP, NTP, reverse proxy), Wi-Fi networks and remote access (VPN, open ports). No passwords. Export to SVG/PNG, or PDF through the print presets *(added after Phase 17; see DECISIONS.md)*
 
 ### 7.2 IP Plan (IPAM)
 - A subnet calculator (v4/v6), a supernet carving planner (block/treemap view), per-subnet address grids, "next free IP", reservations

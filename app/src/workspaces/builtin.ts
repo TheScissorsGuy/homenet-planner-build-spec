@@ -56,6 +56,7 @@ import {
   KeyRound,
   HandHeart,
   CloudOff,
+  FileText,
 } from 'lucide-react';
 import { registries, type PageDef } from '@/lib/registry';
 
@@ -92,6 +93,7 @@ const IssuesPage = lazy(() => import('./overview/IssuesPage'));
 const IpPlanPage = lazy(() => import('./network/IpPlanPage'));
 const VlansPage = lazy(() => import('./network/VlansPage'));
 const MapPage = lazy(() => import('./network/map/MapPage'));
+const SheetPage = lazy(() => import('./network/SheetPage'));
 const PartPickerPage = lazy(() => import('./build/PartPickerPage'));
 const CatalogPage = lazy(() => import('./build/CatalogPage'));
 const BranchesPage = lazy(() => import('./build/BranchesPage'));
@@ -291,6 +293,18 @@ export function registerBuiltins(): void {
       keywords: ['topology', 'diagram', 'graph', 'mermaid', 'drawio', 'path', 'mesh'],
     },
     10,
+  );
+  page(
+    'network',
+    'sheet',
+    'Network Sheet',
+    {
+      component: SheetPage,
+      icon: FileText,
+      description: 'The whole network on one printable page: VLANs, devices, addresses, services and Wi-Fi.',
+      keywords: ['layout', 'summary', 'overview', 'print', 'poster', 'cheat sheet', 'documentation'],
+    },
+    15,
   );
   page(
     'network',

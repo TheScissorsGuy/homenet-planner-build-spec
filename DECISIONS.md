@@ -1759,3 +1759,24 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
   first install, as it does for the portable zip. macOS (which needs signing and notarisation) is deferred.
 - **The Electron package's download is skipped on install.** electron-builder downloads the Electron build it packages,
   so `pnpm install` doesn't fetch a second copy, and the Docker image's install leaves the desktop package out.
+
+## Network Sheet
+
+- **What "Network Map layout with services and VLANs" means here.** The Map already draws the topology, so this is
+  its companion: documentation rather than wiring. One page with a card per VLAN listing every device on it (address,
+  model, services), and panels for the internet connection, core services, Wi-Fi and remote access. It's made to be
+  printed and taped up in the network closet or put in the handover folder.
+- **Where a device goes.** The VLAN of its first static IPv4 address (else any address); a device with no address uses
+  its access port's VLAN, or the switch port it plugs into. The rest (mesh radios, the modem on the WAN side, devices
+  not set up yet) go on a "Not on a VLAN" card instead of being hidden. Patch panels, wall plates and keystones are
+  cabling, not network, and are left off; retired and spare devices too. Planned devices are drawn dashed and can be
+  hidden.
+- **Services sit on the box they run on.** A container in a VM on a host is listed on the host, because that's the
+  address someone will look for.
+- **The server gathers, the browser lays out.** `/network-sheet` returns the plan facts; `shared/netsheet.ts` groups
+  and draws them, so the page's options are instant and the same SVG goes to the screen, PNG and the print presets
+  (which add the title block). Cards are packed into columns, each into the shortest, so the page stays compact.
+- **No secrets.** Wi-Fi security type but never the passphrase; ISP name, plan, speed and support number but not the
+  account number; VPN tunnel and peer count but not keys. A test checks the response carries none of those fields.
+- **Always drawn light.** It's meant for paper, so the page shows the printable version rather than following the app
+  theme.

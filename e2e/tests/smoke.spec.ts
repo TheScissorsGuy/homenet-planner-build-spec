@@ -2129,6 +2129,59 @@ test('subscriptions: totals, reminders and checks, and adding, cancelling and de
   expect(consoleErrors, 'console errors').toEqual([]);
 });
 
+test('deals: price watches with history, and offers checked against the bills', async ({ page, baseURL }) => {
+  const foreign = trackForeignRequests(page, new URL(baseURL!).origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+  page.on('dialog', (d) => d.accept());
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  // Price checks start off; the demo prices were typed in. (Nothing here turns them on: the
+  // demo shops are example.com addresses.)
+  await page.goto('/build/deals');
+  await expect(page.getByTestId('deal-settings')).toContainText('Price checks are off. Nothing is fetched.');
+  const drive = page.locator('[data-watch="WD Red Plus 8 TB"]');
+  await expect(drive).toContainText('$159.99');
+  await expect(drive).toContainText('Lowest seen');
+  await expect(drive).toContainText('$30.00 since the last price');
+  await expect(drive.getByRole('button', { name: 'Check now' })).toBeDisabled();
+
+  // A target at or above today's price marks it.
+  await page.getByRole('button', { name: 'Edit WD Red Plus 8 TB watch' }).click();
+  await page.locator('#pw-target').fill('160');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(drive).toContainText('At target');
+
+  // Bill check: the demo offers against the subscriptions and the internet bill.
+  await page.getByRole('tab', { name: 'Bill check' }).click();
+  await expect(page).toHaveURL(/tab=bills/);
+  const summary = page.getByTestId('bill-summary');
+  await expect(summary).toContainText('$80.00');
+  await expect(page.locator('tr[data-offer="4 lines, unlimited data"]')).toContainText('Family phone plan');
+  await expect(page.locator('tr[data-offer="Cable 300 intro deal"]')).toContainText(
+    'Slower: 300 Mbps against 1000 Mbps now.',
+  );
+  await expect(page.locator('tr[data-offer="Music duo plan"]')).toContainText('Expired');
+
+  await page.getByRole('button', { name: 'Add an offer' }).click();
+  await page.locator('#of-name').fill('Prepaid 5G');
+  await page.locator('#of-category').selectOption('mobile');
+  await page.locator('#of-monthly').fill('90');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(summary).toContainText('$90.00');
+  await page.getByRole('button', { name: 'Delete Prepaid 5G' }).click();
+  await expect(page.locator('tr[data-offer="Prepaid 5G"]')).toHaveCount(0);
+  await expect(summary).toContainText('$80.00');
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});
+
 test('offline: installable, and device, rack and patch-panel pages readable with no connection', async ({
   page,
   context,

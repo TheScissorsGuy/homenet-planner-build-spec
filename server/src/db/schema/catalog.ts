@@ -53,3 +53,31 @@ export const catalogPacks = sqliteTable('catalog_packs', {
   importedAt: text().notNull(),
   ...timestamps,
 });
+
+/**
+ * Price watch (Deals): a shop page for a catalog item whose price is checked now and then, when
+ * the owner has turned price checks on (they're off by default: the only outbound calls the
+ * server makes on its own). A changed price is added to catalog_prices, so the item's price
+ * history is the watch's history.
+ */
+export const priceWatches = sqliteTable(
+  'price_watches',
+  {
+    id: pk(),
+    itemId: text()
+      .notNull()
+      .references(() => catalogItems.id, { onDelete: 'cascade' }),
+    store: text().notNull(),
+    url: text().notNull(),
+    /** Alert when the price is at or below this; null = just keep the history. */
+    targetCents: integer(),
+    enabled: integer({ mode: 'boolean' }).notNull().default(true),
+    lastCheckedAt: text(),
+    lastPriceCents: integer(),
+    /** ok | error; null before the first check. */
+    lastStatus: text(),
+    lastError: text(),
+    ...timestamps,
+  },
+  (t) => [index('price_watches_item_idx').on(t.itemId)],
+);

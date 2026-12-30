@@ -150,3 +150,35 @@ export const subscriptions = sqliteTable(
   },
   (t) => [index('subscriptions_site_idx').on(t.siteId)],
 );
+
+/**
+ * Offers seen for services the household pays for (a carrier's 4-line deal, the ISP's loyalty
+ * price, a competitor's flyer), typed in by hand, for the bill check against what's paid now.
+ */
+export const offers = sqliteTable(
+  'offers',
+  {
+    id: pk(),
+    siteId: text()
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    provider: text(),
+    /** A subscription category, or internet. */
+    category: text().notNull().default('other'),
+    monthlyCents: integer().notNull(),
+    /** Activation, installation or equipment cost. */
+    upfrontCents: integer(),
+    /** How long the offer price lasts (a promo or contract); null = ongoing. */
+    termMonths: integer(),
+    /** For internet offers: the download speed, to compare with the current plan. */
+    downMbps: real(),
+    /** The subscription it would replace; null = compare with everything in its category. */
+    subscriptionId: text().references(() => subscriptions.id, { onDelete: 'set null' }),
+    url: text(),
+    validUntil: text(),
+    notes: text(),
+    ...timestamps,
+  },
+  (t) => [index('offers_site_idx').on(t.siteId)],
+);

@@ -118,6 +118,18 @@ export const ENTITIES = {
     search: (r) => ({ title: str(r.name), body: join('subscription', r.category, r.paidWith, r.notes) }),
     url: (r) => `/docs/subscriptions?sub=${str(r.id)}`,
   },
+  price_watch: {
+    table: s.priceWatches,
+    label: (r) => `Price watch: ${str(r.store)}`,
+    siteOf: () => null,
+    url: (r) => `/build/deals?watch=${str(r.id)}`,
+  },
+  offer: {
+    table: s.offers,
+    label: (r) => str(r.name),
+    search: (r) => ({ title: str(r.name), body: join('offer deal', r.provider, r.category, r.notes) }),
+    url: (r) => `/build/deals?tab=bills&offer=${str(r.id)}`,
+  },
   camera_view: {
     table: s.cameraViews,
     idKey: 'deviceId',

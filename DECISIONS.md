@@ -1903,3 +1903,40 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
   browser only; the server never fetches it.
 - **Demo:** ten plans covering each case: a yearly smart-home plan renewing in 5 days, a domain that lapses in 20
   days, a VPN trial ending in 3, two cloud-storage plans, a router add-on for the retired router, and a cancelled one.
+
+## Deals
+
+- **Price checks are opt-in, owner-only and narrow.** They're the only internet calls the server makes by itself, so
+  they're off by default (also in the demo), only the Owner can turn them on, and the page says what that does. Only
+  the product pages someone added as watches are fetched, each at most once per interval (24 hours by default, 6 hours
+  at the shortest), one at a time a few seconds apart, with an honest User-Agent, no cookies, a 15 s timeout and the
+  first 3 MB of the page.
+- **No reaching into the LAN.** A watch URL must be http(s) with no user name or password. Its host is refused if it's
+  a local name or a private, loopback or link-local address, again after DNS (a public name pointing at 10.x is
+  refused), and again on each of at most three redirects, which are followed by hand. So a watch can't be used to make
+  the server call the router's admin page.
+- **Reading the price: schema.org only, no scraping per shop.** JSON-LD Product/Offer data first (including @graph,
+  AggregateOffer's lowPrice and priceSpecification), then microdata, then Open Graph product tags. These are what shops
+  publish for search engines, so it works across shops without per-shop rules that break. A page without them, or one
+  that blocks automated requests (403), is recorded as an error with the reason; prices can still be typed in on the
+  catalog item.
+- **USD only.** The household is in the US. A price with no currency is taken as USD; a page priced only in another
+  currency is an error rather than a wrong number.
+- **One price history: the catalog's.** A check adds a catalog price row for that store only when the price changed,
+  so Part Picker and builds see the same history, and nothing grows by one row a day for an unchanged price. Watches
+  and prices are global (like the catalog) and live on main only.
+- **Stats from the history:** the latest price and the change from the one before, the lowest ever, the 90-day high
+  (and how far below it today is), and the typical price (the median of the last 180 days). "Lowest seen" needs at
+  least two prices.
+- **The target alert** (under the bell, through the notifiers) is raised once per price: checking again at the same
+  price doesn't repeat it, even if someone resolved it by hand; it resolves itself when the price goes back above the
+  target, the target changes, or the watch is turned off or deleted.
+- **Bill check is all typed in.** There's no list of providers' prices to fetch, and no such list would be right for a
+  given address. An offer names what it replaces (a subscription, or else the dearest active bill in its category,
+  internet connections included). The first-year saving counts only the promo months (at most 12) and takes off the
+  upfront cost; past the promo it assumes today's price. The headline adds the best live offer per bill. Notes say when
+  an offer is slower than the connection now, costs more, is ending within 14 days, or has expired (still listed,
+  not counted). The offer's link is opened by the browser only.
+- **Demo:** two watches on homelab parts with a few months of hand-typed prices (the shops are example.com and
+  example.net, which never answer) and four offers: a cheaper four-line phone plan, the ISP's loyalty price, a slower
+  cable promo with an install fee, and an expired music plan.

@@ -39,7 +39,7 @@ Everything lives in **8 workspaces plus Settings** and a few global tools, so yo
 
 ```
 🏠 Overview      Health, status, alerts, quick actions
-🛠️ Build          Part Picker · Projects · Floor Planner · Rack Builder · Catalog
+🛠️ Build          Part Picker · Projects · Floor Planner · Rack Builder · Catalog · Deals
 🌐 Network       Map · IP Plan · VLANs & Policy · Wi-Fi · Core Services
 📦 Inventory     Devices · New devices · Services · Cabling · Power & UPS · Spares · Lifecycle
 🛡️ Security      Exposure · Access Paths · Hardening · Certificates & Firmware · Compliance
@@ -328,6 +328,7 @@ A modular rules engine that runs on save. Results appear on the Overview, inline
 - **Labels & Cards:** QR asset labels (each links to its device page), cable labels, patch panel labels and guest Wi-Fi QR cards, on printable sheets for common label sizes
 - **Contacts & Vendors:** ISP and vendor support info, account/contract references (no passwords), plan speeds, renewal dates with reminders
 - **Subscriptions & renewals:** everything paid for regularly (streaming, cloud storage, camera and smart-home plans, domains, phone plans) with cost and cycle, next renewal, how it's paid (a name, never a card number) and where to cancel; the monthly and yearly total (internet connections counted from Backup Internet), the next 30 days' charges, spend by category, reminders as alerts (a free trial about to charge, a quarterly or yearly renewal, something that lapses unless renewed) and checks (a plan for a retired device, two plans of the same kind, a missing cost or date). *(Added after Phase 17. See DECISIONS.md.)*
+- **Deals:** price watches on catalog parts at a shop (with a target price): the price history from the catalog, today's price against the usual, the lowest seen and the 90-day high, and an alert when it reaches the target. Optional price checks fetch only the watched shop pages and read the price the shop publishes as schema.org product data; they are off by default, only the Owner can turn them on, and pages on the LAN are refused. Bill check compares offers the household has seen (a phone plan, the ISP's loyalty price) with what it pays now, from Subscriptions and the internet connections: the saving a month and in the first year after any upfront cost, with notes for a short promo, a slower plan or an expired offer. *(Added after Phase 17. See DECISIONS.md.)*
 - **Standards:** your diagram legend, color, icon and naming conventions. The app applies them, and the naming checks use them.
 - *(Phase 11 ships all of §12. The Bible is generated on each request rather than stored, so it is always current; Wi-Fi passwords aren't stored, so it leaves a line to write them in. Naming checks are off until a convention is set. Renewal reminders are a lint warning plus an alert. See DECISIONS.md.)*
 

@@ -12,6 +12,7 @@ import type { OpsService } from '../agents/ops.js';
 import type { IntegrationService } from '../agents/integrations.js';
 import type { WebhookService } from './webhooks.js';
 import type { AppBackupService } from './appbackup.js';
+import type { PriceWatchService } from './pricewatch.js';
 import type { PlanTools } from './plantools.js';
 import type { AssistantService } from './assistant.js';
 
@@ -30,6 +31,7 @@ declare module 'fastify' {
     ops: OpsService;
     integrations: IntegrationService;
     webhooks: WebhookService;
+    priceWatch: PriceWatchService;
     appBackups: AppBackupService;
     planTools: PlanTools;
     assistant: AssistantService;

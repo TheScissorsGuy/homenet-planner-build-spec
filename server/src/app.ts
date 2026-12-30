@@ -62,6 +62,8 @@ import { cameraRoutes } from './modules/cameras.js';
 import { bandwidthRoutes } from './modules/bandwidth.js';
 import { backupNetRoutes } from './modules/backupnet.js';
 import { subscriptionRoutes } from './modules/subscriptions.js';
+import { dealRoutes } from './modules/deals.js';
+import { PriceWatchService } from './core/pricewatch.js';
 import { projectRoutes } from './modules/projects.js';
 import { attachmentRoutes } from './modules/attachments.js';
 import { floorPlanRoutes } from './modules/floorplan.js';
@@ -117,6 +119,7 @@ const MAIN_ONLY = [
   '/api/v1/public',
   '/api/v1/app-backups',
   '/api/v1/assistant',
+  '/api/v1/deals', // prices and offers are the real world, not a plan
 ];
 
 const header = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || undefined;
@@ -206,6 +209,10 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
     }),
   );
   app.addHook('onReady', async () => appBackups.start());
+  // Deals: price checks on watched shop pages, only once the owner turns them on.
+  const priceWatch = new PriceWatchService(db, (m) => app.log.warn(m));
+  app.decorate('priceWatch', priceWatch);
+  app.addHook('onReady', async () => priceWatch.start());
   // Phase 17: the plan as tools, for the MCP server and the local AI assistant.
   const planTools = new PlanTools(app);
   app.decorate('planTools', planTools);
@@ -215,6 +222,7 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
     monitor.close();
     webhooks.close();
     appBackups.close();
+    priceWatch.close();
     offLintHooks();
     offHooks();
     await extensions.close();
@@ -442,6 +450,7 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
       await api.register(bandwidthRoutes);
       await api.register(backupNetRoutes);
       await api.register(subscriptionRoutes);
+      await api.register(dealRoutes);
       await api.register(projectRoutes);
       await api.register(attachmentRoutes);
       await api.register(floorPlanRoutes);

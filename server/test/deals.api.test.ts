@@ -88,6 +88,9 @@ describe('deals', () => {
   it('checks a page once turned on: adds the new price and raises the target alert once', async () => {
     expect((await settings({ everyHours: 1 })).statusCode).toBe(400);
     expect((await settings({ priceChecks: true })).json()).toEqual({ priceChecks: true, everyHours: 24 });
+    // Changing one setting leaves the other alone.
+    expect((await settings({ everyHours: 48 })).json()).toEqual({ priceChecks: true, everyHours: 48 });
+    expect((await settings({ everyHours: 24 })).json()).toEqual({ priceChecks: true, everyHours: 24 });
     const id = (await drive()).id;
     await svc.check(id, SYSTEM_ACTOR);
     expect(calls[0]!.url).toBe('https://shop.example.com/p/wd-red-plus-8tb');

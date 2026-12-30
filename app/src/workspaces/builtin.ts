@@ -125,6 +125,7 @@ const LabelsPage = lazy(() => import('./docs/LabelsPage'));
 const ContactsPage = lazy(() => import('./docs/ContactsPage'));
 const SubscriptionsPage = lazy(() => import('./docs/SubscriptionsPage'));
 const DealsPage = lazy(() => import('./build/DealsPage'));
+const InsurancePage = lazy(() => import('./docs/InsurancePage'));
 const CoreServicesPage = lazy(() => import('./network/CoreServicesPage'));
 const ImportExportPage = lazy(() => import('./connect/ImportExportPage'));
 const StandardsPage = lazy(() => import('./docs/StandardsPage'));
@@ -770,6 +771,29 @@ export function registerBuiltins(): void {
       ],
     },
     55,
+  );
+  page(
+    'docs',
+    'insurance',
+    'Insurance Report',
+    {
+      component: InsurancePage,
+      icon: ShieldCheck,
+      description:
+        'Your network gear for the home insurer: serials, rooms, prices paid and replacement cost.',
+      keywords: [
+        'insurance',
+        'claim',
+        'inventory',
+        'serial',
+        'receipt',
+        'value',
+        'replacement',
+        'theft',
+        'fire',
+      ],
+    },
+    57,
   );
   page(
     'docs',

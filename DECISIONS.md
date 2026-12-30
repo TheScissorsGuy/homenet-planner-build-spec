@@ -1940,3 +1940,27 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
 - **Demo:** two watches on homelab parts with a few months of hand-typed prices (the shops are example.com and
   example.net, which never answer) and four offers: a cheaper four-line phone plan, the ISP's loyalty price, a slower
   cable promo with an install fee, and an expired music plan.
+
+## Insurance report
+
+- **What counts:** active and spare devices. Planned ones aren't owned yet, retired ones are gone; patch panels, wall
+  plates and keystones are part of the building, which the policy covers separately. Spares are listed with their
+  quantity, valued from the catalog when they're linked to an item.
+- **Two figures, no depreciation.** "Price paid" is what was recorded on the device. "Replacement cost" is today's
+  catalog price (USD) for the linked catalog item, else the price paid. Most US home policies pay replacement cost;
+  working out actual cash value is the insurer's job and depends on the policy, so the report doesn't guess it. Items
+  with no value are counted and called out, because they make the totals low.
+- **Claim-ready** means a serial number, a value, and at least one receipt or photo. A missing purchase date is
+  listed but doesn't count against it: the receipt carries the date.
+- **Receipts are device attachments.** Devices became an attachment owner (alongside projects, BOM lines, journal
+  entries and floors) instead of a new table. The files live in the data volume like the others and are removed when
+  the device is deleted. They're attached from the report itself.
+- **Policy details** (holder, insurer, policy number, a cover note) are a site setting, printed on the cover. A policy
+  number isn't a secret, but no account numbers or logins are asked for.
+- **Formats:** the PDF uses the printed-guide layout (summary, by room, a table per room, spares, still to record); the
+  CSV has one row per item for the insurer's spreadsheet. Both are built on request and never sent anywhere.
+- **Demo:** serial numbers and prices on the closet gear, the TV, the desktop and a camera, the two access points
+  linked to the generic Wi-Fi 6 catalog item (so their value comes from the catalog), and policy details. Receipts
+  aren't seeded (they're files), so the demo starts at 0% claim-ready.
+- **Fixed along the way (Deals):** the settings change took the schema's `.partial()`, which keeps defaults, so
+  changing "how often" switched price checks back off. Settings changes now use a patch schema with no defaults.

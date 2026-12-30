@@ -15,6 +15,7 @@ import {
 } from '@homenet/shared';
 import { getOrThrow } from '../../core/crud.js';
 import { mutate } from '../../core/mutate.js';
+import { deleteAttachments, removeFiles } from '../attachments.js';
 import {
   bulkUpdate,
   cloneDevice,
@@ -52,7 +53,12 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
   );
 
   r.delete('/devices/:id', { schema: { tags, params: zIdParams } }, async (req, reply) => {
-    mutate(app.db, { actor: req.actor }, (m) => deleteDevice(m, req.params.id));
+    // Its receipts and photos go with it (files removed once the delete has committed).
+    const files = mutate(app.db, { actor: req.actor }, (m) => {
+      deleteDevice(m, req.params.id);
+      return deleteAttachments(m, 'device', [req.params.id]);
+    });
+    removeFiles(app.config.uploadsDir, files);
     return reply.code(204).send();
   });
 

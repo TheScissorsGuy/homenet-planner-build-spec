@@ -2182,6 +2182,64 @@ test('deals: price watches with history, and offers checked against the bills', 
   expect(consoleErrors, 'console errors').toEqual([]);
 });
 
+test('insurance report: totals, gaps, a receipt making an item claim-ready, and the PDF', async ({
+  page,
+  baseURL,
+}) => {
+  const foreign = trackForeignRequests(page, new URL(baseURL!).origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  await page.goto('/docs/insurance');
+  // Earlier tests add devices and spares, so the figures come from the API rather than the seed.
+  const siteId = (await (await page.request.get('/api/v1/sites')).json())[0].id as string;
+  const report = async () =>
+    (await (await page.request.get(`/api/v1/docs/insurance?siteId=${siteId}`)).json()).report as {
+      totals: { items: number; valueCents: number; paidCents: number };
+      readyPct: number;
+    };
+  const usd = (c: number) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
+  const before = await report();
+  expect(before.totals.valueCents).toBeGreaterThanOrEqual(519397);
+  const totals = page.getByTestId('ins-totals');
+  await expect(totals).toContainText(usd(before.totals.valueCents));
+  await expect(totals).toContainText(usd(before.totals.paidCents));
+  await expect(totals).toContainText(`${before.readyPct}%`);
+  await expect(page.locator('#ins-policy')).toHaveValue('HO-DEMO-000000');
+  const ap = page.locator('tr[data-item="ap-living"]');
+  await expect(ap).toContainText('U6P-DEMO-1A2B');
+  await expect(ap).toContainText('catalog price');
+  await expect(page.locator('tr[data-item="pp-01"]')).toHaveCount(0);
+
+  // A receipt on the TV: it was the only thing missing.
+  const tv = page.locator('tr[data-item="living-tv"]');
+  await expect(tv).toContainText('Receipt');
+  await page.getByRole('button', { name: 'Receipts for living-tv' }).click();
+  await page.getByLabel('Add a receipt or photo').setInputFiles({
+    name: 'tv-receipt.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.4 receipt'),
+  });
+  await expect(page.getByRole('dialog')).toContainText('tv-receipt.pdf');
+  await page.keyboard.press('Escape');
+  await expect(tv).toContainText('Ready');
+  const after = await report();
+  expect(after.readyPct).toBe(Math.round((100 * 1) / after.totals.items));
+  await expect(totals).toContainText(`${after.readyPct}%`);
+
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('ins-pdf').click()]);
+  expect(download.suggestedFilename()).toMatch(/insurance-inventory\.pdf$/);
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});
+
 test('offline: installable, and device, rack and patch-panel pages readable with no connection', async ({
   page,
   context,

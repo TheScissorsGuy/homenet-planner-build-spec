@@ -171,7 +171,7 @@ export const FLOORPLAN_KEYS = [
 ];
 
 /** What a project, BOM, task, journal or attachment write should refresh in this tab. */
-export const PROJECT_KEYS = [['projects'], ['project'], ['attachments'], ['build-report']];
+export const PROJECT_KEYS = [['projects'], ['project'], ['attachments'], ['build-report'], ['insurance']];
 
 /** What a catalog or build write should refresh in this tab. */
 export const BUILD_KEYS = [['catalog'], ['builds'], ['build-report']];

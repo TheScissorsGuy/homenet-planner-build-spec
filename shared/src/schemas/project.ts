@@ -143,7 +143,8 @@ export const zJournalUpdate = toPatch(
   z.object({ date: zIsoDate, body: z.string().trim().min(1).max(50_000), deviceId: zId.nullish() }),
 );
 
-export const ATTACHMENT_OWNERS = ['project', 'bom_line', 'journal_entry', 'floor'] as const;
+/** `device`: receipts and photos for the insurance report. */
+export const ATTACHMENT_OWNERS = ['project', 'bom_line', 'journal_entry', 'floor', 'device'] as const;
 export type AttachmentOwner = (typeof ATTACHMENT_OWNERS)[number];
 export const zAttachmentQuery = z.object({ ownerType: z.enum(ATTACHMENT_OWNERS), ownerId: zId });
 export const zAttachmentUpload = zAttachmentQuery.extend({

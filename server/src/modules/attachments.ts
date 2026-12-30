@@ -45,6 +45,7 @@ function ownerSite(m: Mutator, ownerType: AttachmentOwner, ownerId: string): str
   if (ownerType === 'project') return m.require<{ siteId: string }>('project', ownerId).siteId;
   if (ownerType === 'journal_entry') return m.require<{ siteId: string }>('journal_entry', ownerId).siteId;
   if (ownerType === 'floor') return m.require<{ siteId: string }>('floor', ownerId).siteId;
+  if (ownerType === 'device') return m.require<{ siteId: string }>('device', ownerId).siteId;
   const line = m.require<{ projectId: string }>('bom_line', ownerId);
   return m.require<{ siteId: string }>('project', line.projectId).siteId;
 }

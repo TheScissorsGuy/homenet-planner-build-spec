@@ -116,3 +116,37 @@ export const wanLinks = sqliteTable(
   },
   (t) => [index('wan_links_site_idx').on(t.siteId)],
 );
+
+/**
+ * Subscriptions and recurring bills (streaming, cloud storage, camera plans, domains, phone plans):
+ * what it costs, how often, when it next renews, who it's with and what it's for. Internet
+ * connections keep their cost on wan_links and are counted from there.
+ */
+export const subscriptions = sqliteTable(
+  'subscriptions',
+  {
+    id: pk(),
+    siteId: text()
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    category: text().notNull().default('other'),
+    status: text().notNull().default('active'),
+    contactId: text().references(() => contacts.id, { onDelete: 'set null' }),
+    /** The device it's for (a camera's cloud plan, a NAS licence); null if it isn't for one. */
+    deviceId: text().references(() => devices.id, { onDelete: 'set null' }),
+    costCents: integer(),
+    cycle: text().notNull().default('monthly'),
+    /** Next renewal, charge or trial end (YYYY-MM-DD). */
+    renewsOn: text(),
+    autoRenew: integer({ mode: 'boolean' }).notNull().default(true),
+    remindDays: integer().notNull().default(7),
+    /** How it's paid, as a name ("Joint Visa") — never a card or account number. */
+    paidWith: text(),
+    /** Where to manage or cancel it. */
+    manageUrl: text(),
+    notes: text(),
+    ...timestamps,
+  },
+  (t) => [index('subscriptions_site_idx').on(t.siteId)],
+);

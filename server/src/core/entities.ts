@@ -112,6 +112,12 @@ export const ENTITIES = {
     search: (r) => ({ title: str(r.name), body: join('internet connection', r.role, r.kind, r.notes) }),
     url: (r) => `/network/backup-internet?link=${str(r.id)}`,
   },
+  subscription: {
+    table: s.subscriptions,
+    label: (r) => str(r.name),
+    search: (r) => ({ title: str(r.name), body: join('subscription', r.category, r.paidWith, r.notes) }),
+    url: (r) => `/docs/subscriptions?sub=${str(r.id)}`,
+  },
   camera_view: {
     table: s.cameraViews,
     idKey: 'deviceId',

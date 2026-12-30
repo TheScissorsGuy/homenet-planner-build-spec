@@ -106,13 +106,13 @@ test('phase 2 network: IP plan, policy matrix, faceplate VLANs, issues', async (
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/overview/);
 
-  // The seeded plan has exactly twenty-six planted findings (four network/cabling, five from Phase 7's
+  // The seeded plan has exactly twenty-nine planted findings (four network/cabling, five from Phase 7's
   // racks, power, spares and lifecycle, two from Phase 8's Wi-Fi, four from Phase 9's security, two from
   // Phase 11's contract renewal and naming standard, two from Phase 12's Core Services, five from the
-  // mesh health checks, two from the VPN planner), shown on Overview → Issues.
+  // mesh health checks, two from the VPN planner, three subscription reminders), shown on Overview → Issues.
   await page.goto('/overview/issues');
   const findings = page.getByTestId('lint-findings').locator(':scope > li');
-  await expect(findings).toHaveCount(26);
+  await expect(findings).toHaveCount(29);
   await expect(findings.filter({ hasText: 'tagged VLANs differ' })).toHaveCount(1);
 
   // IP Plan: pick the Servers subnet and assign its next free address.
@@ -154,13 +154,13 @@ test('phase 2 network: IP plan, policy matrix, faceplate VLANs, issues', async (
   await expect(page.getByRole('dialog')).toBeHidden();
 
   await page.goto('/overview/issues');
-  await expect(findings).toHaveCount(24);
+  await expect(findings).toHaveCount(27);
   await expect(findings.filter({ hasText: 'tagged VLANs differ' })).toHaveCount(0);
   // Suppress one; it drops off the list and shows under "suppressed".
   await findings.filter({ hasText: 'DHCP pool' }).getByRole('button', { name: 'Suppress' }).click();
-  await expect(findings).toHaveCount(23);
+  await expect(findings).toHaveCount(26);
   await page.getByLabel(/Show suppressed/).check();
-  await expect(findings).toHaveCount(24);
+  await expect(findings).toHaveCount(27);
 
   // The device Access tab explains the TV's scheduled internet.
   await page.goto('/inventory/devices');
@@ -2074,6 +2074,56 @@ test('backup internet: scenarios, switching the 5G backup to automatic, and the 
   await page.goto('/operations/power-playbook');
   await expect(page.getByTestId('playbook-internet')).toContainText('Internet during a power cut');
   await expect(page.getByTestId('playbook-internet')).toContainText('pihole');
+
+  expect(foreign, 'requests left the app origin').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});
+
+test('subscriptions: totals, reminders and checks, and adding, cancelling and deleting one', async ({
+  page,
+  baseURL,
+}) => {
+  const foreign = trackForeignRequests(page, new URL(baseURL!).origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+  page.on('dialog', (d) => d.accept());
+
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  await page.goto('/docs/subscriptions');
+  const totals = page.getByTestId('sub-totals');
+  await expect(totals).toContainText('$283.14');
+  const attention = page.getByTestId('sub-attention');
+  await expect(attention).toContainText('VPN: the free trial ends in 3 days');
+  await expect(attention).toContainText('Family domain name expires in 20 days');
+  await expect(attention).toContainText('Router security add-on is for old-router, which is retired');
+  await expect(attention).toContainText('2 cloud storage plans');
+  await expect(page.locator('tr[data-sub="FiberNet"]')).toContainText('$70.00/mo');
+  await expect(page.locator('tr[data-sub="Smart home remote access"]')).toContainText('$5.42/mo');
+
+  // A new monthly plan adds to the total.
+  await page.getByRole('button', { name: 'Add a subscription' }).click();
+  await page.locator('#sub-name').fill('Local newspaper');
+  await page.locator('#sub-category').selectOption('other');
+  await page.locator('#sub-cost').fill('10');
+  await page.locator('#sub-paid').fill('Joint Visa');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(totals).toContainText('$293.14');
+  await expect(page.locator('tr[data-sub="Local newspaper"]')).toContainText('Joint Visa');
+
+  // Cancelled plans stay listed but leave the total.
+  await page.getByRole('button', { name: 'Edit Local newspaper' }).click();
+  await page.locator('#sub-status').selectOption('cancelled');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(totals).toContainText('$283.14');
+  await expect(page.locator('tr[data-sub="Local newspaper"]')).toContainText('Cancelled');
+
+  await page.getByRole('button', { name: 'Delete Local newspaper' }).click();
+  await expect(page.locator('tr[data-sub="Local newspaper"]')).toHaveCount(0);
 
   expect(foreign, 'requests left the app origin').toEqual([]);
   expect(consoleErrors, 'console errors').toEqual([]);

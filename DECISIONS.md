@@ -1874,3 +1874,32 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
 - **Demo:** FiberNet on the ISP modem (on the UPS, 450 GB a month) and a planned 5G router as a manual backup with a
   100 GB allowance and no UPS, which brings up three recommendations: automatic failover, the UPS for the 5G router
   and the UPS for the Pi-hole.
+
+## Subscriptions & renewals
+
+- **Own table, not contacts.** Contacts already carry a renewal date, but a household has many more plans than
+  contacts, and most (streaming, cloud storage) have no support number worth keeping. A subscription can point at a
+  contact and at the device it's for.
+- **Internet is counted, not entered twice.** Connections with a cost on Network › Backup Internet are added to the
+  totals as read-only rows (renewal = the ISP contact's contract date); the subscription categories leave out
+  "internet" and the form says where it goes. A connection whose device is still planned isn't paid for yet and isn't
+  counted.
+- **Money as a monthly figure.** Yearly ÷ 12, quarterly ÷ 3, weekly × 52 ÷ 12, in whole cents, USD (the household is
+  in the US). The year total is the month × 12. Trials, paused and cancelled plans stay out of the totals; trials show
+  as "would add".
+- **Renewal dates roll forward.** An auto-renewing plan whose stored date has passed has renewed: the next date is
+  worked out by whole cycles from it, keeping the billing day (the 31st goes to the 28th in February and back to the
+  31st in March), so nobody has to update dates every month.
+- **What reminds, and what doesn't.** A reminder (lint finding → alert under the bell → notifiers) goes for a free
+  trial ending, a quarterly or yearly renewal within the plan's reminder window (default 7 days), anything that won't
+  renew by itself (a domain) coming up or lapsed, and a trial that ended with no decision. Monthly and weekly charges
+  that renew by themselves don't remind (that would be several alerts a month for everyday plans); they're in the next
+  30 days' list. Reminders are "info" until something has lapsed, then "warning".
+- **Checks are suggestions, never automatic:** a plan for a device that's retired or a spare, two active plans in a
+  category where that's usually a forgotten one (cloud storage, backup, VPN, music), a plan with no cost, and a
+  yearly/quarterly or non-renewing plan with no date.
+- **"Paid with" is a name.** It's for "which card is this on?" ("Joint Visa"); the API refuses anything with six or
+  more digits in a row, so a card or account number can't be saved by mistake. The manage/cancel link is opened by the
+  browser only; the server never fetches it.
+- **Demo:** ten plans covering each case: a yearly smart-home plan renewing in 5 days, a domain that lapses in 20
+  days, a VPN trial ending in 3, two cloud-storage plans, a router add-on for the retired router, and a cancelled one.

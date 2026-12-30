@@ -31,6 +31,7 @@ import {
   Package,
   Plug,
   Plus,
+  Receipt,
   Ruler,
   Server,
   Settings,
@@ -121,6 +122,7 @@ const HandoverPage = lazy(() => import('./docs/HandoverPage'));
 const NewDevicesPage = lazy(() => import('./inventory/NewDevicesPage'));
 const LabelsPage = lazy(() => import('./docs/LabelsPage'));
 const ContactsPage = lazy(() => import('./docs/ContactsPage'));
+const SubscriptionsPage = lazy(() => import('./docs/SubscriptionsPage'));
 const CoreServicesPage = lazy(() => import('./network/CoreServicesPage'));
 const ImportExportPage = lazy(() => import('./connect/ImportExportPage'));
 const StandardsPage = lazy(() => import('./docs/StandardsPage'));
@@ -732,6 +734,28 @@ export function registerBuiltins(): void {
       keywords: ['contacts', 'isp', 'vendor', 'support', 'renewal', 'contract'],
     },
     50,
+  );
+  page(
+    'docs',
+    'subscriptions',
+    'Subscriptions',
+    {
+      component: SubscriptionsPage,
+      icon: Receipt,
+      description: 'Subscriptions and bills: monthly total, what renews next, trials ending.',
+      keywords: [
+        'subscriptions',
+        'bills',
+        'renewals',
+        'trial',
+        'streaming',
+        'cloud',
+        'domain',
+        'cost',
+        'budget',
+      ],
+    },
+    55,
   );
   page(
     'docs',

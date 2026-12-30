@@ -61,6 +61,7 @@ import { firstPlanRoutes } from './modules/firstplan.js';
 import { cameraRoutes } from './modules/cameras.js';
 import { bandwidthRoutes } from './modules/bandwidth.js';
 import { backupNetRoutes } from './modules/backupnet.js';
+import { subscriptionRoutes } from './modules/subscriptions.js';
 import { projectRoutes } from './modules/projects.js';
 import { attachmentRoutes } from './modules/attachments.js';
 import { floorPlanRoutes } from './modules/floorplan.js';
@@ -440,6 +441,7 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
       await api.register(cameraRoutes);
       await api.register(bandwidthRoutes);
       await api.register(backupNetRoutes);
+      await api.register(subscriptionRoutes);
       await api.register(projectRoutes);
       await api.register(attachmentRoutes);
       await api.register(floorPlanRoutes);

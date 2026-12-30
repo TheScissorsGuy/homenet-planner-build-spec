@@ -44,7 +44,7 @@ Everything lives in **8 workspaces plus Settings** and a few global tools, so yo
 📦 Inventory     Devices · New devices · Services · Cabling · Power & UPS · Spares · Lifecycle
 🛡️ Security      Exposure · Access Paths · Hardening · Certificates & Firmware · Compliance
 📡 Operations    Live Monitor · WAN/ISP · Config Backups · Incidents & Maintenance · Power-Loss Playbook · Backups
-📚 Docs          Wiki/Runbooks · Journal · Network Bible · Handover pack · Labels & Cards · Contacts · Standards
+📚 Docs          Wiki/Runbooks · Journal · Network Bible · Handover pack · Labels & Cards · Contacts · Subscriptions · Standards
 🔌 Connect       Integrations · Import/Export · Agents · Extensions · API & Webhooks · AI Assistant
 ⚙️ Settings      Sites · Users & Sharing · Audit Log · App Backup · Display/Kiosk
 ```
@@ -327,6 +327,7 @@ A modular rules engine that runs on save. Results appear on the Overview, inline
 - **Handover pack ("If I'm not around"):** one printable PDF for a non-technical reader: what to do when the internet stops, the restart order with what each box's lights look like when it's ready, floor-plan snippets showing where the equipment is, what the lights mean, ISP and support contacts, and where the passwords are kept (a place, never a password). Built from the plan on every download; the owner adds a short note, the password locations and other notes, and per-device light meanings live on the device.
 - **Labels & Cards:** QR asset labels (each links to its device page), cable labels, patch panel labels and guest Wi-Fi QR cards, on printable sheets for common label sizes
 - **Contacts & Vendors:** ISP and vendor support info, account/contract references (no passwords), plan speeds, renewal dates with reminders
+- **Subscriptions & renewals:** everything paid for regularly (streaming, cloud storage, camera and smart-home plans, domains, phone plans) with cost and cycle, next renewal, how it's paid (a name, never a card number) and where to cancel; the monthly and yearly total (internet connections counted from Backup Internet), the next 30 days' charges, spend by category, reminders as alerts (a free trial about to charge, a quarterly or yearly renewal, something that lapses unless renewed) and checks (a plan for a retired device, two plans of the same kind, a missing cost or date). *(Added after Phase 17. See DECISIONS.md.)*
 - **Standards:** your diagram legend, color, icon and naming conventions. The app applies them, and the naming checks use them.
 - *(Phase 11 ships all of §12. The Bible is generated on each request rather than stored, so it is always current; Wi-Fi passwords aren't stored, so it leaves a line to write them in. Naming checks are off until a convention is set. Renewal reminders are a lint warning plus an alert. See DECISIONS.md.)*
 

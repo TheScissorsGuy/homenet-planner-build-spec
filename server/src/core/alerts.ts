@@ -2,7 +2,7 @@
  * Alerts: things that need someone's attention, shown under the bell. Two sources so far:
  *
  *  - Reminders from lint findings (certificates expiring, warranties ending, end of life,
- *    planned replacements). One alert per finding; it resolves itself when the finding goes away.
+ *    planned replacements, contract and subscription renewals, free trials ending). One alert per finding; it resolves itself when the finding goes away.
  *  - MAC allowlist mode: an alert per MAC seen on the network that isn't in the inventory and
  *    hasn't been approved; it resolves when the MAC becomes known, is approved or the mode is off.
  *
@@ -24,6 +24,7 @@ export const ALERTING_RULES: ReadonlySet<string> = new Set([
   'lifecycle.eol',
   'lifecycle.replace',
   'docs.contact-renewal',
+  'docs.subscription-renewal',
 ]);
 
 export const MAC_ALERT_SOURCE = 'mac-allowlist';

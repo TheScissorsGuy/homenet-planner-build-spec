@@ -42,6 +42,8 @@ import {
   coreServices,
   type CoreReport,
   type CoreWarningCode,
+  subscriptionTiming,
+  type SubscriptionInput,
 } from '@homenet/shared';
 import { floorLevels, runFacts } from '../core/cabling.js';
 import { coreInput } from '../core/exportplan.js';
@@ -1341,6 +1343,28 @@ const docsRules: Rule[] = [
             entity: { type: 'contact', id: c.id, label: c.name },
             keyParts: [c.renewalDate ?? ''],
             fixHint: 'Review the plan or contract, then set the next renewal date on Docs → Contacts.',
+          },
+        ];
+      }),
+  },
+  {
+    id: 'docs.subscription-renewal',
+    category: 'docs',
+    title: 'Subscription renewing or trial ending',
+    description:
+      'A free trial is about to start charging, a yearly or quarterly plan renews soon, or a plan that doesn’t renew by itself (a domain) is about to lapse or has.',
+    run: (snap) =>
+      snap.subscriptions.flatMap((row) => {
+        // The row's columns are the input's fields; the API validated them on the way in.
+        const t = subscriptionTiming(row as unknown as SubscriptionInput, snap.today);
+        if (!t.reminder) return [];
+        return [
+          {
+            severity: t.state === 'past' ? ('warning' as const) : ('info' as const),
+            message: t.reminder,
+            entity: { type: 'subscription', id: row.id, label: row.name },
+            keyParts: [t.nextDate ?? ''],
+            fixHint: 'Cancel it, renew it or update its next date on Docs → Subscriptions.',
           },
         ];
       }),

@@ -57,6 +57,7 @@ export type CertificateRow = typeof s.certificates.$inferSelect;
 export type FirmwareRecordRow = typeof s.firmwareRecords.$inferSelect;
 export type HardeningRow = typeof s.hardeningChecks.$inferSelect;
 export type ContactRow = typeof s.contacts.$inferSelect;
+export type SubscriptionDbRow = typeof s.subscriptions.$inferSelect;
 /** The catalog fields the snapshot needs for devices that reference an item. */
 export type CatalogRef = Pick<
   typeof s.catalogItems.$inferSelect,
@@ -110,6 +111,7 @@ export interface SiteSnapshot {
   hardening: HardeningRow[];
   security: SecuritySettings;
   contacts: ContactRow[];
+  subscriptions: SubscriptionDbRow[];
   standards: Standards;
 
   device: Map<string, DeviceRow>;
@@ -202,6 +204,7 @@ export function loadSnapshot(db: Db | DbTx, siteId: string): SiteSnapshot {
       : [],
     security: zSecuritySettings.parse(getSetting(db as Db, 'global', 'security') ?? {}),
     contacts: db.select().from(s.contacts).where(eq(s.contacts.siteId, siteId)).all(),
+    subscriptions: db.select().from(s.subscriptions).where(eq(s.subscriptions.siteId, siteId)).all(),
     standards: zStandards.parse(getSetting(db as Db, 'global', 'standards') ?? {}),
   });
 }
@@ -287,6 +290,7 @@ type SnapshotRows = Pick<
       | 'hardening'
       | 'security'
       | 'contacts'
+      | 'subscriptions'
       | 'standards'
     >
   > & { catalogRows?: CatalogRef[] };
@@ -327,6 +331,7 @@ export function buildSnapshot(rows: SnapshotRows): SiteSnapshot {
     hardening: rows.hardening ?? [],
     security: rows.security ?? zSecuritySettings.parse({}),
     contacts: rows.contacts ?? [],
+    subscriptions: rows.subscriptions ?? [],
     standards: rows.standards ?? zStandards.parse({}),
     conduits: rows.conduits ?? [],
     risers: rows.risers ?? [],

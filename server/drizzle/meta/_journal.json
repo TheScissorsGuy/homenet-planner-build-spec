@@ -183,6 +183,13 @@
       "when": 1798572459458,
       "tag": "0025_wan_links",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1798632239809,
+      "tag": "0026_subscriptions",
+      "breakpoints": true
     }
   ]
 }

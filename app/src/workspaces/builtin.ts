@@ -22,6 +22,7 @@ import {
   Contact,
   FileClock,
   FileKey2,
+  ShieldAlert,
   FileText,
   Gauge,
   GitBranch,
@@ -82,6 +83,7 @@ const AccessPathsPage = lazy(() => import('./security/AccessPathsPage'));
 const HardeningPage = lazy(() => import('./security/HardeningPage'));
 const CertificatesPage = lazy(() => import('./security/CertificatesPage'));
 const CamerasPage = lazy(() => import('./security/CamerasPage'));
+const AdvisoriesPage = lazy(() => import('./security/AdvisoriesPage'));
 const BandwidthPage = lazy(() => import('./network/BandwidthPage'));
 const BackupInternetPage = lazy(() => import('./network/BackupInternetPage'));
 const CompliancePage = lazy(() => import('./security/CompliancePage'));
@@ -570,6 +572,18 @@ export function registerBuiltins(): void {
       keywords: ['tls', 'ssl', 'expiry', 'firmware', 'update', 'version'],
     },
     40,
+  );
+  page(
+    'security',
+    'advisories',
+    'Advisories',
+    {
+      component: AdvisoriesPage,
+      icon: ShieldAlert,
+      description: 'Known vulnerabilities (CISA KEV, vendor lists) matched to your devices.',
+      keywords: ['cve', 'kev', 'cisa', 'vulnerability', 'exploit', 'patch', 'advisory', 'firmware'],
+    },
+    42,
   );
   page(
     'security',

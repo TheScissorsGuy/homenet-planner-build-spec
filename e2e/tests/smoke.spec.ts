@@ -2390,3 +2390,71 @@ test('family problem report: sent from the status page, lands on an incident wit
   expect(after.filter((a) => a.source === 'family:report' && a.status === 'open')).toEqual([]);
   expect(consoleErrors).toEqual([]);
 });
+
+test('security advisories: matches, dismissing one, a CSV import and the device tab', async ({
+  page,
+  baseURL,
+}) => {
+  const foreign = trackForeignRequests(page, new URL(baseURL!).origin);
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  await page.goto('/security/advisories');
+  const rows = page.getByTestId('advisory-rows');
+  const swCore = rows.locator('tr[data-device="sw-core"][data-advisory="DEMO-2026-0001"]');
+  await expect(swCore).toContainText('Affected');
+  await expect(swCore).toContainText('in the affected range');
+  await expect(page.getByTestId('advisory-stats')).toContainText('Affected');
+  // The KEV download is off until the owner turns it on.
+  await expect(page.getByTestId('advisory-sources')).toContainText('Demo: 4 advisories');
+  await expect(page.getByRole('button', { name: 'Download now' })).toHaveCount(0);
+
+  // Dismiss the vendor-wide TP-Link notice on the spare switch.
+  const spare = rows.locator('tr[data-device="sw-spare-8p"][data-advisory="DEMO-2026-0004"]');
+  await spare.getByRole('button', { name: 'Dismiss' }).click();
+  const dialog = page.getByTestId('dismiss-dialog');
+  await dialog.getByLabel('Not affected').check();
+  await dialog.getByLabel('Note').fill('TL-SG108E is not in the bulletin');
+  await dialog.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(spare).toHaveCount(0); // hidden under "Not dismissed"
+  await page.getByLabel('Show').selectOption('dismissed');
+  await expect(spare).toContainText('TL-SG108E is not in the bulletin');
+  await page.getByLabel('Show').selectOption('open');
+
+  // A vendor CSV with versions: the NAS is past the fix, the printer isn't.
+  await page.getByTestId('advisory-file').setInputFiles({
+    name: 'vendor.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      'id,vendor,product,affected,fixed,severity\n' +
+        'PSA-E2E-1,Synology,DSM,< 7.2.2-72806,7.2.2-72806,high\n' +
+        'PSA-E2E-2,Brother,HL-L2350DW,<= 1.70,1.71,medium\n',
+    ),
+  });
+  await expect(page.getByTestId('import-result')).toContainText('CSV: 2 added');
+  await expect(rows.locator('tr[data-advisory="PSA-E2E-1"]')).toHaveCount(0);
+  // (Earlier tests leave two copies of the printer; both match.)
+  await expect(rows.locator('tr[data-advisory="PSA-E2E-2"]').first()).toContainText(
+    'No installed version recorded',
+  );
+
+  // The device's own Security tab lists what hits it.
+  await swCore.getByRole('link', { name: 'sw-core' }).click();
+  await expect(page.getByTestId('device-advisories')).toContainText('DEMO-2026-0001');
+
+  const siteId = await siteIdOf(page);
+  const alerts = (await (await page.request.get(`/api/v1/alerts?siteId=${siteId}`)).json()) as Array<{
+    source: string;
+    message: string;
+  }>;
+  expect(alerts.filter((a) => a.source === 'advisories').map((a) => a.message)).toContain(
+    'sw-core is affected by a security advisory: DEMO-2026-0001.',
+  );
+  expect(foreign, 'advisories page left the origin').toEqual([]);
+  expect(consoleErrors).toEqual([]);
+});

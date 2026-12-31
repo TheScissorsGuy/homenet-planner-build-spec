@@ -283,6 +283,11 @@ export const ENTITIES = {
     label: (r) => `Family report${r.who ? ` from ${str(r.who)}` : ''}`,
     url: (r) => `/operations/incidents?incident=${str(r.incidentId)}`,
   },
+  advisory_dismissal: {
+    table: s.advisoryDismissals,
+    label: (r) => `advisory dismissed (${str(r.reason)})`,
+    url: (r) => `/security/advisories?device=${str(r.deviceId)}`,
+  },
   maintenance_window: {
     table: s.maintenanceWindows,
     label: (r) => str(r.title),

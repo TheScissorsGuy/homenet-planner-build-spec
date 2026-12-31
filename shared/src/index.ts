@@ -59,3 +59,4 @@ export * from './subscriptions.js';
 export * from './deals.js';
 export * from './insurance.js';
 export * from './familyreports.js';
+export * from './advisories.js';

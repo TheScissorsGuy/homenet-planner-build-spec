@@ -65,6 +65,8 @@ import { subscriptionRoutes } from './modules/subscriptions.js';
 import { dealRoutes } from './modules/deals.js';
 import { insuranceRoutes } from './modules/insurance.js';
 import { familyReportRoutes } from './modules/familyreports.js';
+import { advisoryRoutes } from './modules/advisories.js';
+import { AdvisoryService } from './core/advisories.js';
 import { PriceWatchService } from './core/pricewatch.js';
 import { projectRoutes } from './modules/projects.js';
 import { attachmentRoutes } from './modules/attachments.js';
@@ -122,6 +124,7 @@ const MAIN_ONLY = [
   '/api/v1/app-backups',
   '/api/v1/assistant',
   '/api/v1/deals', // prices and offers are the real world, not a plan
+  '/api/v1/security/advisories', // advisories, dismissals and their alerts: the real devices
 ];
 
 const header = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || undefined;
@@ -215,6 +218,10 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
   const priceWatch = new PriceWatchService(db, (m) => app.log.warn(m));
   app.decorate('priceWatch', priceWatch);
   app.addHook('onReady', async () => priceWatch.start());
+  // Security advisories matched to devices; the KEV download only once the owner turns it on.
+  const advisories = new AdvisoryService(db, (m) => app.log.warn(m));
+  app.decorate('advisories', advisories);
+  app.addHook('onReady', async () => advisories.start());
   // Phase 17: the plan as tools, for the MCP server and the local AI assistant.
   const planTools = new PlanTools(app);
   app.decorate('planTools', planTools);
@@ -225,6 +232,7 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
     webhooks.close();
     appBackups.close();
     priceWatch.close();
+    advisories.close();
     offLintHooks();
     offHooks();
     await extensions.close();
@@ -455,6 +463,7 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
       await api.register(dealRoutes);
       await api.register(insuranceRoutes);
       await api.register(familyReportRoutes);
+      await api.register(advisoryRoutes);
       await api.register(projectRoutes);
       await api.register(attachmentRoutes);
       await api.register(floorPlanRoutes);

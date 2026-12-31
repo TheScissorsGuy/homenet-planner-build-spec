@@ -30,6 +30,7 @@ import { seedDemoSubscriptions } from './subscriptions.js';
 import { seedDemoDeals } from './deals.js';
 import { seedDemoInsurance } from './insurance.js';
 import { seedDemoFamilyReports } from './familyreports.js';
+import { seedDemoAdvisories } from './advisories.js';
 import { seedDemoHistory } from './history.js';
 import { seedDemoAgents } from './agents.js';
 import { seedDemoOps } from './ops.js';
@@ -899,6 +900,7 @@ export function seedDemo(db: Db): void {
     seedDemoDeals(m, { siteId });
     seedDemoInsurance(m, { siteId });
     seedDemoFamilyReports(m, { siteId });
+    seedDemoAdvisories(m, { siteId });
 
     const builds = seedDemoBuilds(m, { siteId, rackId: rack.id, coreId: core.device.id, vlans: V });
     if (builds) seedDemoProjects(m, { siteId, garageBuildId: builds.garageId, g: builds.g, rooms: R });

@@ -97,3 +97,52 @@ export const macSightings = sqliteTable(
     index('mac_sightings_site_idx').on(t.siteId),
   ],
 );
+
+/**
+ * Security advisories, from an imported KEV catalog or vendor CSV (or the optional KEV download).
+ * About products, not sites, so shared by every site; matched to devices on the fly.
+ */
+export const advisories = sqliteTable(
+  'advisories',
+  {
+    id: pk(),
+    source: text().notNull(),
+    ref: text().notNull(),
+    vendor: text().notNull(),
+    product: text().notNull(),
+    title: text().notNull(),
+    summary: text(),
+    severity: text().notNull().default('unknown'),
+    affected: text(),
+    fixed: text(),
+    exploited: integer({ mode: 'boolean' }).notNull().default(false),
+    ransomware: integer({ mode: 'boolean' }).notNull().default(false),
+    published: text(),
+    dueDate: text(),
+    action: text(),
+    url: text(),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex('advisories_uq').on(t.source, t.ref, t.vendor, t.product)],
+);
+
+/** "Not affected", "patched" or "risk accepted" for one advisory on one device. */
+export const advisoryDismissals = sqliteTable(
+  'advisory_dismissals',
+  {
+    id: pk(),
+    siteId: text()
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    advisoryId: text()
+      .notNull()
+      .references(() => advisories.id, { onDelete: 'cascade' }),
+    deviceId: text()
+      .notNull()
+      .references(() => devices.id, { onDelete: 'cascade' }),
+    reason: text().notNull(),
+    note: text(),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex('advisory_dismissals_uq').on(t.advisoryId, t.deviceId)],
+);

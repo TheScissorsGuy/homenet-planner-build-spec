@@ -12,6 +12,7 @@ import {
 import { useDeviceSecurity } from '@/lib/queries';
 import { Badge, Card, CardHeader, Spinner } from '@/components/ui/misc';
 import { ErrorBox, KeyValue, Mono } from '@/components/common/common';
+import { AdvisoryTable, useAdvisories } from './AdvisoriesPage';
 import { Checklist } from './Checklist';
 import { CERT_TONE, EXPOSURE_TONE, FIRMWARE_TONE, GradeBadge, ScoreReasons } from './common';
 
@@ -109,6 +110,27 @@ export function DeviceSecurityTab({ detail }: { detail: DeviceDetail }) {
           </div>
         </Card>
       </div>
+      <DeviceAdvisories deviceId={detail.device.id} siteId={detail.device.siteId} />
     </div>
+  );
+}
+
+/** Advisories that hit this device; only shown when there are some. */
+function DeviceAdvisories({ deviceId, siteId }: { deviceId: string; siteId: string }) {
+  const q = useAdvisories(siteId, deviceId);
+  const rows = q.data?.rows ?? [];
+  if (!rows.length) return null;
+  return (
+    <Card className="lg:col-span-2" data-testid="device-advisories">
+      <CardHeader
+        title={`Security advisories (${rows.filter((r) => r.status !== 'dismissed').length})`}
+        action={
+          <Link to="/security/advisories" search={{ device: deviceId }} className="text-xs text-accent">
+            All advisories
+          </Link>
+        }
+      />
+      <AdvisoryTable rows={rows} compact />
+    </Card>
   );
 }

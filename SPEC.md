@@ -42,7 +42,7 @@ Everything lives in **8 workspaces plus Settings** and a few global tools, so yo
 🛠️ Build          Part Picker · Projects · Floor Planner · Rack Builder · Catalog · Deals
 🌐 Network       Map · IP Plan · VLANs & Policy · Wi-Fi · Core Services
 📦 Inventory     Devices · New devices · Services · Cabling · Power & UPS · Spares · Lifecycle
-🛡️ Security      Exposure · Access Paths · Hardening · Certificates & Firmware · Compliance
+🛡️ Security      Exposure · Access Paths · Hardening · Certificates & Firmware · Advisories · Cameras · Compliance
 📡 Operations    Live Monitor · WAN/ISP · Config Backups · Incidents & Maintenance · Power-Loss Playbook · Backups
 📚 Docs          Wiki/Runbooks · Journal · Network Bible · Handover pack · Labels & Cards · Contacts · Subscriptions · Insurance report · Standards
 🔌 Connect       Integrations · Import/Export · Agents · Extensions · API & Webhooks · AI Assistant
@@ -264,6 +264,7 @@ Each project is a full page:
 - **MAC allowlist mode:** any MAC seen by agents or integrations that isn't in the inventory raises an alert
 - **Certificates:** an internal TLS certificate tracker (manual entry, or agent/integration discovery), with expiry warnings
 - **Firmware/versions:** current vs latest for each device. Latest versions can be entered by hand; optional opt-in checks are off by default.
+- **Advisories:** known vulnerabilities matched to devices. Advisories come from an imported CISA Known Exploited Vulnerabilities (KEV) JSON file or a vendor CSV (vendor, product, affected and fixed versions), or from a daily KEV download from cisa.gov that is off until the owner turns it on. A device matches on vendor, then product against its model or OS, then installed firmware against the affected range: *affected* (in range or below the fix) or *check* (product matches, version unknown); devices past the fix aren't listed. Each match can be dismissed per device (patched, not affected, risk accepted) with a note. One alert per in-use device that is affected, or may be hit by an exploited advisory naming its product. *(Added after Phase 17. See DECISIONS.md.)*
 - **Cameras:** each camera's aim (heading, field of view, range) on the floor plan, drawn as a view cone stopped by walls and seen through doors and windows, with blind spots per room on a Floor Planner layer; storage and bandwidth per recorder (NVR, NAS or server) from resolution, codec, frame rate, continuous or motion recording, and days kept; and checks that each camera is on the Cameras VLAN, can't reach the internet, is cabled to a PoE port and has a recorder
 - **Compliance:** a CIS-style home baseline checklist. Controls map to evidence in the app (policy matrix, backups, hardening checks), and it can export a report. Lets you add your own frameworks/controls.
 

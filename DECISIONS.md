@@ -1989,3 +1989,36 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
   phone.
 - **Demo:** a closed incident from last week with two joined reports (Sam and Alex, Wi-Fi upstairs) and its fix.
   Seeded as plain rows, like the other demo incidents, so it adds no audit entries.
+
+## Security advisories
+
+- **Sources are files first.** CISA's Known Exploited Vulnerabilities (KEV) catalog as its JSON file, or a vendor CSV
+  with flexible column names (vendor, product, affected, fixed, severity or CVSS score, exploited, title, url). A KEV
+  import replaces the previous KEV catalog (entries CISA dropped go); CSV imports add or update. The daily KEV
+  download (one GET of `cisa.gov`'s fixed feed URL, nothing sent about the network) is off until the owner turns it
+  on, per the no-outbound-by-default rule. NVD and vendor APIs aren't queried: they'd need per-device lookups that
+  reveal the inventory.
+- **Advisories are global** (about products, not sites) and stored straight from the import: thousands of KEV rows
+  would flood the audit log and search. Dismissals are ordinary audited entities. All advisory routes are main-only,
+  like Deals: they're about the real devices, not a plan branch.
+- **Matching:** vendor names are normalised (company suffixes, punctuation, a few aliases such as UBNT → Ubiquiti);
+  the product must match the device's model or OS name (short names like "U6+" only exactly); "Multiple Products"
+  style entries match on vendor alone and are only ever "check". The installed version is the device's firmware
+  field, else the version in its OS string ("OPNsense 25.7"). Affected ranges accept `<`, `<=`, `>`, `>=`, `=`,
+  `A - B`, `7.14.x`, with alternatives split by `||`, `;` or `,`. Active, planned and spare devices are matched;
+  retired ones aren't.
+- **Two outcomes, no guessing:** _affected_ when the version is in range or below the fix; _check_ when it can't be
+  told (no version recorded, or KEV, which lists no versions). Devices outside the range or past the fix aren't
+  listed. False positives are dismissed per device with a reason (patched, not affected, risk accepted).
+- **Alerts:** one per in-use device, not per advisory, so a big KEV import can't bury the bell: for affected matches,
+  or "check" matches of an exploited advisory that names the product. Error severity when an affected one is
+  exploited or critical, else warning. They follow firmware edits, dismissals and imports, and resolve themselves; an
+  alert resolved by hand comes back on the next change, since dismissing is how a match is silenced.
+- **Not in the security score yet:** the score is about configuration; advisories are shown beside it on the device's
+  Security tab instead.
+- **Demo:** four made-up advisories (ids `DEMO-…`, titles marked "demo advisory") so nothing passes for a real CVE:
+  RouterOS below the fix (sw-core affected), U6+ (one AP past the fix, one with no firmware), an exploited camera flaw
+  with no versions (one camera dismissed as not affected), and a vendor-wide TP-Link notice.
+- **Fixed along the way:** the Family reports commit failed CI on a type error in the limiter's constructor (it took
+  the `as const` literal type). The local gate missed it because `pnpm -s` hid tsc's output and a pipe hid the exit
+  code; the gate now checks exit codes.

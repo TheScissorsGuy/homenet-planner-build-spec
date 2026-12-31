@@ -384,6 +384,10 @@ export class ExtensionManager {
       warnings.push(
         'It may reach the internet, but only the hosts of the addresses you type into its settings.',
       );
+    if (m.credentials.length)
+      warnings.push(
+        `It sends ${m.credentials.map((c) => c.label).join(', ')} with its requests. The server reads it from a HOMENET_EXT_ environment variable named in its settings: it isn't stored here and the extension never sees it.`,
+      );
     const token = crypto.randomBytes(16).toString('hex');
     this.staged.set(token, { ...st, token, expires: Date.now() + STAGE_TTL_MS });
     return {
@@ -431,7 +435,7 @@ export class ExtensionManager {
             .get();
       const prevSettings = (before?.settings ?? kept?.value ?? {}) as Record<string, unknown>;
       if (kept) this.d.mainDb.delete(s.settings).where(eq(s.settings.id, keptId)).run();
-      const settings = validateSettings(m.settings, prevSettings).values;
+      const settings = validateSettings(m.settings, prevSettings, credentialKeys(m)).values;
       const values = {
         version: m.version,
         enabled: true,
@@ -513,7 +517,7 @@ export class ExtensionManager {
     const row = this.requireRow(id);
     const { manifest } = this.loadManifest(row);
     if (!manifest) throw badRequest('Its manifest is invalid');
-    const { values, errors } = validateSettings(manifest.settings, input);
+    const { values, errors } = validateSettings(manifest.settings, input, credentialKeys(manifest));
     if (errors.length)
       throw new AppError(
         400,
@@ -1079,7 +1083,11 @@ export class ExtensionManager {
   }
 
   private settingsOf(row: Row, manifest: ExtensionManifest): SettingsValues {
-    return validateSettings(manifest.settings, row.settings as Record<string, unknown>).values;
+    return validateSettings(
+      manifest.settings,
+      row.settings as Record<string, unknown>,
+      credentialKeys(manifest),
+    ).values;
   }
 
   /** Read the manifest from the extension's folder (the source of truth for in-place copies). */
@@ -1233,4 +1241,9 @@ function countFiles(dir: string): number {
 function safeRemove(target: string, root: string): void {
   const t = path.resolve(target);
   if (t.startsWith(path.resolve(root) + path.sep)) fs.rmSync(t, { recursive: true, force: true });
+}
+
+/** The settings that name a credential's environment variable. */
+function credentialKeys(m: ExtensionManifest): string[] {
+  return m.credentials.map((c) => c.envSetting);
 }

@@ -103,3 +103,23 @@ button.primary {
   background: var(--hn-panel-2);
   border: 1px solid var(--hn-border);
 }
+input,
+select {
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--hn-border);
+  background: var(--hn-bg);
+  color: var(--hn-fg);
+}
+label {
+  font-size: 12px;
+  color: var(--hn-muted);
+}
+.form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+}

@@ -91,6 +91,10 @@
     rpc: function (method, params) {
       return call('rpc', { method: method, params: params === undefined ? null : params });
     },
+    /** With the location permission: the browser's position, rounded (the browser asks first). */
+    location: function () {
+      return call('location.get');
+    },
     navigate: function (path) {
       call('navigate', path);
     },

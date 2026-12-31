@@ -17,6 +17,7 @@ import {
   type ExtensionPermission,
   type ExtensionPlanSnapshot,
   type SettingsValues,
+  EXT_CREDENTIAL_ENV,
 } from '@homenet/shared';
 import type { Db } from '../db/client.js';
 import * as s from '../db/schema/index.js';
@@ -78,6 +79,8 @@ const zFetch = z.object({
         .string()
         .max(64 * 1024)
         .optional(),
+      /** The id of one of the manifest's credentials: the server adds it to the request. */
+      credential: z.string().max(40).optional(),
     })
     .default({ method: 'GET' }),
 });
@@ -163,6 +166,30 @@ export function catalogList(db: Db, query: unknown) {
         .all()
     : [];
   return items.map((i) => ({ ...i, prices: prices.filter((p) => p.itemId === i.id) }));
+}
+
+/**
+ * A credential the manifest declares: its environment variable is named in a setting and must
+ * start HOMENET_EXT_, so an extension can't ask for SESSION_SECRET or another server secret.
+ */
+function credentialFor(c: HostCaller, id: string): { header: string; value: string; raw: string } {
+  const def = c.manifest.credentials.find((x) => x.id === id);
+  if (!def) throw forbidden(`${c.name} declares no credential "${id}"`);
+  const name = String(c.settings[def.envSetting] ?? '').trim();
+  if (!EXT_CREDENTIAL_ENV.test(name))
+    throw new AppError(
+      400,
+      'credential_missing',
+      `${def.label}: name its environment variable (starting HOMENET_EXT_) in ${c.name}'s settings`,
+    );
+  const value = (process.env[name] ?? '').trim();
+  if (!value)
+    throw new AppError(
+      400,
+      'credential_missing',
+      `${def.label}: set ${name} in the server's environment (docker-compose.yml or .env), then restart it`,
+    );
+  return { header: def.header, value: def.prefix + value, raw: value };
 }
 
 function need(c: HostCaller, p: ExtensionPermission): void {
@@ -345,11 +372,15 @@ export class ExtensionHost {
   /**
    * A web request to one of the hosts in the extension's network setting. Redirects are followed by
    * hand (at most 3) so each hop is checked; the body is cut at 1 MB; nothing else is sent (no
-   * cookies, no credentials).
+   * cookies, no credentials) except a credential the manifest declares, read from the server's
+   * environment, sent only to the first host and blanked out of what comes back.
    */
   private async fetch(c: HostCaller, a: z.infer<typeof zFetch>) {
     const allowed = new Set(allowedHostsOf(c.manifest, c.settings));
     let url = new URL(a.url);
+    const cred = a.init.credential ? credentialFor(c, a.init.credential) : null;
+    const credHost = url.hostname.toLowerCase();
+    const redact = (t: string) => (cred ? t.split(cred.raw).join('***') : t);
     for (let hop = 0; ; hop++) {
       if (url.protocol !== 'http:' && url.protocol !== 'https:')
         throw new Error('Only http and https addresses');
@@ -361,6 +392,7 @@ export class ExtensionHost {
         const headers = Object.fromEntries(
           Object.entries(a.init.headers ?? {}).filter(([k]) => !/^(cookie|authorization|host)$/i.test(k)),
         );
+        if (cred && url.hostname.toLowerCase() === credHost) headers[cred.header] = cred.value;
         const res = await unguardedFetch(url, {
           method: a.init.method,
           headers: { 'user-agent': 'HomeNetPlanner-extension', ...headers },
@@ -394,8 +426,8 @@ export class ExtensionHost {
           url: url.href,
           status: res.status,
           ok: res.ok,
-          headers: Object.fromEntries(res.headers.entries()),
-          text: Buffer.concat(chunks).toString('utf8'),
+          headers: Object.fromEntries([...res.headers.entries()].map(([k, v]) => [k, redact(v)])),
+          text: redact(Buffer.concat(chunks).toString('utf8')),
           truncated,
         };
       } catch (e) {

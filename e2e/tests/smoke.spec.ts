@@ -2458,3 +2458,61 @@ test('security advisories: matches, dismissing one, a CSV import and the device 
   expect(foreign, 'advisories page left the origin').toEqual([]);
   expect(consoleErrors).toEqual([]);
 });
+
+test('gas prices extension: location through the app, the key message, and the price log', async ({
+  page,
+  baseURL,
+}) => {
+  const foreign = trackForeignRequests(page, new URL(baseURL!).origin);
+  await page.context().grantPermissions(['geolocation'], { origin: new URL(baseURL!).origin });
+  await page.context().setGeolocation({ latitude: 39.7512345, longitude: -104.9912345 });
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+
+  // Offered, not installed. The review shows the location permission and where the key comes from.
+  await page.goto('/connect/extensions');
+  const card = page.getByTestId('ext-homenet.fuel-prices');
+  await expect(card).toContainText('Not installed');
+  await card.getByTestId('ext-install').click();
+  await expect(page.getByTestId('perm-location')).toContainText('Your location');
+  await expect(page.getByTestId('perm-network')).toContainText('high');
+  await expect(page.getByText(/HOMENET_EXT_ environment variable/)).toBeVisible();
+  await page.getByTestId('approve-install').click();
+  await expect(card.getByTestId('ext-state')).toHaveText('Enabled');
+
+  await page.goto('/build/homenet-fuel-prices-prices');
+  const f = page.frameLocator('[data-testid="ext-frame-homenet.fuel-prices-prices"]');
+  await expect(f.locator('#rows')).toContainText('No search yet');
+
+  // The app gets the position for the sandboxed frame; with no key set, nothing is sent and it says why.
+  await f.locator('#locate').click();
+  await expect(f.locator('#msg')).toContainText(
+    "set HOMENET_EXT_GOOGLE_PLACES_KEY in the server's environment",
+  );
+  await f.locator('#place').fill('80202');
+  await f.locator('#search').click();
+  await expect(f.locator('#msg')).toContainText('HOMENET_EXT_GOOGLE_PLACES_KEY');
+
+  // The log needs no key.
+  await expect(f.locator('#log-rows')).toContainText('No prices logged yet');
+  await f.locator('#l-station').fill('Corner Shell');
+  await f.locator('#l-price').fill('3.19 9/10');
+  await f.locator('#l-add').click();
+  await expect(f.locator('#cheapest')).toContainText('Regular: $3.199 at Corner Shell');
+  await f.locator('#l-station').fill('Gas-N-Go');
+  await f.locator('#l-grade').selectOption('diesel');
+  await f.locator('#l-price').fill('$3.89');
+  await f.locator('#l-add').click();
+  await expect(f.locator('#cheapest')).toContainText('Diesel: $3.890 at Gas-N-Go');
+  await f.locator('#l-station').fill('Typo Fuel');
+  await f.locator('#l-price').fill('99');
+  await f.locator('#l-add').click();
+  await expect(f.locator('#log-msg')).toContainText('price per gallon');
+  await f.locator('#log-rows tr', { hasText: 'Gas-N-Go' }).getByRole('button', { name: 'Delete' }).click();
+  await expect(f.locator('#log-rows')).not.toContainText('Gas-N-Go');
+  await expect(f.locator('#log-rows tr')).toHaveCount(1);
+  expect(foreign, 'gas prices page left the origin').toEqual([]);
+});

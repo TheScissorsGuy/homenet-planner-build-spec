@@ -2022,3 +2022,36 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
 - **Fixed along the way:** the Family reports commit failed CI on a type error in the limiter's constructor (it took
   the `as const` literal type). The local gate missed it because `pnpm -s` hid tsc's output and a pipe hid the exit
   code; the gate now checks exit codes.
+
+## Gas prices extension (US)
+
+- **An extension, not a core feature**, as asked. It's bundled with the examples and offered on Connect › Extensions,
+  not installed. Installing it asks for `network` (high risk) and `location`.
+- **Source: Google's Places API (New)**, `fuelOptions` on gas stations. It's the one sanctioned API with US pump
+  prices; GasBuddy has no public API, and scraping its pages would break their terms. It needs the user's own Google
+  Maps Platform key with the Places API (New) turned on. Google bills it at its Enterprise rate after a monthly free
+  allowance, so results are kept 30 minutes by default (`cacheMinutes`) and a grade change reuses them. Requests
+  carry a field mask asking only for id, name, address, location and fuel prices.
+- **Nothing is sent until you press a button.** No scheduled job. With no key in the environment it fails before any
+  request, with a message saying which variable to set.
+- **Location goes through the app.** The frame is sandboxed with an opaque origin and can't use the Geolocation API.
+  A new bridge call, `location.get`, is answered by the app (never the server) for an extension with the new
+  `location` permission. The browser asks the user, and the app rounds the position to 3 decimals (about 110 m)
+  before the frame sees it. Browsers share a position only over HTTPS or on localhost. Over plain http on the LAN it
+  says so, and you type a ZIP code or town instead: that's a Text Search, and has no distances.
+- **Keys come from the environment, not settings (§1).** A manifest `credentials` entry names a text setting holding an
+  environment variable's name. Settings validation accepts only `HOMENET_EXT_[A-Z0-9_]+` there, so a pasted key, or
+  `SESSION_SECRET`, is refused. `host.fetch` adds the header for the first allowed host only (not across a redirect to
+  another host) and replaces the value with `***` in the reply's body and headers. The extension process never has
+  it. The secret-looking-text check alone would have let a raw `AIza…` key through, which is why the name check exists.
+- **The saving per fill-up** = (reference price − station price) × gallons − (extra miles × 2 ÷ mpg) × station price.
+  Searching by position, the reference is the nearest station with that grade. Searching by place there are no
+  distances, so the reference is the dearest listed and no driving cost is taken off; the page says so. Distances are
+  straight-line, not road miles, so a real trip costs a little more than shown. Prices older than 3 days are flagged.
+- **The price log** (up to 200 entries, kept in the extension's own storage) works without a key. It accepts `3.299`,
+  `$3.29` and the pump's `3.29 9/10`. Dates can't be in the future, and it shows the cheapest of each grade in the last 7
+  days.
+- **No `<form>`** in the page: the frame sandbox has no `allow-forms`, so a submit is blocked before any handler runs
+  (the e2e test caught it). Noted in extensions/README.md for extension authors.
+- The UI kit gained input, select, label and `.form-row` styles (`.form-row`, not `.row`, which an example already
+  uses). It also gained `homenet.location()`, and `host.fetch` takes a `credential` option.

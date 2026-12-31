@@ -1,0 +1,84 @@
+{
+  "manifestVersion": 1,
+  "id": "homenet.fuel-prices",
+  "name": "Gas prices",
+  "version": "1.0.0",
+  "description": "Finds the cheapest gas near you (US), with what a full tank there saves after the drive, and keeps a log of prices you've seen. Searches go to Google's Places API with your own API key, only when you press Search. The log works without one.",
+  "author": "HomeNet Planner examples",
+  "minAppVersion": "0.1.0",
+  "permissions": ["network", "location"],
+  "networkSetting": "endpoint",
+  "credentials": [
+    {
+      "id": "google",
+      "label": "Google Maps Platform API key",
+      "envSetting": "apiKeyEnv",
+      "header": "X-Goog-Api-Key"
+    }
+  ],
+  "settings": {
+    "type": "object",
+    "properties": {
+      "apiKeyEnv": {
+        "type": "string",
+        "title": "API key's environment variable",
+        "description": "The name of the server environment variable holding your Google Maps Platform key (with the Places API (New) turned on). Set the key itself in docker-compose.yml or .env, never here.",
+        "default": "HOMENET_EXT_GOOGLE_PLACES_KEY"
+      },
+      "place": {
+        "type": "string",
+        "title": "Default ZIP code or town",
+        "description": "Searched when you don't use your location. Example: 80202 or Denver, CO"
+      },
+      "grade": {
+        "type": "string",
+        "title": "Grade",
+        "enum": ["regular", "midgrade", "premium", "diesel"],
+        "default": "regular"
+      },
+      "radiusMiles": {
+        "type": "number",
+        "title": "Search radius (miles)",
+        "default": 5,
+        "minimum": 1,
+        "maximum": 30
+      },
+      "tankGallons": {
+        "type": "number",
+        "title": "Gallons in a fill-up",
+        "default": 12,
+        "minimum": 1,
+        "maximum": 60
+      },
+      "mpg": { "type": "number", "title": "Miles per gallon", "default": 25, "minimum": 5, "maximum": 150 },
+      "cacheMinutes": {
+        "type": "integer",
+        "title": "Keep results for (minutes)",
+        "description": "The same search within this time reuses the last answer instead of asking Google (each search is billed to your key).",
+        "default": 30,
+        "minimum": 0,
+        "maximum": 1440
+      },
+      "endpoint": {
+        "type": "array",
+        "items": { "type": "string" },
+        "title": "API address",
+        "description": "The only host it may reach. Leave it as Google's Places API.",
+        "default": ["https://places.googleapis.com/v1/"],
+        "maxItems": 1
+      }
+    }
+  },
+  "backend": "backend.mjs",
+  "contributes": {
+    "pages": [
+      {
+        "id": "prices",
+        "workspace": "build",
+        "label": "Gas prices",
+        "description": "The cheapest gas nearby and the prices you've logged.",
+        "entry": "ui/index.html"
+      }
+    ]
+  }
+}

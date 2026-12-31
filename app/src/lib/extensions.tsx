@@ -17,6 +17,7 @@ import {
   type ExtensionHighlight,
   type ExtensionInfo,
   type ExtensionUiContext,
+  roundCoord,
 } from '@homenet/shared';
 import { api, errorMessage, planContext } from './api';
 import { useApp, useSiteId } from './app-state';
@@ -93,6 +94,10 @@ export function ExtensionFrame({
         } else if (m.method === 'resize') {
           const n = Number((m.params as { height?: unknown } | undefined)?.height);
           if (Number.isFinite(n)) setH(Math.max(60, Math.min(4000, Math.round(n))));
+        } else if (m.method === 'location.get') {
+          if (!ctxRef.current.permissions.includes('location'))
+            throw new Error('This extension was not given the "location" permission');
+          value = await browserLocation();
         } else {
           const r = await api.post<{ value: unknown }>(`/extensions/${encodeURIComponent(ext.id)}/ui`, {
             method: m.method,
@@ -126,6 +131,39 @@ export function ExtensionFrame({
       className="w-full rounded-lg border border-border bg-panel"
       style={{ height: h }}
     />
+  );
+}
+
+/**
+ * The browser's position for a frame with the location permission, rounded to about 110 m. The
+ * frame itself can't ask: it's sandboxed without geolocation. Browsers share a position only in a
+ * secure context (HTTPS, or localhost).
+ */
+function browserLocation(): Promise<{ lat: number; lng: number; accuracyM: number }> {
+  if (!window.isSecureContext || !('geolocation' in navigator))
+    return Promise.reject(
+      new Error(
+        'The browser shares your location only when the app is opened over HTTPS or on localhost. Type a ZIP code or town instead.',
+      ),
+    );
+  return new Promise((resolve, reject) =>
+    navigator.geolocation.getCurrentPosition(
+      (p) =>
+        resolve({
+          lat: roundCoord(p.coords.latitude),
+          lng: roundCoord(p.coords.longitude),
+          accuracyM: Math.max(110, Math.round(p.coords.accuracy)),
+        }),
+      (e) =>
+        reject(
+          new Error(
+            e.code === e.PERMISSION_DENIED
+              ? 'Location is blocked for this site in the browser. Allow it, or type a ZIP code or town.'
+              : "Couldn't get your location. Type a ZIP code or town instead.",
+          ),
+        ),
+      { enableHighAccuracy: false, timeout: 15_000, maximumAge: 5 * 60_000 },
+    ),
   );
 }
 

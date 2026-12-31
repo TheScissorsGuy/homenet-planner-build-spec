@@ -191,6 +191,13 @@ Device credentials are **never stored**. A device has only a _credential referen
   keys are derived from `DATA_DIR/app.secret`, not stored. The family status page is off by default.
 - Extensions can't reach the network either. One that asks for the `network` permission (shown as high risk when you
   install it) may fetch only from the hosts of the addresses you type into its settings, through the server.
+- An extension's API key is never stored. Its settings name a `HOMENET_EXT_…` environment variable, and the server
+  adds the value to the extension's requests to its allowed hosts. The extension never sees the key, and any echo of
+  it in a reply is blanked out. Location (the `location` permission) is read by the app only when you press the
+  extension's button, after the browser asks you, and is rounded to about 110 m.
+- The **Gas prices** example (Build › Gas prices once installed) searches Google's Places API only when you press
+  Search, and only with your own key in `HOMENET_EXT_GOOGLE_PLACES_KEY`. Without a key it sends nothing; its price
+  log still works.
 
 ## Connect, sharing and backups
 

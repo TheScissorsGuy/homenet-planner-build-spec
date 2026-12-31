@@ -1,0 +1,334 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="/ext-sdk/homenet-ui.css" />
+    <script src="/ext-sdk/homenet-ui.js"></script>
+    <style>
+      section {
+        margin-bottom: 20px;
+      }
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .good {
+        color: var(--hn-ok);
+      }
+      .warn {
+        color: var(--hn-warn);
+      }
+      .err {
+        color: var(--hn-danger);
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 8px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <section>
+      <h2>Cheapest gas nearby</h2>
+      <p class="muted" style="margin-top: 0">
+        Asks Google's Places API when you press a button, with your key from the server's environment. Your
+        location is used only for that search and is rounded to about 100 m first.
+      </p>
+      <div class="form-row">
+        <button class="primary" id="locate">Use my location</button>
+        <span class="muted">or</span>
+        <input id="place" placeholder="ZIP code or town" aria-label="ZIP code or town" size="18" />
+        <button id="search">Search</button>
+        <select id="grade" aria-label="Grade"></select>
+      </div>
+      <p id="msg" class="muted"></p>
+      <table>
+        <thead>
+          <tr>
+            <th>Station</th>
+            <th class="num">Distance</th>
+            <th class="num">Per gallon</th>
+            <th>Updated</th>
+            <th class="num">Fill-up saves</th>
+          </tr>
+        </thead>
+        <tbody id="rows">
+          <tr>
+            <td colspan="5" class="muted">No search yet.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p id="note" class="muted"></p>
+    </section>
+
+    <section>
+      <h2>Prices you've seen</h2>
+      <p class="muted" style="margin-top: 0">Stored in this app only. Works without an API key.</p>
+      <div id="cheapest" class="chips"></div>
+      <!-- Not a <form>: the sandbox has no allow-forms, so a submit would be blocked. -->
+      <div id="log-form" class="form-row">
+        <span class="field"
+          ><label for="l-station">Station</label><input id="l-station" placeholder="Shell, Main St" size="18"
+        /></span>
+        <span class="field"
+          ><label for="l-grade">Grade</label
+          ><select id="l-grade"></select
+        ></span>
+        <span class="field"
+          ><label for="l-price">$/gal</label
+          ><input id="l-price" placeholder="3.299" size="6" inputmode="decimal"
+        /></span>
+        <span class="field"><label for="l-date">Date</label><input id="l-date" type="date" /></span>
+        <span class="field"><label for="l-note">Note</label><input id="l-note" size="16" /></span>
+        <button id="l-add">Add</button>
+      </div>
+      <p id="log-msg" class="muted"></p>
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Station</th>
+            <th>Grade</th>
+            <th class="num">Per gallon</th>
+            <th>Note</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="log-rows"></tbody>
+      </table>
+    </section>
+
+    <script>
+      var esc = homenet.esc;
+      var state = null;
+      var $ = function (id) {
+        return document.getElementById(id);
+      };
+      function usd(n) {
+        return '$' + Number(n).toFixed(3);
+      }
+      function signed(n) {
+        if (Math.abs(n) < 0.005) return '$0.00';
+        return (n > 0 ? 'saves $' : 'costs $') + Math.abs(n).toFixed(2);
+      }
+      function when(iso) {
+        if (!iso) return '<span class="muted">unknown</span>';
+        var days = Math.floor((Date.now() - Date.parse(iso)) / 86400000);
+        return days <= 0 ? 'today' : days === 1 ? 'yesterday' : days + ' days ago';
+      }
+      function say(id, text, cls) {
+        $(id).className = cls || 'muted';
+        $(id).textContent = text;
+        homenet.resize();
+      }
+
+      function renderSearch(r) {
+        if (!r) return;
+        var g = state.grades[r.grade];
+        $('rows').innerHTML =
+          r.rows
+            .map(function (s) {
+              return (
+                '<tr data-station="' +
+                esc(s.id) +
+                '"><td>' +
+                esc(s.name) +
+                (s.reference ? ' <span class="chip">reference</span>' : '') +
+                '<div class="muted mono">' +
+                esc(s.address) +
+                '</div></td><td class="num">' +
+                (s.miles == null ? '<span class="muted">-</span>' : s.miles.toFixed(1) + ' mi') +
+                '</td><td class="num">' +
+                usd(s.price) +
+                '</td><td' +
+                (s.stale ? ' class="warn" title="Stations don\'t always report daily"' : '') +
+                '>' +
+                when(s.updated) +
+                '</td><td class="num ' +
+                (s.netSaving > 0.005 ? 'good' : s.netSaving < -0.005 ? 'warn' : '') +
+                '">' +
+                (s.reference ? '<span class="muted">-</span>' : signed(s.netSaving)) +
+                '</td></tr>'
+              );
+            })
+            .join('') ||
+          '<tr><td colspan="5" class="muted">None of the ' +
+            r.stations +
+            ' stations found lists a ' +
+            esc(g.toLowerCase()) +
+            ' price.</td></tr>';
+        var where = r.query.place ? 'in ' + r.query.place : 'within ' + r.query.radiusMiles + ' miles of you';
+        say(
+          'msg',
+          r.stations +
+            ' station(s) ' +
+            where +
+            (r.withoutPrice ? ', ' + r.withoutPrice + ' without a ' + g.toLowerCase() + ' price' : '') +
+            '. ' +
+            (r.cached ? 'Kept from ' : 'Checked ') +
+            new Date(r.at).toLocaleTimeString() +
+            '.',
+        );
+        $('note').textContent = r.reference
+          ? 'A fill-up of ' +
+            state.settings.tankGallons +
+            ' gal compared with ' +
+            r.reference.name +
+            ' (' +
+            (r.query.place ? 'the dearest listed' : 'the nearest') +
+            ', ' +
+            usd(r.reference.price) +
+            ')' +
+            (r.query.place
+              ? '. Searching by place gives no distances, so no driving cost is taken off.'
+              : ', less the gas used driving the extra miles there and back at ' +
+                state.settings.mpg +
+                ' mpg.')
+          : '';
+        homenet.resize();
+      }
+
+      function renderLog() {
+        var c = state.cheapest;
+        $('cheapest').innerHTML =
+          Object.keys(c)
+            .map(function (k) {
+              return (
+                '<span class="chip">' +
+                esc(state.grades[k]) +
+                ': ' +
+                usd(c[k].price) +
+                ' at ' +
+                esc(c[k].station) +
+                ' (' +
+                esc(c[k].date) +
+                ')</span>'
+              );
+            })
+            .join('') || '<span class="muted">Nothing logged in the last 7 days.</span>';
+        $('log-rows').innerHTML =
+          state.log
+            .map(function (e) {
+              return (
+                '<tr><td class="mono">' +
+                esc(e.date) +
+                '</td><td>' +
+                esc(e.station) +
+                '</td><td>' +
+                esc(state.grades[e.grade]) +
+                '</td><td class="num">' +
+                usd(e.price) +
+                '</td><td class="muted">' +
+                esc(e.note) +
+                '</td><td><button data-del="' +
+                esc(e.id) +
+                '" aria-label="Delete">Delete</button></td></tr>'
+              );
+            })
+            .join('') || '<tr><td colspan="6" class="muted">No prices logged yet.</td></tr>';
+        homenet.resize();
+      }
+
+      function load() {
+        return homenet.rpc('status').then(function (st) {
+          var first = !state;
+          state = st;
+          if (first) {
+            var opts = Object.keys(st.grades)
+              .map(function (k) {
+                return '<option value="' + k + '">' + esc(st.grades[k]) + '</option>';
+              })
+              .join('');
+            $('grade').innerHTML = opts;
+            $('l-grade').innerHTML = opts;
+            $('grade').value = st.settings.grade;
+            $('l-grade').value = st.settings.grade;
+            $('place').value = st.settings.place;
+            $('l-date').value = new Date().toISOString().slice(0, 10);
+          }
+          renderSearch(st.last);
+          renderLog();
+        });
+      }
+
+      function search(params) {
+        params.grade = $('grade').value;
+        say('msg', 'Searching…');
+        return homenet.rpc('search', params).then(
+          function (r) {
+            state.last = r;
+            renderSearch(r);
+          },
+          function (e) {
+            say('msg', e.message, 'err');
+          },
+        );
+      }
+
+      $('locate').addEventListener('click', function () {
+        say('msg', 'Asking the browser where you are…');
+        homenet.location().then(
+          function (p) {
+            return search({ lat: p.lat, lng: p.lng });
+          },
+          function (e) {
+            say('msg', e.message, 'err');
+          },
+        );
+      });
+      $('search').addEventListener('click', function () {
+        search({ place: $('place').value });
+      });
+      $('place').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') search({ place: $('place').value });
+      });
+      $('grade').addEventListener('change', function () {
+        if (state && state.last)
+          search(state.last.query.place ? { place: state.last.query.place } : state.last.query);
+      });
+      function addPrice() {
+        homenet
+          .rpc('addPrice', {
+            station: $('l-station').value,
+            grade: $('l-grade').value,
+            price: $('l-price').value,
+            date: $('l-date').value,
+            note: $('l-note').value,
+          })
+          .then(
+            function () {
+              $('l-station').value = '';
+              $('l-price').value = '';
+              $('l-note').value = '';
+              say('log-msg', 'Added.');
+              return load();
+            },
+            function (err) {
+              say('log-msg', err.message, 'err');
+            },
+          );
+      }
+      $('l-add').addEventListener('click', addPrice);
+      $('log-form').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && e.target.tagName === 'INPUT') addPrice();
+      });
+      $('log-rows').addEventListener('click', function (e) {
+        var id = e.target.getAttribute && e.target.getAttribute('data-del');
+        if (id) homenet.rpc('deletePrice', { id: id }).then(load);
+      });
+
+      homenet.ready.then(load).catch(function (e) {
+        say('msg', e.message, 'err');
+      });
+      homenet.autoResize();
+    </script>
+  </body>
+</html>

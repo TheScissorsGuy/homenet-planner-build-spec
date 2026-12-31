@@ -100,10 +100,19 @@ export interface HostApi {
     delete(key: string): Promise<null>;
     keys(): Promise<string[]>;
   };
-  /** network: only to the hosts of the URLs in the setting the manifest's `networkSetting` names. */
+  /**
+   * network: only to the hosts of the URLs in the setting the manifest's `networkSetting` names.
+   * `credential` names one of the manifest's `credentials`: the server adds the key from its
+   * environment to the request; the extension never sees it.
+   */
   fetch(
     url: string,
-    init?: { method?: 'GET' | 'HEAD' | 'POST'; headers?: Record<string, string>; body?: string },
+    init?: {
+      method?: 'GET' | 'HEAD' | 'POST';
+      headers?: Record<string, string>;
+      body?: string;
+      credential?: string;
+    },
   ): Promise<FetchResult>;
   /** The current settings (also passed to onSettings when they change). */
   settings(): SettingsValues;
@@ -165,6 +174,8 @@ export interface HomenetUi {
   catalog: { list(query?: { q?: string; category?: string; limit?: number }): Promise<unknown[]> };
   settings(): Promise<SettingsValues>;
   rpc<T = unknown>(method: string, params?: unknown): Promise<T>;
+  /** location: where the browser is, rounded to about 110 m. Rejects if blocked or not HTTPS. */
+  location(): Promise<{ lat: number; lng: number; accuracyM: number }>;
   navigate(path: string): void;
   resize(height?: number): void;
   /** Keep the frame as tall as its content. */

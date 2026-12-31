@@ -19,6 +19,10 @@ services:
       # Passphrase for encrypted app backups (Settings › App Backup). Put it in a .env file next to this one
       # (never commit it) or export it in the shell. Keep a copy off the server: without it, backups can't be restored.
       BACKUP_PASSPHRASE: '${BACKUP_PASSPHRASE:-}'
+      # Keys for extensions (Connect › Extensions): only variables starting HOMENET_EXT_ can be used, and only
+      # by an extension whose settings name them. Example: the Gas prices extension's Google Places API key.
+      # Put the value in .env (never commit it); leave it empty to keep the extension's search off.
+      HOMENET_EXT_GOOGLE_PLACES_KEY: '${HOMENET_EXT_GOOGLE_PLACES_KEY:-}'
     volumes:
       # Database (homenet.db) and uploads. A named volume works with the non-root user out of the box.
       # To use a host folder instead: create it, `chown 1000:1000 ./data`, then use `./data:/data`.

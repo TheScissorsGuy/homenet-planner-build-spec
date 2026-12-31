@@ -8,11 +8,12 @@ Extensions are local files: a folder or a zip you install on **Connect › Exten
 
 ## The examples here
 
-| Folder          | Shows                                                                                                      |
-| --------------- | ---------------------------------------------------------------------------------------------------------- |
-| `vlan-devices/` | A dashboard widget with no backend: a sandboxed frame that reads the plan through the bridge.              |
-| `dns-hygiene/`  | A backend with a lint rule, a config generator (Unbound local-data) and a map overlay.                     |
-| `price-lookup/` | The opt-in price lookup: `network` permission, a settings list of URLs, a daily job, a command and a page. |
+| Folder          | Shows                                                                                                        |
+| --------------- | ------------------------------------------------------------------------------------------------------------ |
+| `vlan-devices/` | A dashboard widget with no backend: a sandboxed frame that reads the plan through the bridge.                |
+| `dns-hygiene/`  | A backend with a lint rule, a config generator (Unbound local-data) and a map overlay.                       |
+| `price-lookup/` | The opt-in price lookup: `network` permission, a settings list of URLs, a daily job, a command and a page.   |
+| `fuel-prices/`  | Gas prices near you (US): `location` and `network`, an API key from the environment (`credentials`), a page. |
 
 They're offered on Connect › Extensions, not installed. Their logic is tested in
 `server/test/extensions.examples.test.ts`.
@@ -82,10 +83,28 @@ The app validates it on install and says what's wrong. Contribution ids are regi
 | `catalog:write` | Record catalog prices.                                                                                                                                   |
 | `alerts`        | Raise and resolve alerts in the top bar.                                                                                                                 |
 | `network`       | Fetch from the hosts of the http(s) URLs in the setting named by `networkSetting`, and nothing else.                                                     |
+| `location`      | `homenet.location()` in a frame: the app asks the browser (which asks the user) and returns `{ lat, lng, accuracyM }` rounded to 3 decimals.             |
 
 An update that asks for more waits, disabled, until the owner approves it. Lint rules, exporters, overlays and hooks
 read the plan, so they need `plan:read`. Settings are stored in plain text: values that look like passwords or keys are
 refused.
+
+### API keys (`credentials`)
+
+An extension with `network` can declare keys the server adds to its requests, so the key itself is never in its
+settings and the extension never sees it:
+
+```json
+"credentials": [{ "id": "google", "label": "Google Maps Platform API key", "envSetting": "apiKeyEnv", "header": "X-Goog-Api-Key" }]
+```
+
+`envSetting` is a text setting holding the name of an environment variable. Only names starting `HOMENET_EXT_` are
+accepted, so no other server secret can be named, and a pasted key is refused. The backend asks for it with
+`host.fetch(url, { credential: 'google' })`. The server reads the variable, sets the header (after `prefix`, if
+given) for the first host only, never across a redirect to another host, and blanks the value out of the reply. Set the
+variable in `docker-compose.yml` or `.env`.
+
+Frames are sandboxed without `allow-forms`, so a `<form>` submit is blocked: use a button with a click handler.
 
 ## The backend
 

@@ -405,10 +405,12 @@ A modular rules engine that runs on save. Results appear on the Overview, inline
 - **The core uses the same registries**, so the built-in features are effectively first-party extensions
 - **Permissions** are declared in the manifest and approved on install. Backend extensions are isolated (worker/process) with timeouts, and an extension that crashes is disabled without taking down the app.
 - **Management UI:** install from a file or folder, enable/disable, configure, update, uninstall (keeping or deleting its data)
-- **Developer kit:** the `@homenet/extension-sdk` typed package, a `create-extension` scaffold, hot reload in dev mode, and docs. **Example extensions:** (1) a devices-per-VLAN widget, (2) a lint rule plus a config generator, (3) the opt-in price lookup.
+- **Developer kit:** the `@homenet/extension-sdk` typed package, a `create-extension` scaffold, hot reload in dev mode, and docs. **Example extensions:** (1) a devices-per-VLAN widget, (2) a lint rule plus a config generator, (3) the opt-in price lookup, (4) a gas price finder (US).
 - Local files only, with no remote marketplace
 
 *(Phase 13 ships the runtime, permissions (`plan:read`, `plan:write`, `catalog:read`, `catalog:write`, `alerts`, `network`), the management UI, the SDK, the scaffold, hot reload and the three examples. Extension points today: pages, device tabs, dashboard widgets, palette commands, map overlays, lint rules, exporters/config generators, event hooks and scheduled jobs. Catalog categories, compatibility rules, importers, node renderers, integrations, agent collectors and AI tools become extension points with the phases that build them (14–17). UI runs in sandboxed iframes; backends in a separate sandboxed Node process. See DECISIONS.md, Phase 13.)*
+
+- **Gas prices example (US):** a Build page that finds the cheapest gas near you, either from the browser's location or from a ZIP code or town. For each station it shows what a fill-up there saves against the nearest one, after the gas burned driving the extra distance. Prices come from Google's Places API (New) with the user's own key, and only when they press Search. It also keeps a log of prices you've seen yourself, which works without a key. It added two opt-in platform pieces: a `location` permission (the app asks the browser and passes the frame a position rounded to about 110 m) and manifest `credentials` (the server adds a key read from a `HOMENET_EXT_…` environment variable to the extension's requests; the key is never stored and the extension never sees it). *(Added after Phase 17. See DECISIONS.md.)*
 
 ---
 

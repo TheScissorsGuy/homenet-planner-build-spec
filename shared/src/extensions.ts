@@ -36,6 +36,7 @@ export const EXTENSION_PERMISSIONS = [
   'catalog:write',
   'alerts',
   'network',
+  'location',
 ] as const;
 export type ExtensionPermission = (typeof EXTENSION_PERMISSIONS)[number];
 
@@ -68,7 +69,22 @@ export const EXTENSION_PERMISSION_INFO: Record<
       'Make web requests, but only to the hosts of the addresses you type into its settings. Nothing else leaves your network.',
     risk: 'high',
   },
+  location: {
+    label: 'Your location',
+    description:
+      'Ask the browser where you are, only when you press its button; your browser asks you first. It gets the position rounded to about 100 m.',
+    risk: 'medium',
+  },
 };
+
+/**
+ * Credentials an extension uses come from the server's environment, never from its settings: a
+ * setting names the variable (which must start with this prefix, so no other server secret can be
+ * named) and the server adds it to the request's header itself. The extension never sees it.
+ */
+export const EXT_CREDENTIAL_ENV = /^HOMENET_EXT_[A-Z0-9_]{1,60}$/;
+/** Location given to a frame: rounded to 3 decimal places (about 110 m). */
+export const roundCoord = (v: number) => Math.round(v * 1000) / 1000;
 
 /** Plan entities an extension with plan:write may create or update. */
 export const EXTENSION_WRITABLE_ENTITIES = ['device', 'service', 'journal_entry', 'wiki_page'] as const;
@@ -136,10 +152,13 @@ export function settingsDefaults(schema: SettingsSchema | undefined): SettingsVa
 /**
  * Validate settings values against the schema. Unknown keys are dropped. Values that read like a
  * password or key are refused: settings are stored in plain text and never hold secrets (§1).
+ * `credentialKeys` are the settings that name a credential's environment variable: they take only
+ * such a name (HOMENET_EXT_…), so a key pasted there by mistake is refused, not stored.
  */
 export function validateSettings(
   schema: SettingsSchema | undefined,
   values: Record<string, unknown>,
+  credentialKeys: readonly string[] = [],
 ): { values: SettingsValues; errors: Array<{ key: string; message: string }> } {
   const out = settingsDefaults(schema);
   const errors: Array<{ key: string; message: string }> = [];
@@ -159,6 +178,13 @@ export function validateSettings(
         else if (v.length > 2000) errors.push({ key, message: 'at most 2000 characters' });
         else if (d.enum && !d.enum.includes(v))
           errors.push({ key, message: `must be one of ${d.enum.join(', ')}` });
+        else if (credentialKeys.includes(key) && v.trim() && !EXT_CREDENTIAL_ENV.test(v.trim()))
+          errors.push({
+            key,
+            message:
+              'The name of an environment variable starting HOMENET_EXT_ (set on the server), never the key itself',
+          });
+        else if (credentialKeys.includes(key)) out[key] = v.trim();
         else if (!secret(key, v)) out[key] = v;
         break;
       }
@@ -376,6 +402,26 @@ export const zExtensionManifest = z
     /** With the network permission: the setting whose URLs (one per line) say which hosts it may reach. */
     networkSetting: z.string().regex(KEY).optional(),
     settings: zSettingsSchema.optional(),
+    /**
+     * With the network permission: API keys the server adds to its requests. `envSetting` is the
+     * string setting holding the environment variable's name (see EXT_CREDENTIAL_ENV); `header` is
+     * where the value goes, after `prefix` (such as "Bearer ") if one is given.
+     */
+    credentials: z
+      .array(
+        z.object({
+          id: zContribId,
+          label: z.string().trim().min(1).max(80),
+          envSetting: z.string().regex(KEY),
+          header: z
+            .string()
+            .regex(/^[A-Za-z][A-Za-z0-9-]{0,39}$/)
+            .refine((h) => !/^(cookie|host)$/i.test(h), 'not a cookie or host header'),
+          prefix: z.string().max(20).default(''),
+        }),
+      )
+      .max(5)
+      .default([]),
     /** The backend module (ESM), run in its own sandboxed process. */
     backend: zExtPath.refine((p) => /\.m?js$/.test(p), 'a .js or .mjs file').optional(),
     contributes: zContributions.prefault({}),
@@ -413,6 +459,20 @@ export const zExtensionManifest = z
           message: 'the network permission needs "networkSetting": a list setting of the URLs it may fetch',
         });
     }
+    m.credentials.forEach((cred, i) => {
+      if (!m.permissions.includes('network'))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['credentials'],
+          message: 'credentials go with the network permission',
+        });
+      if (m.settings?.properties[cred.envSetting]?.type !== 'string')
+        ctx.addIssue({
+          code: 'custom',
+          path: ['credentials', i, 'envSetting'],
+          message: "a text setting holding the environment variable's name",
+        });
+    });
     if (new Set(m.permissions).size !== m.permissions.length)
       ctx.addIssue({ code: 'custom', path: ['permissions'], message: 'permissions are listed twice' });
     for (const [name, list] of Object.entries(c) as Array<[string, unknown]>) {
@@ -540,6 +600,8 @@ export const UI_BRIDGE_METHODS = [
   'navigate',
   'resize',
   'settings.get',
+  /** location: answered by the app from the browser's Geolocation API, never by the server. */
+  'location.get',
 ] as const;
 export type UiBridgeMethod = (typeof UI_BRIDGE_METHODS)[number];
 

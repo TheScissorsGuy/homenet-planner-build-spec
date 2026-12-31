@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   allowedHostsOf,
+  roundCoord,
   compareSemver,
   settingsDefaults,
   validateSettings,
@@ -60,6 +61,36 @@ describe('extension manifest', () => {
         urls: ['Router X | https://Shop.Example.com/p/1', 'http://10.0.0.5:8080/x', 'not a url'],
       }),
     ).toEqual(['10.0.0.5', 'shop.example.com']);
+  });
+
+  it('takes credentials only with network and a text setting naming the variable', () => {
+    const net = {
+      ...base,
+      permissions: ['network'],
+      networkSetting: 'urls',
+      settings: {
+        properties: {
+          urls: { type: 'array', title: 'URLs', items: { type: 'string' } },
+          keyEnv: { type: 'string', title: 'Key variable' },
+        },
+      },
+      credentials: [{ id: 'api', label: 'API key', envSetting: 'keyEnv', header: 'X-Api-Key' }],
+    };
+    expect(issues(net)).toEqual([]);
+    expect(zExtensionManifest.parse(net).credentials[0]?.prefix).toBe('');
+    expect(issues({ ...net, credentials: [{ ...net.credentials[0], envSetting: 'urls' }] }).join()).toMatch(
+      /environment variable/,
+    );
+    expect(issues({ ...net, credentials: [{ ...net.credentials[0], header: 'Cookie' }] }).length).toBe(1);
+    expect(issues({ ...net, permissions: [], networkSetting: undefined }).join()).toMatch(/network/);
+    // Its setting takes only a HOMENET_EXT_ variable's name, so a pasted key is refused.
+    const schema = zExtensionManifest.parse(net).settings;
+    expect(validateSettings(schema, { keyEnv: ' HOMENET_EXT_MY_KEY ' }, ['keyEnv']).values.keyEnv).toBe(
+      'HOMENET_EXT_MY_KEY',
+    );
+    for (const bad of ['AIzaSyA1b2C3d4E5f6', 'SESSION_SECRET', 'homenet_ext_x'])
+      expect(validateSettings(schema, { keyEnv: bad }, ['keyEnv']).errors[0]?.key).toBe('keyEnv');
+    expect(validateSettings(schema, { keyEnv: '' }, ['keyEnv']).errors).toEqual([]);
   });
 
   it('rejects duplicate contribution ids and a command that does both', () => {
@@ -132,6 +163,11 @@ describe('compareSemver', () => {
 
 describe('UI bridge messages', () => {
   it('accepts known calls and rejects the rest', () => {
+    expect(zUiMessage.safeParse({ homenet: 1, type: 'call', id: 9, method: 'location.get' }).success).toBe(
+      true,
+    );
+    expect(roundCoord(39.123456)).toBe(39.123);
+    expect(roundCoord(-104.98765)).toBe(-104.988);
     expect(zUiMessage.safeParse({ homenet: 1, type: 'call', id: 1, method: 'plan.snapshot' }).success).toBe(
       true,
     );

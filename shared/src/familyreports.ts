@@ -130,7 +130,13 @@ export class ReportLimiter {
   private readonly byClient = new Map<string, number[]>();
   private all: number[] = [];
 
-  constructor(private readonly limits = FAMILY_REPORT_LIMITS) {}
+  constructor(
+    private readonly limits: {
+      perClient: number;
+      perClientWindowMs: number;
+      perHour: number;
+    } = FAMILY_REPORT_LIMITS,
+  ) {}
 
   /** Records the attempt and says whether it's allowed. */
   take(client: string, now = Date.now()): boolean {

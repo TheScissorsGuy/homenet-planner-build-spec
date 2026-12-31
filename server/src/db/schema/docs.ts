@@ -1,7 +1,10 @@
 import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { devices } from './inventory.js';
 import { sites } from './place.js';
+import type { FamilyReport } from '@homenet/shared';
 import { json, pk, tags, timestamps } from './_helpers.js';
+
+type FamilyReportStatus = NonNullable<FamilyReport['status']>;
 
 export const wikiPages = sqliteTable(
   'wiki_pages',
@@ -50,6 +53,31 @@ export const incidents = sqliteTable('incidents', {
   journalEntryId: text(),
   ...timestamps,
 });
+
+/** "Something not working?" from the family status page; several can share one incident. */
+export const familyReports = sqliteTable(
+  'family_reports',
+  {
+    id: pk(),
+    siteId: text()
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    incidentId: text().references(() => incidents.id, { onDelete: 'set null' }),
+    problem: text().notNull(),
+    who: text(),
+    place: text(),
+    note: text(),
+    /** The device the report came from, matched by its address. */
+    deviceId: text().references(() => devices.id, { onDelete: 'set null' }),
+    /** What the family page showed at the time. */
+    status: json<FamilyReportStatus>(),
+    ...timestamps,
+  },
+  (t) => [
+    index('family_reports_site_idx').on(t.siteId),
+    index('family_reports_incident_idx').on(t.incidentId),
+  ],
+);
 
 export const maintenanceWindows = sqliteTable('maintenance_windows', {
   id: pk(),

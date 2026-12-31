@@ -29,13 +29,6 @@ export const zInsuranceSettings = z.object({
   notes: zText(1000).default(null),
 });
 export type InsuranceSettings = z.infer<typeof zInsuranceSettings>;
-/** A change: only the fields sent (no defaults, so a missing field keeps its value). */
-export const zInsuranceSettingsPatch = z.object({
-  holder: zText(120).optional(),
-  insurer: zText(120).optional(),
-  policyNumber: zText(60).optional(),
-  notes: zText(1000).optional(),
-});
 
 /** Part of the house, not contents: they go with the walls. */
 export const INSURANCE_EXCLUDED_TYPES: readonly DeviceType[] = ['patch_panel', 'wall_plate', 'keystone'];

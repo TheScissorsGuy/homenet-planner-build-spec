@@ -41,6 +41,7 @@ import { registerCrud } from '../core/crud.js';
 import { mutate, type Mutator } from '../core/mutate.js';
 import { badRequest, notFound } from '../core/errors.js';
 import type { Row } from '../core/entities.js';
+import { resolveFamilyAlerts } from './familyreports.js';
 
 const tags = ['Operations'];
 const owner = { role: 'owner' as const };
@@ -202,6 +203,10 @@ export async function opsRoutes(app: FastifyInstance): Promise<void> {
     beforeCreate: (m, data) => {
       requireSiteRow(m, data.siteId);
       return data as Row;
+    },
+    // A family report's alert goes once the incident it opened is closed.
+    afterWrite: (m, row, op) => {
+      if (op === 'update') resolveFamilyAlerts(m, row as { id: string; endedAt: string | null });
     },
   });
   registerCrud(app, {

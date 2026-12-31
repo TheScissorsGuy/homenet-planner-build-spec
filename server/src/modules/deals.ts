@@ -15,7 +15,7 @@ import {
   priceStats,
   todayIso,
   zDealSettings,
-  zDealSettingsPatch,
+  toPatch,
   zId,
   zIdParams,
   zOfferCreate,
@@ -140,7 +140,7 @@ export async function dealRoutes(app: FastifyInstance): Promise<void> {
   r.get('/deals/settings', { schema: { tags } }, async () => dealSettings(app.db));
   r.put(
     '/deals/settings',
-    { config: { role: 'owner' }, schema: { tags, body: zDealSettingsPatch } },
+    { config: { role: 'owner' }, schema: { tags, body: toPatch(zDealSettings) } },
     async (req) => {
       const next = zDealSettings.parse({ ...dealSettings(app.db), ...req.body });
       putSetting(app.db, 'global', DEAL_SETTINGS_KEY, next);

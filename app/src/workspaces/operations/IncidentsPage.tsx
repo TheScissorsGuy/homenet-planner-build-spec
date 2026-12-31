@@ -5,8 +5,24 @@
  * recorded as planned instead of raising an alert.
  */
 import { useMemo, useState } from 'react';
-import { CalendarClock, CheckCircle2, LifeBuoy, Pencil, Plus, Trash2, Wrench } from 'lucide-react';
-import { incidentStats, windowState, type Device } from '@homenet/shared';
+import { useQuery } from '@tanstack/react-query';
+import {
+  CalendarClock,
+  CheckCircle2,
+  LifeBuoy,
+  MessageSquareWarning,
+  Pencil,
+  Plus,
+  Trash2,
+  Wrench,
+} from 'lucide-react';
+import {
+  FAMILY_PROBLEM_LABELS,
+  incidentStats,
+  windowState,
+  type Device,
+  type FamilyReport,
+} from '@homenet/shared';
 import { api } from '@/lib/api';
 import { useApp, useSiteId } from '@/lib/app-state';
 import {
@@ -25,7 +41,7 @@ import { Checkbox, Input, Textarea } from '@/components/ui/input';
 import { Badge, Card, CardHeader, Spinner, Table, Td, Th } from '@/components/ui/misc';
 import { EmptyState, ErrorBox, Field, PageHeader } from '@/components/common/common';
 
-const INCIDENT_KEYS = [['incidents'], ['audit']];
+const INCIDENT_KEYS = [['incidents'], ['audit'], ['alerts']];
 const WINDOW_KEYS = [['maintenance'], ['alerts'], ['config-targets']];
 const DAY = 86_400_000;
 
@@ -182,11 +198,45 @@ function Stat({ label, value }: { label: string; value: string | number }) {
   );
 }
 
+/** What the family said, under the incident their reports opened. */
+function FamilyReports({ reports }: { reports: FamilyReport[] }) {
+  if (!reports.length) return null;
+  return (
+    <ul className="mt-1.5 space-y-1 text-xs font-normal" data-testid="family-reports">
+      {reports.map((r) => (
+        <li key={r.id} className="flex gap-1.5 text-muted">
+          <MessageSquareWarning className="mt-0.5 size-3 shrink-0" />
+          <span>
+            <span className="text-fg">{r.who ?? 'Someone'}</span>
+            {r.deviceName ? ` on ${r.deviceName}` : ''}
+            {r.where ? `, ${r.where}` : ''} ·{' '}
+            {new Date(r.createdAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}
+            {' · '}
+            {r.note ? `“${r.note}”` : FAMILY_PROBLEM_LABELS[r.problem]}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function IncidentsCard() {
   const app = useApp();
   const siteId = useSiteId();
   const incidents = useIncidents(siteId);
   const devices = useDevices(siteId).data ?? [];
+  const family = useQuery({
+    queryKey: ['incidents', 'family-reports', siteId],
+    queryFn: () => api.get<FamilyReport[]>(`/ops/family-reports?siteId=${siteId}`),
+    enabled: !!siteId,
+  });
+  const byIncident = useMemo(() => {
+    const m = new Map<string, FamilyReport[]>();
+    for (const r of family.data ?? [])
+      if (r.incidentId) m.set(r.incidentId, [...(m.get(r.incidentId) ?? []), r]);
+    for (const list of m.values()) list.reverse(); // oldest first under each incident
+    return m;
+  }, [family.data]);
   const [editing, setEditing] = useState<Incident | 'new' | null>(null);
   const close = useApiMutation(
     (id: string) => api.patch(`/ops/incidents/${id}`, { endedAt: new Date().toISOString() }),
@@ -235,7 +285,10 @@ function IncidentsCard() {
             <tbody>
               {list.map((i) => (
                 <tr key={i.id} data-testid="incident-row">
-                  <Td className="font-medium">{i.title}</Td>
+                  <Td className="font-medium">
+                    {i.title}
+                    <FamilyReports reports={byIncident.get(i.id) ?? []} />
+                  </Td>
                   <Td className="text-xs">{new Date(i.startedAt).toLocaleString()}</Td>
                   <Td>
                     {i.endedAt ? (

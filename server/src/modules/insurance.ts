@@ -16,7 +16,7 @@ import {
   toCsv,
   zId,
   zInsuranceSettings,
-  zInsuranceSettingsPatch,
+  toPatch,
   type DeviceType,
   type InsuranceReport,
   type InsuranceSettings,
@@ -174,7 +174,7 @@ export async function insuranceRoutes(app: FastifyInstance): Promise<void> {
 
   r.put(
     '/docs/insurance/settings',
-    { schema: { tags, querystring: zSite, body: zInsuranceSettingsPatch } },
+    { schema: { tags, querystring: zSite, body: toPatch(zInsuranceSettings) } },
     async (req) => {
       insuranceReport(app.db, req.query.siteId); // 404 for an unknown site
       const next = zInsuranceSettings.parse({ ...insuranceSettings(app.db, req.query.siteId), ...req.body });

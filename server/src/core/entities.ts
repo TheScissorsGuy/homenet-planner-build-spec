@@ -278,6 +278,11 @@ export const ENTITIES = {
     search: (r) => ({ title: str(r.title), body: join('Incident', r.cause, r.fix) }),
     url: (r) => `/operations/incidents?incident=${str(r.id)}`,
   },
+  family_report: {
+    table: s.familyReports,
+    label: (r) => `Family report${r.who ? ` from ${str(r.who)}` : ''}`,
+    url: (r) => `/operations/incidents?incident=${str(r.incidentId)}`,
+  },
   maintenance_window: {
     table: s.maintenanceWindows,
     label: (r) => str(r.title),

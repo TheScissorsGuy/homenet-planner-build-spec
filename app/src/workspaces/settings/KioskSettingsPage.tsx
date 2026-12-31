@@ -78,6 +78,13 @@ function FamilyCard({ s }: { s: StatusPageSettings }) {
             />
             Family page on
           </label>
+          <label className="flex items-center gap-1.5 text-sm">
+            <Checkbox
+              checked={d.familyReports}
+              onChange={(e) => setD({ ...d, familyReports: e.target.checked })}
+            />
+            Family can report problems (they become incidents)
+          </label>
           <Button
             disabled={save.isPending}
             onClick={() => save.mutate(d, { onSuccess: () => toast('Saved') })}

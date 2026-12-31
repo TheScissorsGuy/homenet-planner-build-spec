@@ -1963,4 +1963,29 @@ integrity_check`, run the migrations on the copy, compare row counts with the ma
   linked to the generic Wi-Fi 6 catalog item (so their value comes from the catalog), and policy details. Receipts
   aren't seeded (they're files), so the demo starts at 0% claim-ready.
 - **Fixed along the way (Deals):** the settings change took the schema's `.partial()`, which keeps defaults, so
-  changing "how often" switched price checks back off. Settings changes now use a patch schema with no defaults.
+  changing "how often" switched price checks back off. Settings changes now go through the existing `toPatch()`
+  helper, which drops the defaults, as the other settings routes do.
+
+## Family problem reports
+
+- **Where:** a "Something not working?" button on the family page (`/status`). It's on by default but only appears
+  while the family page itself is on, which stays off until the owner turns it on; Settings › Kiosk & Family has a
+  switch to hide it.
+- **The only public write.** Anyone on the LAN who can open the family page can send a report, so the endpoint takes a
+  problem from a fixed list (no internet, slow, Wi-Fi, one device, something else) plus three short optional fields
+  (where, name, note; 60/40/300 characters, 4 KB body), and is limited to 3 reports per address every 15 minutes and 20
+  an hour for the whole house, in memory. The reply says only that it was received, never anything about the
+  incident. The visitor's address isn't stored; it's only used to match their device, as the family page already does.
+- **A report is an incident.** Reports land in the existing incident log rather than a new inbox, so they get the
+  downtime and time-to-resolve stats. A report of the same problem within 2 hours of an open family incident joins it
+  (adding the reporter's device), so three people saying "no internet" make one incident with three reports. A
+  different problem opens its own incident.
+- **One alert per incident**, not per report, warning severity with source `family:report`, so the bell, notifiers and
+  `alert.raised` webhooks fire once. Closing the incident (setting its end time, e.g. "Resolved now") resolves it.
+- **First look:** the incident's cause starts as a note from what the family page showed at that moment ("the
+  internet line was up: look at their device or its Wi-Fi first"; "the monitor agrees: …"), and that snapshot is kept
+  with each report. The owner overwrites the cause with the real one.
+- **The name is remembered** in the browser (localStorage) so the next report is quicker; nothing else is kept on the
+  phone.
+- **Demo:** a closed incident from last week with two joined reports (Sam and Alex, Wi-Fi upstairs) and its fix.
+  Seeded as plain rows, like the other demo incidents, so it adds no audit entries.

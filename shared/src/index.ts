@@ -58,3 +58,4 @@ export * from './backupnet.js';
 export * from './subscriptions.js';
 export * from './deals.js';
 export * from './insurance.js';
+export * from './familyreports.js';

@@ -1386,7 +1386,8 @@ test('phase 15 ops: config diffs, maintenance, incidents, 3-2-1 backups, actions
 
   // Maintenance and incidents.
   await page.goto('/operations/incidents');
-  await expect(page.getByTestId('incident-row')).toHaveCount(2);
+  // The demo's two incidents, plus the one its family reports opened.
+  await expect(page.getByTestId('incident-row')).toHaveCount(3);
   await page.getByTestId('add-window').click();
   await page.getByLabel('Title').fill('Swap the PoE switch');
   await page.getByTestId('save-window').click();
@@ -1397,7 +1398,7 @@ test('phase 15 ops: config diffs, maintenance, incidents, 3-2-1 backups, actions
   await page.getByLabel('Title').fill('Wi-Fi drops upstairs');
   await page.getByLabel('Cause').fill('AP firmware bug');
   await page.getByTestId('save-incident').click();
-  await expect(page.getByTestId('incident-row')).toHaveCount(3);
+  await expect(page.getByTestId('incident-row')).toHaveCount(4);
   await expect(page.getByTestId('incident-stats')).toContainText('Ongoing1');
 
   // Backups: 3-2-1 coverage with gaps; add a plan for the Pi-hole.
@@ -2323,3 +2324,69 @@ async function siteIdOf(page: Page): Promise<string> {
   const sites = (await (await page.request.get('/api/v1/sites')).json()) as Array<{ id: string }>;
   return sites[0]!.id;
 }
+
+test('family problem report: sent from the status page, lands on an incident with an alert', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+  await page.goto('/login');
+  await page.locator('#login-user').fill(OWNER.user);
+  await page.locator('#login-pass').fill(OWNER.pass);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/overview/);
+  const put = await page.request.put('/api/v1/settings/status-page', {
+    data: { familyEnabled: true, familyReports: true },
+  });
+  expect(put.ok()).toBe(true);
+
+  // Someone in the house, not signed in.
+  const family = await browser.newContext();
+  const fp = await family.newPage();
+  const foreign = trackForeignRequests(fp, new URL(baseURL!).origin);
+  await fp.goto('/status');
+  await fp.getByRole('button', { name: /Something not working/ }).click();
+  const form = fp.getByTestId('report-form');
+  await form.getByLabel("It's really slow").check();
+  await form.getByLabel(/Where are you/).fill('Den');
+  await form.getByLabel(/Your name/).fill('Robin');
+  await form.getByLabel(/Anything else/).fill('Streaming keeps buffering');
+  await form.getByRole('button', { name: 'Send' }).click();
+  await expect(fp.getByTestId('report-sent')).toContainText('has been told');
+  expect(foreign, 'family page left the origin').toEqual([]);
+  await family.close();
+
+  // The owner sees it under the bell and on the incident.
+  const siteId = await siteIdOf(page);
+  const alerts = (await (await page.request.get(`/api/v1/alerts?siteId=${siteId}`)).json()) as Array<{
+    source: string;
+    message: string;
+    status: string;
+  }>;
+  expect(alerts.find((a) => a.source === 'family:report' && a.status === 'open')?.message).toBe(
+    'Robin reports slow internet in Den.',
+  );
+  await page.goto('/operations/incidents');
+  const row = page.getByTestId('incident-row').filter({ hasText: 'Family report: slow internet (Den)' });
+  await expect(row.getByTestId('family-reports')).toContainText('Robin');
+  await expect(row.getByTestId('family-reports')).toContainText('Streaming keeps buffering');
+  // The demo's joined reports from last week show under their own incident.
+  await expect(
+    page
+      .getByTestId('incident-row')
+      .filter({ hasText: 'Wi-Fi weak or dropping' })
+      .getByTestId('family-reports'),
+  ).toContainText('Sam');
+
+  // Closing the incident clears the alert.
+  await row.getByRole('button', { name: 'Resolved now' }).click();
+  await expect(row.getByRole('button', { name: 'Resolved now' })).toHaveCount(0);
+  const after = (await (await page.request.get(`/api/v1/alerts?siteId=${siteId}`)).json()) as Array<{
+    source: string;
+    status: string;
+  }>;
+  expect(after.filter((a) => a.source === 'family:report' && a.status === 'open')).toEqual([]);
+  expect(consoleErrors).toEqual([]);
+});

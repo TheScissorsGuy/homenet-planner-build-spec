@@ -26,11 +26,6 @@ export const zDealSettings = z.object({
   everyHours: z.number().int().min(6).max(168).default(24),
 });
 export type DealSettings = z.infer<typeof zDealSettings>;
-/** A change: only the fields sent. (`.partial()` would keep the defaults and switch checks off.) */
-export const zDealSettingsPatch = z.object({
-  priceChecks: z.boolean().optional(),
-  everyHours: z.number().int().min(6).max(168).optional(),
-});
 
 // ------------------------------------------------------------------------------- price watch
 

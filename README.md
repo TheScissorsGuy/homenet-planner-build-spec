@@ -256,6 +256,10 @@ not propose changes. Try "Which IoT devices can reach the internet?" or "What br
   no-animation layout for e-ink panels.
 - **Family page**: when turned on, `http://homenet.lan:8080/status` answers anyone on the LAN without a login, in plain
   words: is the internet up, is Wi-Fi OK, is _my_ device OK (matched by the visitor's IP), and who to ask.
+  "Something not working?" lets them say what's wrong (and where, and who they are). It opens an incident on
+  Operations › Incidents with what the page showed at the time, raises one alert, and joins further reports of the same
+  problem to it; closing the incident clears the alert. Limited to a few reports per device; switch it off in
+  Settings › Kiosk & Family.
 
 ### App backups
 

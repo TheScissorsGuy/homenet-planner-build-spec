@@ -64,6 +64,7 @@ import { backupNetRoutes } from './modules/backupnet.js';
 import { subscriptionRoutes } from './modules/subscriptions.js';
 import { dealRoutes } from './modules/deals.js';
 import { insuranceRoutes } from './modules/insurance.js';
+import { familyReportRoutes } from './modules/familyreports.js';
 import { PriceWatchService } from './core/pricewatch.js';
 import { projectRoutes } from './modules/projects.js';
 import { attachmentRoutes } from './modules/attachments.js';
@@ -453,6 +454,7 @@ export async function buildApp(config: Config, db: Db): Promise<FastifyInstance>
       await api.register(subscriptionRoutes);
       await api.register(dealRoutes);
       await api.register(insuranceRoutes);
+      await api.register(familyReportRoutes);
       await api.register(projectRoutes);
       await api.register(attachmentRoutes);
       await api.register(floorPlanRoutes);

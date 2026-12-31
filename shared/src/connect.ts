@@ -360,6 +360,8 @@ export const zStatusPageSettings = z.object({
   familySiteId: z.string().nullable().default(null),
   /** Shown on the family page: who to ask. */
   contact: z.string().trim().max(120).default(''),
+  /** "Something not working?" on the family page: reports become incidents (and an alert). */
+  familyReports: z.boolean().default(true),
   /** Seconds between refreshes on kiosk and family pages. */
   refreshSec: z.number().int().min(10).max(3600).default(60),
 });

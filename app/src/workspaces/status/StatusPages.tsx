@@ -5,19 +5,28 @@
  *  - /status  the family page: "Internet OK / ISP down / Wi-Fi issue / your device", no login,
  *             on the LAN, only when an owner turned it on.
  */
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   CircleCheck,
   CircleHelp,
   CircleX,
   Globe,
+  MessageSquareWarning,
   Server,
   ShieldCheck,
   Smartphone,
   Wifi,
   Zap,
 } from 'lucide-react';
-import type { FamilyLine, FamilyStatus, KioskStatus } from '@homenet/shared';
+import {
+  FAMILY_PROBLEMS,
+  FAMILY_PROBLEM_LABELS,
+  type FamilyLine,
+  type FamilyProblem,
+  type FamilyStatus,
+  type KioskStatus,
+} from '@homenet/shared';
 import { api, ApiError } from '@/lib/api';
 import { useApp } from '@/lib/app-state';
 import { cn } from '@/lib/utils';
@@ -175,7 +184,141 @@ export function KioskView() {
 
 // ------------------------------------------------------------------------------------- family
 
-type Family = FamilyStatus & { contact: string; refreshSec: number; at: string };
+type Family = FamilyStatus & { contact: string; refreshSec: number; at: string; reports?: boolean };
+
+const WHO_KEY = 'homenet.family.who';
+const remembered = () => {
+  try {
+    return localStorage.getItem(WHO_KEY) ?? '';
+  } catch {
+    return '';
+  }
+};
+
+/**
+ * "Something not working?": pick what's wrong, optionally where and who, and send. It lands as an
+ * incident for whoever runs the network; the page says only that it was received.
+ */
+function ReportProblem({ contact }: { contact: string }) {
+  const [open, setOpen] = useState(false);
+  const [problem, setProblem] = useState<FamilyProblem | null>(null);
+  const [where, setWhere] = useState('');
+  const [who, setWho] = useState(remembered);
+  const [note, setNote] = useState('');
+  const send = useMutation({
+    mutationFn: () =>
+      api.post<{ received: boolean; joined: boolean }>('/public/status/report', {
+        problem,
+        where: where || null,
+        who: who || null,
+        note: note || null,
+      }),
+    onSuccess: () => {
+      try {
+        if (who) localStorage.setItem(WHO_KEY, who);
+      } catch {
+        /* private mode */
+      }
+    },
+  });
+  if (send.isSuccess)
+    return (
+      <div
+        className="rounded-xl border border-border bg-panel p-4 text-center text-lg"
+        data-testid="report-sent"
+        role="status"
+      >
+        Thanks, {contact || 'whoever runs the network'} has been told
+        {send.data.joined ? ' (someone else reported this too)' : ''}.
+      </div>
+    );
+  if (!open)
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="mx-auto flex items-center gap-2 rounded-xl border border-border bg-panel px-5 py-3 text-lg hover:bg-panel-2"
+      >
+        <MessageSquareWarning className="size-5" /> Something not working? Tell us
+      </button>
+    );
+  const field = 'w-full rounded-lg border border-border bg-bg px-3 py-2 text-base';
+  return (
+    <form
+      className="space-y-3 rounded-xl border border-border bg-panel p-4"
+      data-testid="report-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (problem) send.mutate();
+      }}
+    >
+      <fieldset className="space-y-2">
+        <legend className="mb-2 text-lg font-medium">What's wrong?</legend>
+        {FAMILY_PROBLEMS.map((p) => (
+          <label
+            key={p}
+            className={cn(
+              'flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 text-base',
+              problem === p ? 'border-accent bg-accent/10' : 'border-border',
+            )}
+          >
+            <input
+              type="radio"
+              name="problem"
+              value={p}
+              checked={problem === p}
+              onChange={() => setProblem(p)}
+            />
+            {FAMILY_PROBLEM_LABELS[p]}
+          </label>
+        ))}
+      </fieldset>
+      <label className="block text-sm">
+        Where are you? <span className="text-muted">(optional)</span>
+        <input
+          className={field}
+          value={where}
+          maxLength={60}
+          onChange={(e) => setWhere(e.target.value)}
+          placeholder="Kitchen, upstairs…"
+        />
+      </label>
+      <label className="block text-sm">
+        Your name <span className="text-muted">(optional)</span>
+        <input className={field} value={who} maxLength={40} onChange={(e) => setWho(e.target.value)} />
+      </label>
+      <label className="block text-sm">
+        Anything else? <span className="text-muted">(optional)</span>
+        <textarea
+          className={field}
+          rows={2}
+          value={note}
+          maxLength={300}
+          onChange={(e) => setNote(e.target.value)}
+        />
+      </label>
+      {send.error ? (
+        <p className="text-sm text-danger" role="alert">
+          {send.error instanceof ApiError && send.error.status === 429
+            ? send.error.message
+            : "Couldn't send that. Try again in a moment."}
+        </p>
+      ) : null}
+      <div className="flex justify-end gap-2">
+        <button type="button" className="rounded-lg px-4 py-2 text-base" onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+        <button
+          type="submit"
+          disabled={!problem || send.isPending}
+          className="rounded-lg bg-accent px-4 py-2 text-base font-medium text-accent-fg disabled:opacity-50"
+        >
+          {send.isPending ? 'Sending…' : 'Send'}
+        </button>
+      </div>
+    </form>
+  );
+}
 
 export function FamilyView() {
   const q = useQuery({
@@ -220,6 +363,7 @@ export function FamilyView() {
           );
         })}
       </ul>
+      {f.reports ? <ReportProblem contact={f.contact} /> : null}
       <div className="text-center text-sm text-muted">
         {f.contact ? <div>Still stuck? Ask {f.contact}.</div> : null}
         <div>Checked at {new Date(f.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>

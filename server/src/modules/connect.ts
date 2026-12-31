@@ -288,6 +288,7 @@ export async function connectRoutes(app: FastifyInstance) {
     return {
       ...familyFor(db, app.agents, siteId, req.ip),
       contact: cfg.contact,
+      reports: cfg.familyReports,
       refreshSec: cfg.refreshSec,
       at: new Date().toISOString(),
     };
